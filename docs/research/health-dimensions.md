@@ -40,36 +40,86 @@ The main consequence is that **US (National Academies) Tolerable Upper Intake Le
 
 ### JSON schema
 
-The companion file uses the shape below. All arrays may be empty, and IDs are lowercase snake_case strings unless noted.
+`data/health-dimensions.json` (schema_version 1.0) has these top-level keys: `schema_version`, `generated`, `population`, `grading`, `dimensions[]` (17), `nutrients[]` (41), `food_categories[]` (50), `cautions[]` (58), `sources[]` (204) and `unverified[]` (111). The excerpt below is generated from the real file, with one entry per array.
+
+Conventions:
+
+- **IDs.** Dimension, nutrient, food-category and caution IDs are lowercase snake_case. Claim IDs are `<dimension prefix>-<nn>` (for example `cv-01`) and are unique across the file. Source IDs are `S<n>` and match the numbered source list at the end of this report, so citation [12] is `S12`. Every `source_id`, `nutrient_id` and `category_id` resolves to an entry in its top-level array.
+- **Grades.** `grade` is always a single letter: `A`, `B` or `C`. Where the report gives a mixed grade such as [A/B], the file stores the lower letter and records the mixed grade in `note`.
+- **Enums.** `dimensions[].group` is one of `physical`, `mental`, `aging`, `performance` or `disease-risk`. `cautions[].type` is one of `drug-interaction`, `contaminant`, `upper-limit`, `condition` or `overhyped`; the "Overhyped" section below appears as `overhyped` cautions. `sources[].type` is one of `guideline`, `meta-analysis`, `RCT`, `cohort`, `review` or `agency`. Some sources fit none of these exactly: lab studies and analytical surveys map to `review`, case-control and cross-sectional studies to `cohort`, regulations to `agency`, and protocols to `RCT`. The source list shows the precise label in parentheses, and the file keeps it in `type_detail`.
+- **Intakes.** `effective_intake` is `{amount, unit, per, bound}` or null. `per` is usually `day`, but it can be `week`, `meal`, `occasion`, `1000_kcal`, `kg_body_weight_per_day` or `kg_body_weight` (a per-dose amount scaled to body weight). `bound` is `min`, `max`, `range` or `target`; a range also has `amount_max`. Food-category references can carry their own `effective_intake`, for example whole grains at 90 g/day.
+- **Nutrient reference values.** `rda_ai` holds a `basis` (RDA, AI, CDRR, AMDR or DGA goal) and keys by sex and age band: `women_19_30`, `men_31_50`, `women_51_plus`, `men_71_plus`, `pregnancy`, `lactation` and so on. `ul` is the US Tolerable Upper Intake Level where one exists, otherwise the EFSA value, with `ul_basis` saying which. `ul_scope` says what it covers (total intake, supplements only or preformed only), and `ul_verified` says whether it was confirmed against a fetched source. The EFSA value is stored separately in `efsa_ul` and `efsa_ul_verified`. **Treat any `ul_verified: false` value as provisional until it has been checked against the National Academies DRI tables.** `direction` is `floor` for nutrients to meet and `ceiling` for nutrients to limit.
+- **Cautions.** Each caution carries `affects {nutrients, foods, food_categories, populations}`, plus an `action` field that says what the optimizer should do (cap, flag or block).
+- **Unverified items.** `unverified[]` rows are `{statement, reason, related_dimension, related_dimension_ids, status, source_ids}`. `status` copies the Status column of the "Unverified claims" section, including whether the item was verified elsewhere.
+- **Extra fields.** Several objects carry optional fields such as `note`, `source_ids` and `contested`.
 
 ```json
 {
+  "schema_version": "1.0",
+  "generated": "2026-11-27",
+  "population": "generally healthy US adults",
+  "grading": {
+    "A": "...",
+    "B": "...",
+    "C": "..."
+  },
   "dimensions": [
     {
       "id": "cardiovascular",
       "name": "Cardiovascular",
-      "group": "physical | mental | aging | performance | disease-risk",
-      "summary": "One-paragraph plain-English summary",
+      "group": "disease-risk",
+      "summary": "...",
       "claims": [
         {
-          "id": "cv_dash_bp",
-          "statement": "A DASH-type diet lowers systolic BP by about 5.5 mmHg",
-          "grade": "A | B | C | A/B | B/C",
-          "source_ids": [30, 31],
+          "id": "cv-01",
+          "statement": "In the DASH feeding trial (459 adults, 8 weeks, sodium and weight held constant), a diet rich in fruit, vegetables and low-fat dairy and lower in saturated and total fat lowered systolic/diastolic BP by 5.5/3.0 mmHg, and by 11.4/5.5 mmHg in people with hypertension.",
+          "grade": "A",
+          "source_ids": [
+            "S30"
+          ],
           "contested": false,
-          "note": "Free-text caveat or null"
+          "note": null
         }
       ],
       "nutrients": [
         {
-          "nutrient_id": "potassium",
-          "role": "Lowers BP; offsets sodium",
-          "effective_intake": { "amount": 3400, "unit": "mg", "per": "day" },
-          "grade": "A"
+          "nutrient_id": "sodium",
+          "role": "Ceiling; lowers BP and CVD risk",
+          "effective_intake": {
+            "amount": 2300,
+            "unit": "mg",
+            "per": "day",
+            "bound": "max"
+          },
+          "grade": "A",
+          "source_ids": [
+            "S1",
+            "S3"
+          ],
+          "note": "WHO: below 2,000 mg/day [3]."
         }
       ],
-      "food_categories": [ { "category_id": "legumes", "grade": "A" } ],
-      "population_flags": [ { "population": "ckd", "note": "Potassium becomes a clinician-set cap" } ]
+      "food_categories": [
+        {
+          "category_id": "potassium_rich_foods",
+          "grade": "A",
+          "source_ids": [
+            "S1",
+            "S30"
+          ],
+          "note": null
+        }
+      ],
+      "population_flags": [
+        {
+          "population": "pregnancy",
+          "note": "Eat 8-12 oz/week of lower-mercury seafood.",
+          "source_ids": [
+            "S1",
+            "S12"
+          ]
+        }
+      ]
     }
   ],
   "nutrients": [
@@ -77,56 +127,128 @@ The companion file uses the shape below. All arrays may be empty, and IDs are lo
       "id": "calcium",
       "name": "Calcium",
       "unit": "mg",
+      "direction": "floor",
       "rda_ai": {
-        "basis": "RDA | AI | CDRR | AMDR | DGA goal",
-        "female_19_30": 1000, "female_31_50": 1000, "female_51_plus": 1200,
-        "male_19_30": 1000, "male_31_50": 1000, "male_51_70": 1000, "male_71_plus": 1200,
-        "pregnancy": 1000, "lactation": 1000
+        "basis": "RDA",
+        "women_19_30": 1000,
+        "women_31_50": 1000,
+        "women_51_plus": 1200,
+        "men_19_30": 1000,
+        "men_31_50": 1000,
+        "men_51_plus": 1000,
+        "pregnancy": 1000,
+        "lactation": 1000,
+        "men_51_70": 1000,
+        "men_71_plus": 1200,
+        "women_71_plus": 1200
       },
-      "ul": { "efsa": 2500, "us": 2500, "us_51_plus": 2000, "scope": "total intake | supplements only | preformed only" },
-      "ul_verified": { "efsa": true, "us": true },
-      "source_ids": [1, 2, 81]
+      "ul": 2500,
+      "ul_basis": "US",
+      "ul_scope": "total intake",
+      "ul_verified": true,
+      "efsa_ul": 2500,
+      "efsa_ul_scope": null,
+      "efsa_ul_verified": true,
+      "source_ids": [
+        "S1",
+        "S2",
+        "S81"
+      ],
+      "note": "US UL 2,500 mg ages 19-50 and 2,000 mg ages 51+ (verified via IOM summary [81]). Pregnancy/lactation 1,000 mg at ages 19-50 (1,300 mg at ages 14-18). Do not reward intake above the RDA [84].",
+      "ul_51_plus": 2000
     }
   ],
   "food_categories": [
     {
       "id": "legumes",
       "name": "Dry and canned legumes",
-      "nutrient_ids": ["fiber", "potassium", "folate", "iron", "protein"],
-      "example_foods": ["beans, pinto, dry", "lentils, dry", "chickpeas, canned"]
+      "nutrient_ids": [
+        "fiber",
+        "protein",
+        "potassium",
+        "folate",
+        "iron",
+        "zinc",
+        "magnesium"
+      ],
+      "example_foods": [
+        "Beans, black, dry",
+        "Beans, black, canned",
+        "Beans, pinto, dry",
+        "Beans, pinto, canned",
+        "Beans, kidney, canned",
+        "Lentils, dry",
+        "Lentils, cooked",
+        "Chickpeas (garbanzo), canned",
+        "Split peas, dry",
+        "Split peas, cooked",
+        "Black-eyed peas"
+      ]
     }
   ],
   "cautions": [
     {
       "id": "grapefruit_cyp3a4",
-      "type": "drug-interaction | contaminant | upper-limit | condition | overhyped",
-      "statement": "Grapefruit juice raises blood levels of some statins and other drugs",
-      "affects": { "nutrients": [], "foods": ["grapefruit juice"], "populations": ["statin users"] },
+      "type": "drug-interaction",
+      "statement": "Grapefruit juice blocks intestinal CYP3A4, raising blood levels of simvastatin, atorvastatin, nifedipine, cyclosporine, buspirone, budesonide and amiodarone, and reduces the effect of fexofenadine. Seville oranges, pomelos and tangelos may act similarly, and juice blends can contain grapefruit.",
+      "affects": {
+        "nutrients": [],
+        "foods": [
+          "grapefruit",
+          "grapefruit juice",
+          "Seville oranges",
+          "pomelos",
+          "tangelos",
+          "juice blends containing grapefruit"
+        ],
+        "populations": [
+          "simvastatin users",
+          "atorvastatin users",
+          "nifedipine users",
+          "cyclosporine users",
+          "buspirone users",
+          "budesonide users",
+          "amiodarone users",
+          "fexofenadine users"
+        ],
+        "food_categories": []
+      },
       "grade": "A",
-      "source_ids": [13]
+      "source_ids": [
+        "S13"
+      ],
+      "contested": false,
+      "action": "Flag grapefruit, Seville orange, pomelo and tangelo for users on these drugs, and advise asking a pharmacist.",
+      "note": null
     }
   ],
   "sources": [
     {
-      "id": 1,
-      "title": "Dietary Guidelines for Americans 2020-2025",
+      "id": "S1",
+      "title": "Dietary Guidelines for Americans, 2020-2025 (incl. Appendix 1 nutrient goals, Ch. 5 pregnancy/lactation, Ch. 6 older adults)",
       "org_authors": "USDA/HHS",
       "year": 2020,
-      "url": "https://www.dietaryguidelines.gov/...",
-      "type": "guideline | meta-analysis | RCT | cohort | review | agency"
+      "url": "https://www.dietaryguidelines.gov/sites/default/files/2021-03/Dietary_Guidelines_for_Americans-2020-2025.pdf",
+      "type": "guideline",
+      "alt_urls": [
+        "https://www.dietaryguidelines.gov/sites/default/files/2020-12/Dietary_Guidelines_for_Americans_2020-2025.pdf"
+      ]
     }
   ],
   "unverified": [
     {
-      "statement": "Pregnancy caffeine limit of 200 mg/day",
-      "reason": "Not found in any fetched source; FDA and DGA say only 'consult a provider'",
-      "related_dimension": "sleep"
+      "statement": "FDA qualified nut claim wording \"1.5 oz of nuts per day\"",
+      "reason": "Individual FDA letter not fetched",
+      "related_dimension": "cardiovascular",
+      "related_dimension_ids": [
+        "cardiovascular"
+      ],
+      "status": "Unverified",
+      "source_ids": []
     }
   ]
 }
 ```
-
-The `dimensions[].group` field takes exactly one of the five listed values. `effective_intake.per` is usually "day", but can be "week", "kg body weight/day", "meal" or "1,000 kcal". Sources that the schema's six `type` values do not fit exactly (lab studies, analytical surveys, case-control studies, cross-sectional studies, regulations, protocols) should map to the nearest value: lab and analytical studies to "review", case-control and cross-sectional studies to "cohort", regulations to "agency", and protocols to "RCT". The source list below shows the more precise label in parentheses. `ul_verified` marks whether each UL was confirmed from a fetched source this session. EFSA values were all confirmed from [2]. Most US values were not.
 
 ---
 

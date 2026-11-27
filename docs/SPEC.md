@@ -477,6 +477,10 @@ docs/SPEC.md
 ---
 
 ## 12. Open questions
+- **Decided: budgets are fixed dollar bands, and they filter.** Budget is not part of what defines a template. Each precomputed matrix cell (eating pattern × calorie level × protein level × carb/fat preset) holds a few cost variants of its basket, priced at national averages. The user's band filters out the variants they can't afford.
+  - If none fit (a very tight budget), Kirby takes the **closest (cheapest) candidate** and the repair solve adjusts it to the budget. Leaning on nutrient-dense staples is how the optimizer handles a tight budget, so Kirby doesn't need bands relative to cost per calorie.
+  - The trade-off cards (§5.5) explain what the budget can't cover.
+  - Draft weekly bands: under $40 · $40–60 · $60–80 · $80–110 · $110+. Bi-weekly and monthly views scale the same bands.
 - Exact macro preset values. Draft carb/fat splits, as % of the calories left after protein: Higher carb 75/25 · Balanced 60/40 · Lower carb 45/55 · Low carb 30/70 (used in the mock-ups; at 1.6 g/kg protein, Balanced stays inside the AMDR and Lower/Low carb trigger the AMDR info alert).
 - ~~What the monthly view shows for perishables~~ **Decided:** bi-weekly and monthly views split the shopping list by week, so perishables are bought in the week they're used.
 - Regional price index: ship one only if a citable source exists. Until then, show the observation year and a "your total may differ" note.

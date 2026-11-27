@@ -67,23 +67,28 @@ The stepper starts on a **welcome screen with a sample blueprint**, so the user 
 **Price entry is left out of the stepper on purpose.** Adding your own prices happens from the report, where its effect on the plan is visible right away.
 
 ### 2.2 Report: "Here's how you get that"
-One scrolling page, organized around the four questions a user has.
+The report shows information as visuals first, with text second. It uses the visual vocabulary in `docs/design/ui-audit.md` §2: meter rings, range bars, limit markers, severity markers, evidence pips, price-source dots and food-group icons. Every chart has a text equivalent and opens its rule and source when tapped. The layout has a fixed top area and two tabs:
 
-1. **Summary: did it work?**
-   Cost vs. budget for the period, targets met (e.g. "21 of 24"), protein per dollar, number of different plants this week (tapping it lists them), calories and macros vs. target. When costs use default prices, a note says "national averages from {year}; your total may differ".
-   After every re-solve, a **"what changed" card** shows the change in cost and coverage and which limit moved.
-2. **Heads up: what should I watch out for?**
-   Alerts sorted by severity (Warning → Caution → Info), each with a one-line message, a "why" drawer with the citation, and a suggested action where one exists.
-3. **Your blueprint: what do I buy?**
-   Foods grouped by food group. Each row shows the amount for the period (in the units the food is sold in, e.g. "2.5 lb", "7 bananas"), the daily average, cost, which price source it uses, and controls for **Swap**, **Lock** and **Ban**.
-   Tapping a row explains why the food is included: which targets it helps and by how much (e.g. "provides 31% of your protein and 40% of your selenium").
-   The section has three views: **List** (default), a **Checklist** (a compact weekly grid of servings to tick off) and **Share** (a plain-text shopping list for the phone's share sheet or clipboard).
-4. **Nutrients: how close am I?**
-   A bar for each nutrient showing the target (the minimum) and the safe upper limit. Bars are grouped as macros / vitamins / minerals / other (fiber, omega-3, sodium, added sugar). Each nutrient links to the rule and citation behind its target.
-5. **Adjust: what can I change?** *(the trade-off cards in item 6 appear right after Heads up, because they answer the alerts)*
-   Macro preset and carb/fat slider, budget slider, priority ranking, planning period, "conservative mode" (§5.4). Changes re-run the optimizer live (target: under 500 ms, debounced).
-6. **Compromises** *(shown only when the budget can't meet every target)*
-   Three option cards, described in §5.5.
+1. **At a glance (top)**
+   - A budget bar: "$59.94 of $60", with the budget marked as a tick and "est. · 2023 avg prices" when national averages are in use.
+   - Three rings: **targets met** (segmented, e.g. 21/24), **protein** (with g per $ underneath), and **plants** (e.g. 17/30).
+   - A macro bar, plus a one-line "what changed" strip with Undo after each re-solve.
+2. **Heads up**
+   - One 56px row per alert: severity marker, title, chevron. Tapping a row expands its message, action, source and evidence. The first warning starts expanded.
+   - The **trade-off options** (§5.5) live in a Heads up row when the budget is short. Each is a radio row with a 24-tick strip showing targets met and the cost.
+   - Each fact appears once. Plant variety is shown by its ring, not repeated as an alert.
+3. **Tabs: Groceries | Nutrients**
+   - **Groceries:**
+     - Foods grouped under a food-group icon with the group's subtotal.
+     - Each row shows name · quantity · price-source dot · cost. Tapping a row opens Food detail (§2.3), which also holds the daily average.
+     - A share icon exports the plain-text list.
+     - *No checklist view:* it drifted toward food logging.
+   - **Nutrients:**
+     - "Needs attention" comes first: short nutrients as range bars with a target tick, and limits (sodium, added sugar) as limit markers with a hatched zone above the upper limit.
+     - Met targets are collapsed behind one row ("21 targets met").
+4. **Adjust** is a bottom sheet opened from the header. It holds the budget, the planning period, the carb/fat slider with preset stops, the priority reorder, conservative mode and "Edit my answers". The at-a-glance numbers stay visible above it and update live (target: under 500 ms, debounced).
+
+**Imagery:** food-group icons drawn in-house (inline SVG) only. No per-food icons or food photos, for reasons of maintenance, offline size and brand implication. No pie or radar charts, scores, red "danger" styling or trend lines.
 
 ### 2.3 Other screens
 - **My prices:** list and add price sources per food (store or label, price, unit, whether it's available, and an optional **sale/temporary** flag). Includes:
@@ -91,6 +96,7 @@ One scrolling page, organized around the four questions a user has.
   - A **stale badge** on prices older than 90 days.
   - **Nutrient-per-dollar** rankings (protein per dollar by default, any nutrient available), filtered by the user's eating pattern. When the filter leaves nothing (e.g. B12 for a vegan), it falls back to fortified foods or a supplement.
   - A **protein-quality note** (DIAAS/PDCAAS) shown next to protein per dollar.
+- **Food detail:** an icon and the amount; "why it's here" bars (share of each nutrient coming from this food); one-line safety notes with an expandable source; Lock / Ban; ranked swaps showing the change in cost.
 - **Food library:** browse the food set; see each food's nutrient profile, ranges and caps; set it to prefer, exclude or always include.
 - **Settings:** export/import (JSON file), units (imperial by default, metric optional), reset, about and disclaimer.
 

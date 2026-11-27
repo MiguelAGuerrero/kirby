@@ -6,8 +6,18 @@
 > a weekly list of generic foods and amounts. Take it to the store, or to any recipe app.
 > Kirby gives general nutrition information, not medical advice.
 
-Status: draft v0.2 (adds the changes from `reports/Nutrition app competitive landscape.md`) · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
+Status: draft v0.3 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
 Release plan: a personal tool first, then released free to the public once it's good enough. No accounts, no ads, no supplement sales.
+
+**What changed in v0.3:**
+- Starting templates and a precomputed candidate matrix, with delta encoding and budget bands that filter (§5.7–5.8; from `reports/Healthy diet pattern templates.md`).
+- Swappable ingest adapters that all produce the same data shape (§3.4).
+- Safety, honesty and accuracy fixes from the persona review (`docs/design/persona-review.md`): §1.5, §2, §5, §6.
+
+Related docs:
+- `docs/design/ui-audit.md`: the visual vocabulary.
+- `docs/design/persona-review.md`: who Kirby serves.
+- `reports/`: the research behind both.
 
 ---
 
@@ -22,16 +32,17 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 **Positioning:** Kirby organizes everything around the **weekly grocery basket**, which no other product does. Meal planners organize around recipes, trackers around food logs, test-based apps around biology, and price tools around stores. Kirby works *alongside* macro coaches and trackers ("set your targets there, buy your week here"). It is not a recipe app, so app copy never uses the phrase "meal plan".
 
 1. A short **stepper** collects goals, preferences, restrictions and budget.
-2. A cost-aware **optimizer** builds a weekly **blueprint**: foods, amounts and cost.
+2. A cost-aware **optimizer** builds a weekly **blueprint**: foods, amounts and cost. It starts from a precomputed healthy basket (§5.7–5.8) and adjusts it to the user.
 3. A **report** shows the blueprint, nutrient coverage, trade-offs and **alerts**, and every recommendation cites its source.
 4. The user **adjusts** the plan with sliders, swaps, locks and bans, and their own price sources. The report updates live.
 
 ### 1.3 Design principles
 - **The report is the app.** The stepper is just the way in. It should take under 2 minutes, and every answer can be changed later from the report. Returning users go straight to the report.
 - **Common sense is built in, not left to the user.** Realistic serving caps, minimum useful amounts, variety and food-safety limits are part of the optimizer, so its output is always something a person could actually eat.
+- **Healthy by default.** The optimizer starts from evidence-based eating patterns (§5.7). Users don't pick a "diet". Their basket simply starts from a healthy one, and the "why" panel names the pattern as a source like any other rule.
 - **Trade-offs are shown openly.** If the budget can't meet every goal, the app says so, explains why, and offers compromise options.
-- **Every rule has a source.** No target, cap or alert ships without a citation, and no citation ships until a person or agent has checked it against the real source (see §7.3).
-- **Foods are generic, not brands.** Nutrient values have ranges that the user can adjust. The app never says "buy brand X".
+- **Every rule has a source.** No target, cap, template or alert ships without a citation, and no citation ships until a person or agent has checked it against the real source (§7.3).
+- **Foods are generic, not brands.** Nutrient values have ranges that the user can adjust. The app never says "buy brand X". When a label attribute matters (fortified, pasteurized, light tuna), it is part of the generic name (§8).
 - **Your data stays on your device.** No accounts and no server for user data. Export/import is a v1 feature, not something added later.
 
 ### 1.4 Scope
@@ -39,14 +50,21 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 | | v1 (this spec) | v1.5 | v2 |
 |---|---|---|---|
 | Onboarding | 5-step stepper | | |
-| Output | Weekly blueprint (planning period: weekly / bi-weekly / monthly) | Meal-by-meal view (e.g. pre-workout template) | |
-| Foods | Hand-picked set of ~250 common US grocery foods | | |
+| Output | Weekly blueprint (planning period: weekly / bi-weekly / monthly) | Meal-by-meal view and daily portions (e.g. pre-workout template) | |
+| Foods | Hand-picked set of ~250 common US grocery foods | Kitchen filter (no oven / microwave only / minimal cooking), one prep line per food | |
 | Prices | National average defaults + the user's own price sources | | |
-| Supplements | — | Database where the user enters products, with label facts pre-filled from the **NIH ODS Dietary Supplement Label Database** (a curated subset bundled at build time, or a lookup the user triggers). Links to ConsumerLab/Labdoor, but none of their data is copied in | |
-| Alerts | Categories A–E (§6) | Category F (practical) | Alerts from health-outcome packs |
+| Supplements | "I already take…" checkboxes (§2.1) that suppress repeat alerts | Supplement database: the user enters products, with label facts pre-filled from the **NIH ODS Dietary Supplement Label Database** (a curated subset bundled at build time, or a lookup the user triggers). Doses count toward targets and ULs. Links to ConsumerLab/Labdoor, but none of their data is copied in | |
+| Alerts | Categories A–E (§6) | Category F (practical, including medication interactions) | Alerts from health-outcome packs |
+| Household | One adult | Household multiplier for adults only, with honest copy | |
+| Other | | "More filling ↔ More compact" control; sensitive mode (no rings or scores) | |
 | Health outcomes | — | | Rule packs: recovery, sleep, skin, gut, digestion, brain, metabolism, bone, immunity |
 
-**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI, adaptive TDEE, brand recommendations, barcode scanning, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, guidance for medical conditions (beyond a "talk to your clinician" note), keto (it conflicts with the fiber and 30-plants targets), users under 18, languages other than English.
+**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI, adaptive TDEE, brand recommendations, barcode scanning, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
+
+### 1.5 Audience (from the persona review)
+- **Best fit for v1:** budget-minded single adults who cook. That covers lifters, vegans and vegetarians, and pregnant or nursing users, whose cited safety guidance is the strongest differentiator. Older adults fit once the plain path is polished.
+- **Served partially, by design:** people cutting weight, endurance athletes, people who mostly order delivery, and students with limited kitchens (until the v1.5 kitchen filter).
+- **Not targeted in v1:** families feeding children; anyone managing a condition or medication through diet (type 2 diabetes, kidney disease, GLP-1 therapy, warfarin), who gets the scope notice and general information only; people in eating-disorder recovery; delivery-first shoppers as a primary audience.
 
 ---
 
@@ -54,15 +72,21 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 
 ### 2.1 Stepper: "What do you want?"
 Every step has defaults, so the user can skip ahead. Each step should fit on one phone screen.
-The stepper starts on a **welcome screen with a sample blueprint**, so the user sees what they'll get (a basket of foods, not recipes) before answering any questions.
+- The stepper starts on a **welcome screen with a sample blueprint**: the 2,000 kcal omnivore Balanced cell from the matrix (§5.8). The user sees what they'll get, a basket of foods rather than recipes, before answering any questions.
+- **Defaults are neutral, not gym-first.** Activity has no preselected value; it's a required tap. Training defaults to "None". The protein level default follows from training (§5.1).
 
 | # | Step | Inputs | Notes |
 |---|---|---|---|
-| 1 | **About you** | Age (18+), sex (for reference values), height, weight, activity level, pregnant / breastfeeding / neither (+ trimester) | Life stage changes the targets and turns on the safety alerts |
-| 2 | **Your goal** | Lose / maintain / gain; training type (none, endurance, strength, mixed) | Shows the calculated calories and protein (§5.1); user can edit both |
-| 3 | **How you eat** | Protein level (Standard / Active / High / Very high, each mapped to a g/kg value); macro preset (Higher carb / Balanced / Lower carb / Low carb) + carb/fat slider (live chart in the style of Renaissance Periodization); **eating pattern**: omnivore / pescatarian / vegetarian / vegan | The remaining calories are split between carbs and fat. The word "eating pattern" is used because MacroFactor uses "diet style" for the macro split |
-| 4 | **Off the table / must have** | The 9 major US allergens; foods or food groups to exclude; **foods you usually eat** (gently preferred); favorite foods (always included) | Typeahead search over the food set |
-| 5 | **Budget** | Amount, period (weekly by default; bi-weekly; monthly); drag to rank priorities: Protein · Micronutrients · Variety · Staying under budget | Uses national average prices; the user is told they can add their own later |
+| 1 | **About you** | Age, sex (for reference values), height, weight, activity level, pregnant / breastfeeding / neither (+ trimester); "Could you become pregnant?" (asked only for females 18–50, optional); **"Do you manage a health condition with diet or medication?"** | Under 18 → **stop screen**: "Kirby is built for adults. For younger people, a pediatrician or registered dietitian is the right guide." No plan is made. Condition = yes → **scope mode** (below). Life stage changes targets and turns on safety alerts |
+| 2 | **Your goal** | Lose / maintain / gain; training type (none, endurance, strength, mixed); endurance or mixed → weekly training hours | **"Lose fat" is hidden when pregnant or breastfeeding.** Shows calculated calories and protein (§5.1); "Edit targets" lets users paste kcal and protein from a coach app |
+| 3 | **How you eat** | Protein level (Standard / Active / High / Very high, each mapped to g/kg and shown in g/kg and g/lb), **or a fixed grams-per-day target**; macro preset (Higher carb / Balanced / Lower carb / Low carb) with a carb/fat slider (live chart in the style of Renaissance Periodization); **eating pattern**: omnivore / pescatarian / vegetarian / vegan | The remaining calories are split between carbs and fat. The field is called "eating pattern" because MacroFactor uses "diet style" for the macro split |
+| 4 | **Your foods** | The 9 major US allergens; foods or food groups to exclude; **foods you like**, each with a lock (lock = always include, unlocked = gently preferred); **"I already take…"**: B12, vitamin D, prenatal, calcium, fish oil, multivitamin, iron | Typeahead search over the food set |
+| 5 | **Budget** | A budget band (chips: under $40 · $40–60 · $60–80 · $80–110 · $110+ per week) or an exact amount; period (weekly by default; bi-weekly; monthly; bands scale with the period); drag to rank priorities: Protein · Micronutrients · Variety · Staying under budget | Uses national average prices; the user is told they can add their own later |
+
+**Scope mode** (the Step 1 condition question = yes):
+- Kirby shows the approved scope statement (§7.5): "Kirby can't account for health conditions or medications, such as diabetes, kidney disease or blood thinners. It will build a general healthy basket using standard reference values. Please check it with your clinician or a registered dietitian."
+- **Targets:** DRI defaults only. High-protein levels and potassium "short" nudges are off unless the user enters clinician-set targets through overrides.
+- **Alerts:** category D and E notes still show; anything that suggests eating *more* of a nutrient is phrased as information, not an action.
 
 **Price entry is left out of the stepper on purpose.** Adding your own prices happens from the report, where its effect on the plan is visible right away.
 
@@ -70,34 +94,56 @@ The stepper starts on a **welcome screen with a sample blueprint**, so the user 
 The report shows information as visuals first, with text second. It uses the visual vocabulary in `docs/design/ui-audit.md` §2: meter rings, range bars, limit markers, severity markers, evidence pips, price-source dots and food-group icons. Every chart has a text equivalent and opens its rule and source when tapped. The layout has a fixed top area and two tabs:
 
 1. **At a glance (top)**
-   - A budget bar: "$59.94 of $60", with the budget marked as a tick and "est. · 2023 avg prices" when national averages are in use.
-   - Three rings: **targets met** (segmented, e.g. 21/24), **protein** (with g per $ underneath), and **plants** (e.g. 17/30).
-   - A macro bar, plus a one-line "what changed" strip with Undo after each re-solve.
+   - **A budget bar:** "$59.94 of $60", with the budget marked as a tick and "est. · 2023 avg prices" when national averages are in use. Underneath, **"≈ $X at checkout · $Y carries over to next week"**: whole packages bought this week versus this week's share (oil, peanut butter and spices last longer than a week).
+   - **Three rings:** **targets met** (segmented, e.g. 21/24), **protein** (with g per $ underneath) and **plants** (e.g. 17/30; tap opens the plant list). The center of each ring shows only the number; units go below.
+   - **A macro bar.**
+   - **A one-line "what changed" strip** with Undo after each user-initiated re-solve. The first result after the stepper renders instantly from the matrix cell. The repair that replaces it a moment later is *not* reported as a change (§5.8).
 2. **Heads up**
    - One 56px row per alert: severity marker, title, chevron. Tapping a row expands its message, action, source and evidence. The first warning starts expanded.
    - The **trade-off options** (§5.5) live in a Heads up row when the budget is short. Each is a radio row with a 24-tick strip showing targets met and the cost.
-   - Each fact appears once. Plant variety is shown by its ring, not repeated as an alert.
+   - **Each fact appears once.** Plant variety is shown by its ring, not repeated as an alert.
+   - **Severity follows the rules in §6.1:** caps Kirby already enforces show as info; all notes for one eating pattern share one row.
 3. **Tabs: Groceries | Nutrients**
    - **Groceries:**
-     - Foods grouped under a food-group icon with the group's subtotal.
+     - Foods are grouped under a food-group icon, with the group's subtotal.
      - Each row shows name · quantity · price-source dot · cost. Tapping a row opens Food detail (§2.3), which also holds the daily average.
-     - A share icon exports the plain-text list.
+     - A share icon exports the plain-text list. When the user has allergies, the list and the export both carry **"Check labels for 'may contain' warnings"**.
      - *No checklist view:* it drifted toward food logging.
    - **Nutrients:**
      - "Needs attention" comes first: short nutrients as range bars with a target tick, and limits (sodium, added sugar) as limit markers with a hatched zone above the upper limit.
+     - **A nutrient whose target is an Adequate Intake (AI) reads "below the AI", not "short".** An AI is a softer reference than an RDA.
+     - Nutrients covered by a supplement the user takes read "covered by your supplement (not counted)".
      - Met targets are collapsed behind one row ("21 targets met").
-4. **Adjust** is a bottom sheet opened from the header. It holds the budget, the planning period, the carb/fat slider with preset stops, the priority reorder, conservative mode and "Edit my answers". The at-a-glance numbers stay visible above it and update live (target: under 500 ms, debounced).
+4. **Adjust** is a bottom sheet opened from the header. It holds:
+   - the budget (band chips plus a slider whose range scales with the period: up to about $300/week or the monthly equivalent);
+   - the planning period;
+   - **calories and protein** (editable directly, in g or g/kg; g/lb shown alongside);
+   - **"Calories from outside this list"** (meals out, shakes, training fuel; per day);
+   - the carb/fat slider with preset stops;
+   - the priority reorder;
+   - conservative mode;
+   - "Edit my answers".
+
+   The at-a-glance numbers stay visible above the sheet and update live (target: under 500 ms, debounced).
 
 **Imagery:** food-group icons drawn in-house (inline SVG) only. No per-food icons or food photos, for reasons of maintenance, offline size and brand implication. No pie or radar charts, scores, red "danger" styling or trend lines.
 
+**Fallback:** if the solver fails or times out, the report shows the nearest matrix cell with the notice "Approximate: we couldn't fully tailor this plan." It does this **only if the cell contains no excluded or allergen food**. Otherwise it shows an error and a retry, never an unsafe list.
+
 ### 2.3 Other screens
-- **My prices:** list and add price sources per food (store or label, price, unit, whether it's available, and an optional **sale/temporary** flag). Includes:
+- **My prices:** list and add price sources per food: store or label, price, unit, **package size**, whether it's available, and an optional **sale/temporary** flag. The screen includes:
   - A **"Price these first"** list at the top: the foods that make up most of the plan's cost, so a few entries improve accuracy the most.
   - A **stale badge** on prices older than 90 days.
   - **Nutrient-per-dollar** rankings (protein per dollar by default, any nutrient available), filtered by the user's eating pattern. When the filter leaves nothing (e.g. B12 for a vegan), it falls back to fortified foods or a supplement.
   - A **protein-quality note** (DIAAS/PDCAAS) shown next to protein per dollar.
-- **Food detail:** an icon and the amount; "why it's here" bars (share of each nutrient coming from this food); one-line safety notes with an expandable source; Lock / Ban; ranked swaps showing the change in cost.
+- **Food detail:**
+  - an icon, the generic name with its label attribute, and the amount;
+  - "why it's here" bars (each nutrient's share in the week that comes from this food);
+  - one-line safety notes with an expandable source;
+  - Lock / Ban;
+  - ranked swaps showing the change in cost.
 - **Food library:** browse the food set; see each food's nutrient profile, ranges and caps; set it to prefer, exclude or always include.
+  - **"Why isn't this in my week?"** names the binding reason, e.g. "Kept under 25% of your cost for variety", "Not allowed by your eating pattern", or "Cheaper foods cover the same nutrients". It offers an action where one exists ("Allow more · +$0.00").
 - **Settings:** export/import (JSON file), units (imperial by default, metric optional), reset, about and disclaimer.
 
 ---
@@ -109,9 +155,11 @@ The report shows information as visuals first, with text second. It uses the vis
 | Core nutrient values | USDA FoodData Central: **Foundation Foods**, falling back to **SR Legacy** | One reference value per 100 g edible portion for each curated food |
 | Range bands | USDA FDC **Branded Foods** (many label entries per generic food) + Foundation Foods sample-level data where it exists | Statistical spread (p10 / p50 / p90) per nutrient |
 | Portion weights and refuse | FDC food portions; SR Legacy refuse % | Converts purchase units ("1 medium banana", "1 lb bone-in") to grams of edible food |
+| Food-group equivalents | USDA Food Pattern Equivalents Database (FPED) | Cup- and ounce-equivalents per 100 g, used to match foods to template groups |
 | Default prices | USDA ERS *Fruit and Vegetable Prices* (includes yield factors); BLS *Average Price Data*; curated manual estimates for the rest | National average baseline, stamped with its date |
 | Reference intakes | National Academies DRIs (RDA/AI/UL, AMDR, CDRR) via NIH ODS tables | Nutrient targets and upper limits |
-| Guidance | **Dietary Guidelines for Americans, 2025–2030** (released Jan 7 2026; RealFood.gov), FDA/EPA fish advice, NIH ODS fact sheets, position stands (ISSN, Academy of Nutrition and Dietetics), peer-reviewed meta-analyses | Rules and alerts. **Never cite MyPlate or MyPlate Plan** (retired). Check every number taken from the guidelines against the 2025–2030 text before marking it verified |
+| Starting templates | **USDA Food Patterns, Dietary Guidelines 2020–2025, Appendix 3** (Healthy U.S.-Style, Healthy Mediterranean-Style, Healthy Vegetarian) | Food-group targets by calorie level (§5.7). Used under a **documented exception**: the 2025–2030 *Daily Servings by Calorie Level* table lacks verified subgroup detail and pattern variants. Every template rule names its edition. Migrate by swapping the adapter (§3.4) once the 2025–2030 table is verified |
+| Guidance | **Dietary Guidelines for Americans, 2025–2030** (released Jan 7 2026; RealFood.gov), FDA/EPA fish advice, NIH ODS fact sheets, position stands (ISSN, Academy of Nutrition and Dietetics 2025 vegetarian position), peer-reviewed meta-analyses | Rules and alerts. **Never cite MyPlate or MyPlate Plan** (retired). Every Dietary Guidelines citation names its edition. Check every number against the cited edition before marking it verified |
 
 ### 3.1 Range bands
 The user wants nutrient values that vary like real products do, without naming brands. Method:
@@ -130,18 +178,64 @@ The user wants nutrient values that vary like real products do, without naming b
 - Foods without an official price get a curated estimate marked `source: "estimate"`.
 
 ### 3.3 Build-time pipeline
-Scripts in `scripts/` produce versioned static JSON in `public/data/`, which is bundled with the app. The app makes no API calls at runtime.
+Scripts in `scripts/` produce versioned static JSON in `public/data/`, which is bundled with the app. The app makes no API calls at runtime. **Every source goes through an ingest adapter (§3.4)**, so the build steps below only ever see canonical shapes.
 
 ```
-data/foods.curated.yaml      ─┐
-FDC bulk downloads (CSV)     ─┼─► scripts/build-foods.ts ─► public/data/foods.v{N}.json
-data/branded-matches/*.json  ─┘
-ERS / BLS price files        ───► scripts/build-prices.ts ─► public/data/prices.v{N}.json
-data/rules/*.yaml            ───► scripts/build-rules.ts  ─► public/data/rules.v{N}.json
-data/citations.yaml          ───► (validated by build-rules: every citation a rule references must exist)
+data/raw/<source>/<edition>/*  ─► scripts/ingest.ts (adapters, §3.4) ─► data/canonical/<kind>.json (+ provenance)
+data/canonical/nutrients + data/foods.curated.yaml + data/branded-matches/*.json
+                               ─► scripts/build-foods.ts     ─► public/data/foods.v{N}.json
+data/canonical/prices          ─► scripts/build-prices.ts    ─► public/data/prices.v{N}.json
+data/rules/*.yaml + data/citations.yaml
+                               ─► scripts/build-rules.ts     ─► public/data/rules.v{N}.json
+data/canonical/pattern-tables + data/templates/*.yaml
+                               ─► scripts/build-templates.ts ─► public/data/templates.v{N}.json (+ QA report)
+templates + foods + prices + rules
+                               ─► scripts/build-matrix.ts    ─► public/data/matrix.v{N}.json (+ manifest)
 ```
 
-Use the FDC **bulk downloads**, not the rate-limited API. The build environment's network must allow `fdc.nal.usda.gov`, `ers.usda.gov` and `bls.gov`.
+- Use the FDC **bulk downloads**, not the rate-limited API.
+- **Bundle budget:** the matrix file must be ≤ 300 KB compressed. The build fails above that.
+- **Network:** the build environment must allow these hosts:
+  - `fdc.nal.usda.gov`, `ers.usda.gov`, `bls.gov`
+  - `www.dietaryguidelines.gov`, `www.realfood.gov`, `cdn.realfood.gov`
+  - `www.fns.usda.gov`, `fns-prod.azureedge.us`, `www.nhlbi.nih.gov`, `epi.grants.cancer.gov`, `ods.od.nih.gov`
+  - `pubmed.ncbi.nlm.nih.gov`, `pmc.ncbi.nlm.nih.gov`, `www.nejm.org`, `www.thelancet.com`, `www.sciencedirect.com`
+  - `pub.norden.org`, `www.fda.gov`
+
+  Verifying citations needs the same list. The priority documents to open are in `reports/Healthy diet pattern templates.md`.
+
+### 3.4 Ingest adapters: any source, one data shape
+Every external dataset (nutrients, portions, food-group equivalents, prices, DRIs, pattern tables) is read by a **source adapter**. An adapter turns one edition of one source into a **canonical record type**. Swapping a source, such as Dietary Guidelines 2020–2025 → 2025–2030, or BLS → another price source, means writing a new adapter. Nothing downstream changes.
+
+```ts
+type SourceKind = "nutrients" | "portions" | "food-equivalents" | "prices" | "dri" | "pattern-table";
+
+interface Provenance {
+  sourceId: string;            // "usda.dga"
+  edition: string;             // "2020-2025"
+  locator: string;             // where in the source: "Appendix 3, Table A3-2, 2,000 kcal, Vegetables"
+  retrievedAt: string;         // ISO date the raw file was captured
+  rawChecksum: string;         // sha256 of the raw file in data/raw/
+  status: "verified" | "recalled" | "derived";  // derived = computed from verified records
+}
+
+interface Canonical<T> { record: T; provenance: Provenance }
+
+interface SourceAdapter<Raw, T> {
+  id: string;                  // "usda.dga.2020-2025.food-patterns"
+  kind: SourceKind;
+  edition: string;
+  rawFiles: string[];          // snapshots under data/raw/<source>/<edition>/, committed with checksums
+  parse(files: Buffer[]): Raw[];            // format-specific (PDF table extract, CSV, XLSX)
+  normalize(raw: Raw): Canonical<T>[];      // to canonical units and ids (e.g. "servings" → cup-eq/oz-eq)
+}
+```
+
+- **Canonical schemas** are Zod schemas, one per `SourceKind`. Example: `PatternTableRow { patternId, kcalLevel, group: TemplateGroupId, amount, unit: "cup_eq" | "oz_eq" | "g", period }`. Every adapter's output is validated against its kind's schema. A mismatch fails the build.
+- **Unit conversion lives in the adapter.** For example, the 2025–2030 tables count "servings", so their adapter converts servings to cup- and ounce-equivalents with documented factors, each carrying its own provenance.
+- **Which adapter is active** for each kind is chosen in `data/sources.yaml`. When two adapters feed the same entity, **reconciliation** applies the precedence listed there and writes a diff report of changed values.
+- **Reproducibility:** raw snapshots are committed under `data/raw/` with checksums, so builds don't depend on the network. `scripts/ingest.ts --refresh <adapter>` re-downloads a snapshot on purpose and shows the diff.
+- **Provenance drives the citation rule:** a production build fails if any value that reaches a rule, template or matrix cell has `status: "recalled"` (§7.3).
 
 ---
 
@@ -152,11 +246,12 @@ type NutrientId = string;            // e.g. "protein_g", "vit_b12_ug", "epa_dha
 
 interface Food {
   id: string;                        // stable slug: "chicken-breast-raw"
-  name: string;                      // "Chicken breast, boneless, skinless, raw"
+  name: string;                      // generic name + the label attribute that matters (§8): "Soy milk, fortified"
   group: FoodGroup;                  // protein | dairy | grain | vegetable | fruit | legume | nut-seed | fat-oil | other
   fdcId: number;                     // core reference entry
   per100g: Record<NutrientId, number>;          // core values, edible portion
   bands?: Record<NutrientId, { p10: number; p50: number; p90: number; n: number; estimated?: boolean }>;
+  equiv: Partial<Record<TemplateGroupId, number>>;   // FPED-style cup-eq/oz-eq per 100 g (fortified soy beverage → dairy)
   purchaseUnits: PurchaseUnit[];     // how it's sold
   refusePct: number;                 // bone/peel/etc., 0–100
   caps: {
@@ -168,9 +263,10 @@ interface Food {
   perishability: { shelfDays: number; frozenAltId?: string; cannedAltId?: string };
   tags: {
     allergens: Allergen[];           // the 9 major US allergens
+    crossContactCommon?: Allergen[]; // allergens often on "may contain" labels for this food (e.g. oats → wheat)
     patternOk: EatingPattern[];      // which eating patterns allow it
     plantKey?: string;               // for counting distinct plants ("bell-pepper" covers all colors)
-    pregnancyCaution?: boolean;
+    pregnancyCaution?: boolean;      // excluded from the plan during pregnancy (§5.2)
     fortified?: NutrientId[];        // e.g. fortified soy milk → ["vit_b12_ug","vit_d_ug","calcium_mg"]
   };
   defaultPrice?: PriceQuote;
@@ -179,43 +275,54 @@ interface Food {
 interface PurchaseUnit { label: string; grams: number; kind: "weight" | "item" | "package" | "volume" }
 // e.g. { label: "lb", grams: 453.6, kind: "weight" }, { label: "medium banana", grams: 118, kind: "item" }
 
-interface PriceQuote { amount: number; unitLabel: string; source: string; observedDate: string; region?: string }
+interface PriceQuote { amount: number; unitLabel: string; packageGrams?: number; source: string; observedDate: string; region?: string }
 
 interface UserPriceSource extends PriceQuote {
   id: string; foodId: string; storeLabel: string; available: boolean;
   temporary?: boolean;               // sale or one-off price (e.g. clearance); flagged in the UI
 }
 
+type SupplementKind = "b12" | "vit_d" | "prenatal" | "calcium" | "fish_oil" | "multivitamin" | "iron";
+
 interface Profile {                  // what the stepper collects
-  ageYears: number; sex: "female" | "male"; heightCm: number; weightKg: number;
+  ageYears: number;                  // ≥ 18, enforced by the stop screen
+  sex: "female" | "male"; heightCm: number; weightKg: number;
   activity: "sedentary" | "light" | "moderate" | "very" | "extra";
+  trainingHoursPerWeek?: number;     // endurance / mixed (§5.1)
   lifeStage: "none" | "pregnant" | "breastfeeding"; trimester?: 1 | 2 | 3;
-  goal: "lose" | "maintain" | "gain"; training: "none" | "endurance" | "strength" | "mixed";
+  couldBecomePregnant?: boolean;     // applies FDA/EPA fish limits (§6)
+  managesCondition: boolean;         // true → scope mode (§2.1)
+  goal: "lose" | "maintain" | "gain"; // "lose" not offered when pregnant or breastfeeding
+  training: "none" | "endurance" | "strength" | "mixed";
   overrides?: {
-    kcal?: number; proteinGPerKg?: number; carbG?: number; fatG?: number;   // paste targets from MacroFactor/Carbon
-    nutrients?: Record<NutrientId, { min?: number; goal?: number }>;       // can never set a value above the UL
+    kcal?: number; proteinGPerKg?: number; proteinGPerDay?: number; carbG?: number; fatG?: number;
+    nutrients?: Record<NutrientId, { min?: number; goal?: number; max?: number }>;  // max may only tighten (e.g. sodium 1,500); min/goal never above the UL
   };
+  kcalOutsideBasket?: number;        // per day: meals out, shakes, training fuel (§5.1)
+  supplements: SupplementKind[];     // "I already take…" (§2.1)
   proteinLevel: "standard" | "active" | "high" | "very_high";  // maps to a g/kg value (§5.1)
   macro: { presetId: "higher_carb" | "balanced" | "lower_carb" | "low_carb"; carbShareOfRemainder: number };   // 0–1, the slider
   eatingPattern: EatingPattern; allergens: Allergen[];          // EatingPattern = omnivore | pescatarian | vegetarian | vegan
-  excludeFoodIds: string[]; excludeGroups: FoodGroup[]; alwaysIncludeFoodIds: string[];
-  usualFoodIds: string[];                                       // soft preference (§5.2)
-  budget: { amount: number; period: "weekly" | "biweekly" | "monthly" };
+  excludeFoodIds: string[]; excludeGroups: FoodGroup[];
+  likedFoods: Array<{ foodId: string; locked: boolean }>;      // locked = always include; unlocked = soft preference (§5.2)
+  budget: { amount: number; period: "weekly" | "biweekly" | "monthly"; band?: BudgetBandId };
   priorities: Array<"protein" | "micros" | "variety" | "budget">;  // ranked
   conservativeMode: boolean;
 }
 
 interface Target {                   // computed per nutrient from the profile + rules
   nutrient: NutrientId; min?: number; goal?: number; max?: number; unit: string;
+  basis: "RDA" | "AI" | "UL" | "CDRR" | "AMDR" | "guideline" | "override";  // an AI shortfall is labelled "below the AI"
   hardMax: boolean;                  // UL / CDRR / safety caps are hard limits
+  coveredBySupplement?: boolean;     // suppresses the shortfall and its alert (§2.2)
   ruleIds: string[];                 // where this target came from
 }
 
 interface Rule {
   id: string;                        // "protein.training.min"
-  kind: "target" | "cap" | "exclusion" | "alert";
+  kind: "target" | "cap" | "exclusion" | "alert" | "template";
   when: Condition;                   // when the rule applies, based on the profile and/or the plan (JSON-logic style)
-  effect: TargetEffect | CapEffect | ExclusionEffect | AlertEffect;
+  effect: TargetEffect | CapEffect | ExclusionEffect | AlertEffect | TemplateEffect;
   citationIds: string[];             // must contain at least one entry
   version: number;
   pack?: string;                     // "core" in v1; outcome pack id in v2
@@ -224,31 +331,94 @@ interface Rule {
 interface AlertEffect {
   category: "A_infeasible" | "B_upper_limit" | "C_life_stage" | "D_diet_gap" | "E_pairing" | "F_practical";
   severity: "warning" | "caution" | "info";
-  message: string;                   // template, e.g. "{nutrient} is {pct}% short…"
+  enforced?: boolean;                // the engine already applies this limit → always shown as info (§6.1)
+  aggregate?: string;                // alerts sharing a key collapse into one row (e.g. "pattern:vegan")
+  message: string;                   // template, e.g. "{nutrient} is {pct}% short…"; stated as amounts (§6.1)
   action?: { label: string; op: "lockFood" | "unbanFood" | "raiseBudget" | "addSupplement"; arg?: string };
 }
 
 interface Citation {
   id: string; title: string; org?: string; authors?: string; year: number;
+  edition?: string;                  // required for Dietary Guidelines citations ("2020-2025")
   url?: string; doi?: string;
-  type: "gov-guideline" | "dri" | "position-stand" | "meta-analysis" | "rct" | "observational" | "fact-sheet";
-  evidence: "strong" | "moderate" | "emerging" | "insufficient";
-  claimType: "dri" | "dietary-guidance" | "structure-function" | "authorized-health-claim" | "qualified-health-claim" | "safety";
+  type: "gov-guideline" | "dri" | "position-stand" | "meta-analysis" | "rct" | "observational" | "fact-sheet" | "method";
+  evidence?: "strong" | "moderate" | "emerging" | "insufficient";  // grades the CLAIM, not the document; omitted for "method"
+  claimType: "dri" | "dietary-guidance" | "structure-function" | "authorized-health-claim" | "qualified-health-claim" | "safety" | "method";
   verified: boolean;                 // a person or agent opened the source and confirmed the claim
   claim: string;                     // the exact claim this citation supports, in one sentence
   caveat?: string;                   // states null or contrary results openly (e.g. the MIND diet RCT)
 }
 
+// ---- Templates (§5.7) ----
+type TemplateGroupId =
+  | "veg_dark_green" | "veg_red_orange" | "veg_starchy" | "veg_other" | "legumes"
+  | "fruit" | "grain_whole" | "grain_refined" | "dairy"
+  | "meat_poultry" | "red_processed_meat" | "eggs" | "seafood" | "nuts_seeds" | "soy" | "oils";
+
+interface TemplateTarget {
+  group: TemplateGroupId;
+  unit: "cup_eq" | "oz_eq" | "g";
+  period: "day" | "week";
+  byKcal: Record<number, number>;          // 1000…3200 → amount; interpolated; extrapolation flagged
+  scaleWith?: "carb" | "fat";              // macro-split rescaling, bounded
+  under: number[]; over: number[];         // piecewise-linear penalty slopes (asymmetric)
+  segmentBreaksPct: number[];              // e.g. [10]
+  zeroOverWhenProteinSurplus?: boolean;    // protein foods, dairy, legumes, soy, nuts_seeds
+  citationIds: string[];                   // each row cites its table and edition; §7.3 applies
+}
+
+interface Template {
+  id: string;                              // "usda.us-style.omnivore"
+  pattern: EatingPattern;
+  edition: string;                         // from the adapter that produced it, e.g. "DGA-2020-2025"
+  displayName: string;                     // why-panel wording: "USDA healthy eating pattern, Mediterranean-style"
+  derivedFrom?: string; derivationNote?: string;
+  targets: TemplateTarget[];
+  characterRuleIds: string[];              // e.g. red meat ≤ 350 g/wk, olive oil as main fat, as Rules
+  evidence: NonNullable<Citation["evidence"]>;
+  version: number;
+}
+
+// ---- Candidate matrix (§5.8) ----
+type BudgetBandId = "lt40" | "40_60" | "60_80" | "80_110" | "gt110";     // weekly; scaled for other periods
+
+interface CellKey {
+  pattern: EatingPattern; lifeStage: "standard" | "preg_lact";
+  kcal: number; proteinBand: 0 | 1 | 2 | 3; macroPreset: Profile["macro"]["presetId"];
+}
+
+interface CellVariant {                    // a cost variant of the cell's basket
+  variant: "lean" | "mid" | "full";        // lean = cheapest feasible; full = closest to template, unconstrained by budget
+  costPerWeekNational: number;             // at national-average prices, at the cell's kcal
+  delta: Array<[foodIndex: number, deltaGPerDay: number]>;  // vs. the family base scaled to this kcal (§5.8)
+  qa: { hei2020: number; kirbyMedas: number; driMet: boolean };
+}
+
+interface MatrixCell { key: CellKey; status: "ok" | "infeasible"; templateId: string; variants: CellVariant[] }
+
+interface MatrixFamily {                   // one per pattern × lifeStage
+  pattern: EatingPattern; lifeStage: CellKey["lifeStage"];
+  baseKcal: 2000;
+  base: Array<[foodIndex: number, gPerDay: number]>;   // the family's base basket
+  cells: MatrixCell[];
+}
+
 interface Blueprint {
   period: Profile["budget"]["period"]; weeks: 1 | 2 | 4;   // monthly = 4 weeks (shown as "about a month")
-  items: Array<{ foodId: string; grams: number; displayQty: string; cost: number; priceSourceId: string; reasons: Reason[] }>;
-  totals: { cost: number; kcal: number; macros: Record<"protein_g" | "carb_g" | "fat_g", number> };
-  coverage: Array<{ nutrient: NutrientId; amount: number; target: Target; status: "met" | "short" | "over" }>;
+  items: Array<{ foodId: string; grams: number; displayQty: string; cost: number; checkoutCost: number; priceSourceId: string; reasons: Reason[] }>;
+  totals: { cost: number; checkoutCost: number; carryover: Array<{ foodId: string; grams: number }>; kcal: number; macros: Record<"protein_g" | "carb_g" | "fat_g", number> };
+  coverage: Array<{ nutrient: NutrientId; amount: number; target: Target; status: "met" | "short" | "below_ai" | "over" | "covered_by_supplement" }>;
   plantsCount: number;
   alerts: FiredAlert[];
   compromises?: CompromiseOption[];
+  templateId: string;
+  templateDrift: Partial<Record<TemplateGroupId, { over: number; under: number; cause?: string }>>;
+  seedCellKey?: CellKey & { variant: CellVariant["variant"] };
+  repair?: { widened: boolean; reasons: string[] };
 }
 ```
+
+`Reason` now includes `{ kind: "template"; groupId: TemplateGroupId; templateId: string }` and `{ kind: "cap"; capId: string }`. These drive "starting point" lines in the why panel and the "why isn't this in my week?" answers.
 
 User data (Profile, UserPriceSource[], locks/bans, saved blueprints) lives in IndexedDB via Dexie. Export writes one versioned JSON file, and import validates it with Zod and migrates older versions.
 
@@ -259,51 +429,59 @@ User data (Profile, UserPriceSource[], locks/bans, saved blueprints) lives in In
 ### 5.1 Targets
 | Target | Default rule | Source |
 |---|---|---|
-| Energy | Mifflin-St Jeor BMR × activity factor; lose −15%, gain +10% (editable); pregnancy +340 kcal in the 2nd trimester, +452 in the 3rd | Mifflin et al. 1990; National Academies DRI (energy) |
-| Protein | Levels: Standard 0.8 g/kg (RDA; default when not training) · Active 1.4 · High 1.6 (default when training) · Very high 2.0–2.2 | National Academies DRI; ISSN position stand (Jäger et al. 2017; 1.4–2.0 g/kg); Morton et al. 2018 meta-analysis |
+| Energy | Mifflin-St Jeor BMR × activity factor; lose −15%, gain +10% (editable); pregnancy +340 kcal in the 2nd trimester, +452 in the 3rd. **Endurance or mixed training:** activity factor for non-exercise activity, plus exercise energy from weekly training hours (MET-based estimate). **The basket's energy target = total − `kcalOutsideBasket`**; nutrients from outside the basket are not counted (conservative) | Mifflin et al. 1990; National Academies DRI (energy); Compendium of Physical Activities (verify edition) |
+| Protein | Levels: Standard 0.8 g/kg (RDA; default when training is "None") · Active 1.4 (default for endurance) · High 1.6 (default for strength or mixed) · Very high 2.0–2.2. Or a fixed g/day override. Shown in g/kg and g/lb. Scope mode: Standard unless overridden | National Academies DRI; ISSN position stand (Jäger et al. 2017; 1.4–2.0 g/kg); Morton et al. 2018 meta-analysis |
 | Carbs / fat | Remaining calories split by preset + slider. Fat floor 20% of kcal. Info alert when outside the AMDR | National Academies AMDR |
+| Saturated fat | < 10% of kcal (soft, high weight) | Dietary Guidelines (2020–2025 and 2025–2030; cite the edition) |
 | Fiber | ≥ 14 g per 1,000 kcal | DRI (AI) / Dietary Guidelines |
-| Vitamins and minerals | RDA/AI as the minimum, UL as a hard maximum, using the right age, sex and life-stage group | National Academies DRIs (NIH ODS tables) |
+| Vitamins and minerals | RDA/AI as the minimum, UL as a hard maximum, using the right age, sex and life-stage group. `Target.basis` records RDA vs AI | National Academies DRIs (NIH ODS tables) |
 | Iron, vegetarian/vegan | Requirement × 1.8 | National Academies DRI (iron) |
-| Sodium | ≤ 2,300 mg/day (CDRR), hard limit | National Academies (2019) |
-| Added sugar | < 10% of kcal | Dietary Guidelines |
+| Sodium | ≤ 2,300 mg/day (CDRR), hard limit. A user override may only *tighten* it (e.g. 1,500). A cited exception for heavy endurance training ships **only if its citation is verified**; until then, endurance users see an info note instead | National Academies (2019); exercise and fluid replacement position stand (to verify) |
+| Added sugar | < 10% of kcal (re-verify against the 2025–2030 wording before encoding) | Dietary Guidelines (cite the edition) |
 | Variety | ≥ 30 distinct plants per week (soft target, adjustable). Graded **emerging**. Worded as "associated with greater gut-microbiome diversity", never "improves gut health" | McDonald et al. 2018 (American Gut Project, observational), *mSystems* |
-| EPA + DHA | ~250–500 mg/day (soft), e.g. via 8 oz seafood per week | Dietary Guidelines; see citations file |
+| EPA + DHA | ~250–500 mg/day (soft), e.g. via 8 oz seafood per week; seafood amounts yield to FDA/EPA limits for pregnant, nursing or could-become-pregnant users | Dietary Guidelines; FDA/EPA Advice about Eating Fish |
 
-All targets are calculated per day and multiplied by the number of weeks × 7 for the planning period. Upper limits are checked against the **daily average**. Foods that could deliver a toxic dose in one sitting also have `maxGPerServing`.
+All targets are calculated per day and multiplied by the number of weeks × 7 for the planning period. Upper limits are checked against the **daily average**. Foods that could deliver a toxic dose in one sitting also have `maxGPerServing`. A supplement the user takes marks the matching targets `coveredBySupplement` (v1 doesn't know doses, so these nutrients are neither counted nor pushed). An info line reminds the user that their supplement's dose counts toward the safe upper limit.
 
 ### 5.2 Optimization model (mixed-integer program)
-**Solver:** HiGHS compiled for the browser (`highs` npm package), run in a Web Worker so the UI stays responsive.
+**Solver:** HiGHS compiled for the browser (`highs` npm package), run in a Web Worker so the UI stays responsive. Use the **persistent model API** (`createModel`, with `setSolution` / `setBasis` / `changeRowBounds` / `changeColCost`), not one-shot LP text. Only the persistent API supports warm starts and in-place edits for live sliders. Set `time_limit` and `mip_rel_gap` per mode (live re-solve, repair, full solve). The engine tests (§11) include a benchmark harness that records cold vs warm timings.
 
 **Variables** (for each allowed food *f*)
 - `x_f ≥ 0`: grams for the planning period
 - `y_f ∈ {0,1}`: whether the food is included
 - `s_n⁻ ≥ 0`: shortfall on each soft nutrient minimum *n* (normalized to % of the target)
 - `v⁻ ≥ 0`: shortfall on the plant-variety target
+- `d_g⁺, d_g⁻ ≥ 0`: over/under deviation from the template target of each template group *g* (§5.7)
 
 **Hard constraints**
-- Allowed foods: filtered by eating pattern, allergens, exclusions and bans; pregnancy exclusions where they apply.
-- Minimum useful amount and caps: `minServingG·y_f ≤ x_f ≤ maxGPerDay·days·y_f`; `x_f ≤ maxGPerWeek·weeks` where set.
-- Locked and always-included foods: `y_f = 1` (with a locked amount if the user set one).
-- Upper limits: `Σ a_fn·x_f ≤ max_n` for every hard maximum (UL, sodium, safety caps).
-- Energy within ±3% of the target; carb and fat each within ±5 percentage points of the slider split.
+- **Allowed foods:** filtered by eating pattern, allergens, exclusions and bans. **Foods tagged `pregnancyCaution` and liver are excluded** for pregnant users. They are never listed and then warned about.
+- **Minimum useful amount and caps:** `minServingG·y_f ≤ x_f ≤ maxGPerDay·days·y_f`; `x_f ≤ maxGPerWeek·weeks` where set. FDA/EPA seafood limits apply as caps for pregnant, nursing and could-become-pregnant users.
+- **Locked foods:** `y_f = 1` for locked liked foods (with a locked amount if the user set one).
+- **Upper limits:** `Σ a_fn·x_f ≤ max_n` for every hard maximum (UL, sodium, safety caps, and user-tightened maxima).
+- **Energy and macros:** energy within ±3% of the basket's energy target; carb and fat each within ±5 percentage points of the slider split.
 - **Diversity:** no single food supplies more than `share_max` (default 40%) of any one nutrient's total: `a_fn·x_f ≤ share_max · Σ_g a_gn·x_g`. This keeps the plan from leaning on one nutrient-dense food. **Exception:** a nutrient with fewer than 3 meaningful sources among the allowed foods (e.g. EPA/DHA for an omnivore who allows one fish) is exempt, otherwise the solve becomes impossible. The report says when one food is the main source.
-- **Anti-collapse limits** (least-cost models pile onto a few cheap staples: a 2025 replication of the USDA Thrifty Food Plan model selected only 29 of 97 food categories):
+- **Anti-collapse limits.** Least-cost models pile onto a few cheap staples: a replication of the USDA Thrifty Food Plan model (Zhao et al., *Food Policy* 130, 2025, article 102781; verify title and DOI) selected only 29 of 97 food categories.
   - no single food exceeds `kcal_share_max` (default 25%) of total kcal, or `cost_share_max` (default 25%) of total cost;
   - at least `min_distinct_foods` (default 15) foods in the plan, and at least 2 distinct foods in each included food group;
   - at least 4 food groups present.
-- Budget: `Σ price_f·x_f ≤ B` (which mode applies is set in §5.5).
+- **Budget:** `Σ price_f·x_f ≤ B` (which mode applies is set in §5.5).
 
 **Soft constraints**
-- `Σ a_fn·x_f + s_n⁻·min_n ≥ min_n` for each nutrient minimum
+- `Σ a_fn·x_f + s_n⁻·min_n ≥ min_n` for each nutrient minimum (skipped when `coveredBySupplement`)
 - `Σ_{plantKey k} z_k + v⁻ ≥ 30`, where `z_k ≤ Σ y_f` over foods with that plant key
-- Food-group floors from the Dietary Guidelines (soft, penalized)
-- Staying close to the user's usual foods: a small penalty for leaving out foods in `usualFoodIds`. This is the "stay close to current eating" idea from the Thrifty Food Plan, simplified
+- **Template deviation:** `Σ_f equiv_fg·x_f + d_g⁻ − d_g⁺ = T_g` for each template group, penalized piecewise-linearly and asymmetrically (§5.7). This replaces the earlier "food-group floors".
+- **Template character rules:** red and processed meat ≤ 350 g/week (Nordic Nutrition Recommendations 2023; verify raw vs cooked weight); an extra penalty on processed meat; olive or canola oil as the main added fat.
+- **Liked foods:** a small penalty for leaving out unlocked liked foods. This is the "stay close to current eating" idea from the Thrifty Food Plan, simplified.
 
-**Objective (default)**
-Minimize `Σ w_p · (shortfalls of priority p) + λ_cost · cost + λ_pref · (preference penalty)`, where the weights `w_p` come from the user's priority ranking. In practice this is solved **lexicographically**: solve for the top priority, fix it within 1%, then solve for the next, and so on. The preference penalty favors foods the user marked "prefer" and slightly penalizes very large amounts, which keeps the list balanced.
+**Objective: lexicographic stages.** Each stage is solved, then fixed within its tolerance before the next.
+1. **User priorities**, in ranked order (each fixed within 1%).
+2. **Cost:** minimum cost subject to stage 1 (`C_min`).
+3. **Template:** minimize the template deviation penalty, subject to cost ≤ min(B, `C_min`·(1 + τ)), with τ = 5% by default. The template never spends budget slack the user didn't ask for.
+4. **Preferences:** liked foods, and a slight penalty on very large amounts.
 
-**Price per food:** the cheapest `available` user price source, otherwise the default. It is converted to dollars per gram of edible food using the purchase unit's grams and `refusePct`.
+The template term is a **tie-breaker below the user's priorities**. Diet-quality scores (HEI, MEDAS) are never in the objective: they are validation gates (§5.7).
+
+**Price per food:** the cheapest `available` user price source, otherwise the default. It is converted to dollars per gram of edible food using the purchase unit's grams and `refusePct`. **Checkout cost** rounds each item up to whole purchase packages. The difference is reported as carryover.
 
 ### 5.3 Displaying amounts
 Amounts are converted back to the food's main purchase unit and rounded to sensible steps (whole items, ¼ lb, whole packages when the food is sold as a package). The optimizer re-checks constraints after rounding. If rounding breaks a hard limit, it rounds down instead.
@@ -321,12 +499,117 @@ A **"what's driving your cost"** line uses shadow prices from the continuous ver
 3. **Stretch:** all minimums are hard and cost is minimized. Shows the extra cost per period and an item-by-item list of what it buys ("+$3.80/wk: sardines close the omega-3 gap").
 
 ### 5.6 Explanations
-- **Why a food is included:** its contribution share to each target it helps, top 3 shown.
+- **Why a food is included:** its contribution share to each target it helps, top 3 shown. When the template influenced the choice, a "starting point" line appears: "Part of a USDA healthy eating pattern (Mediterranean-style): legumes 3 times a week."
+- **Why a food is *not* included** (Food library, §2.3): the binding reason, from the cap that binds, the eating-pattern filter, or "cheaper foods cover the same nutrients" (computed by forcing `y_f = 1` and comparing cost). An action is offered where one exists.
 - **Why a target is short:** run in order:
   1. Re-solve with no budget limit. If the target is met, the cause is **budget**, and the app reports the extra cost.
   2. Otherwise, check whether the allowed foods can reach the target at their caps. If not, the cause is **restrictions or eating pattern**: name the best excluded sources ("vitamin B12: your top sources are excluded by vegan; fortified foods or a supplement can cover it").
   3. Otherwise, the cause is a **conflict** with another hard limit, such as calories or sodium. Name the binding limit.
+- **Template drift:** each food group that drifts more than 25% from its template target records a cause (budget, eating pattern, protein target, exclusion, price). The why panel can show it ("less seafood than the starting point: budget").
 - **Swap:** suggest 3 alternatives from the same food group, ranked by how similar their nutrient profile is (cosine similarity on target-normalized nutrient vectors), adjusted for price. Choosing one bans the old food, locks the new one, and re-solves. Shows the change in cost and coverage.
+
+### 5.7 Starting templates
+Templates give the optimizer a healthy starting point, so it adjusts a sensible basket rather than building one from nothing. They are **internal**: the user never picks a diet. The why panel names the template as a rule source (`claimType: dietary-guidance`, wording "USDA healthy eating pattern, Mediterranean-style", never "Mediterranean diet"). Disclosing a default doesn't weaken it (Steffel et al. 2016; Paunov et al. 2019).
+
+**Roster** (all from the USDA Food Patterns, Dietary Guidelines 2020–2025 Appendix 3, via the adapter in §3.4):
+
+| Eating pattern | Template | Character rules on top | Evidence |
+|---|---|---|---|
+| Omnivore (default) | Healthy U.S.-Style | Mediterranean-style fat and protein choices: olive or canola oil as the main fat; legumes, fish and nuts favored (from the PREDIMED 14-item screener, minus the wine and sofrito items); red meat ≤ 350 g/wk | moderate |
+| Pescatarian | Healthy Mediterranean-Style without meat or poultry | Seafood yields to FDA/EPA limits by life stage | moderate |
+| Vegetarian | Healthy Vegetarian | — | moderate |
+| Vegan | Healthy Vegetarian, with fortified soy in place of dairy and legumes or soy in place of eggs | hPDI-style caps on refined grains, juice and sweets | moderate (adequacy) |
+
+**Supporting roles:**
+- **DASH:** a validation check.
+- **Nordic recommendations:** budget swaps (oats, rye, cabbage, root vegetables, canned fish) and the red-meat cap.
+- **MIND:** a soft preference for leafy greens and berries (emerging).
+- **EAT-Lancet:** a range check on the vegan template.
+- **High protein:** a modifier on any template, not a template of its own.
+- **Portfolio:** v2.
+- **Japanese/Okinawan:** not a v1 template.
+
+**How user inputs bend a template:**
+- **Calorie level:** amounts are interpolated between the 12 published levels (1,000–3,200 kcal). They are not scaled linearly per 1,000 kcal, because dairy per 1,000 kcal varies about 2.2× across levels. Above 3,200 kcal they are extrapolated and flagged.
+- **Macro split:** rescales the grain, fruit and oil targets, within bounds.
+- **Protein above the template's level:** the over-penalty on protein foods, dairy, legumes, soy and nuts/seeds is zero, but the red-meat cap still applies.
+- **A group emptied by allergies, exclusions or the eating pattern:** its term is removed. The engine never keeps a target it can't reach.
+- **Budget:** handled by the cost guard (stage 3, §5.2).
+
+**Validation (build time and CI):** every precomputed basket must meet all of these:
+- HEI-2020 ≥ 80.
+- Kirby-MEDAS ≥ 80% of the items that apply.
+- All reference DRIs and hard limits.
+- Every template group within ±10%.
+
+Drift of more than 25% in any golden test must trace to a cause. Pitfalls to handle:
+- Olive oil at the screener's 4 tbsp/day is about 480 kcal, so "main fat" is a rule and the amount is a soft target.
+- Exclude alcohol items everywhere.
+- Don't double-count legumes (vegetable vs protein).
+- Score after rounding.
+
+### 5.8 Candidate matrix (precomputed, delta-encoded, repaired at runtime)
+A precomputed matrix of candidate baskets gives an **instant first result**, consistent reviewed quality, test fixtures and a fallback when the solver fails. It never replaces optimization. Allergen subsets alone (2⁹ = 512) would push a matrix-only design past a million cells, and user prices must still drive the plan.
+
+**Axes**
+
+| Axis | Values |
+|---|---|
+| Eating pattern | omnivore / pescatarian / vegetarian / vegan (exact match) |
+| Calorie level | 1,600–3,200 kcal in 200 kcal steps; 3,400–4,000 only for High and Very high protein |
+| Protein band | Standard / Active / High / Very high (stored as protein % of kcal; selection rounds **up**) |
+| Carb/fat preset | the 4 presets (exact match; the slider position is repaired) |
+| Life stage | standard, plus a pregnancy/lactation slab (4 patterns × 1,800–2,800 kcal × Standard/Active × Higher-carb/Balanced) |
+
+That's about 800 cells.
+
+**Budget is not an axis; it filters.**
+- Each cell stores 2–3 **cost variants** of its basket, each priced at national averages:
+  - `lean`: the cheapest feasible basket;
+  - `full`: the template-optimal basket with no budget limit;
+  - `mid`: optional.
+- Selection takes the richest variant whose cost fits the user's budget band (or exact budget).
+- If none fits, it takes the closest (cheapest) one, and repair moves it toward the budget. The trade-off cards (§5.5) then explain what's short.
+- A cell with no feasible `lean` basket is stored as an **infeasible tombstone** and routes straight to compromise mode.
+
+**Delta encoding.** Neighbouring cells share most of their foods, so cells store differences, not whole baskets:
+- Each **family** (eating pattern × life stage) stores one **base basket** at 2,000 kcal.
+- Every cell variant stores only a sparse **delta** against the base scaled to the cell's kcal: `[(foodIndex, ΔgPerDay)]`.
+  - A food the cell drops has Δ = −(scaled base amount).
+  - A food the cell adds has Δ = +g.
+  - Pure calorie scaling is a zero delta.
+- **Decode** = scale base → apply delta → drop zeros. It runs once at load.
+- The build checks decode(encode(x)) == x for every cell.
+- The build reports raw and delta sizes. It keeps delta encoding only while it beats the plain encoding after compression (gzip already removes some repetition), and records the format in the manifest.
+
+**Selection:**
+1. Eating pattern and life stage match exactly.
+2. The protein band rounds up.
+3. Calorie level is the nearest one.
+4. The preset matches exactly.
+5. The budget variant is chosen as above.
+
+The basket is then scaled by `E_user / E_cell`. Two neighbouring cells are never blended, because blending breaks minimum servings and the anti-collapse counts.
+
+**Repair** is the full §5.2 model, warm-started from the scaled cell (`setSolution` with a partial start). It is restricted to a **neighbourhood**: the cell's foods plus the top-k same-group substitutes for each, about 40–80 foods. It adds a **stay-close-to-candidate** penalty (mostly at the group level) after the cost stage. If the neighbourhood is infeasible, or clearly worse than a quick bound, repair widens to the full food set. What repair handles:
+- allergies, exclusions and bans (substitute within the group);
+- locks;
+- the user's own prices (re-run the cost stage and budget row);
+- DRIs by the user's sex and age (cells are built for the stricter of the male and female 19–50 values);
+- pregnancy limits outside the slab;
+- exact kcal and the macro slider;
+- calories from outside the basket;
+- supplements;
+- the planning period.
+
+**Build and CI:**
+- `scripts/build-matrix.ts` solves every cell and variant with the full stage sequence. Each one must pass the §5.7 gate and the anti-collapse rules, or it must be a tombstone proven infeasible by the solver status.
+- **Property tests:**
+  - *Monotonicity:* a richer variant never meets fewer targets or scores lower on HEI.
+  - *Stability:* neighbouring calorie levels share most foods (Jaccard ≥ 0.7, a proposal).
+- **Releases:** a CI diff lists cells that changed by more than a threshold between releases, and a fixed sample of about 20 cells per release goes to human review.
+- **Manifest:** `matrix.v{N}.json` carries content hashes of foods, prices, rules, templates, adapters (§3.4), the HiGHS version and the solver options. If any of these don't match the bundled data at load, the app ignores the matrix and runs the full solve. A stale matrix costs speed, never correctness.
+- **Citations:** cells inherit their template's citations, and §7.3 applies to them too.
 
 ---
 
@@ -336,30 +619,37 @@ Alerts are `Rule`s with `kind: "alert"`. They are evaluated after each solve aga
 
 | ID | Cat. | Trigger | Severity | Message (short) | Source |
 |---|---|---|---|---|---|
-| `infeasible.nutrient` | A | any nutrient short | warning | "{n} is {pct}% short because of {cause}." + compromise options | Engine (§5.6) |
-| `infeasible.variety` | A | plants < target | info | "{k} plants this week (target 30). +{$} reaches 30." | McDonald 2018 |
+| `infeasible.nutrient` | A | any nutrient short (or below the AI) | warning | "{n} is {pct}% short because of {cause}." or "{n} is below the Adequate Intake…" + compromise options | Engine (§5.6) |
 | `ul.near` | B | nutrient > 90% of its UL | caution | "Close to the safe upper limit for {n}." | DRI UL tables |
-| `fish.mercury.albacore` | B/C | albacore in plan, and pregnant, breastfeeding or could become pregnant | warning (cap enforced) | "Limit albacore to 1 serving/week; choose light tuna or salmon." | FDA/EPA Advice about Eating Fish |
+| `ul.supplement` | B | user takes a supplement for a nutrient with a UL | info | "Your {supplement} counts toward the safe upper limit for {n}; check its label dose." | DRI UL tables |
+| `fish.mercury.albacore` | B/C | albacore in plan, and pregnant, breastfeeding or could become pregnant | info (**enforced**) | "Albacore kept to 1 serving a week." | FDA/EPA Advice about Eating Fish |
 | `fish.mercury.general` | B | high-mercury fish in plan, any adult | caution | "Rotate fish types; prefer lower-mercury choices." | FDA/EPA Advice about Eating Fish |
-| `liver.vitA` | B/C | liver in plan; excluded during pregnancy | caution / exclusion | "Liver is very high in preformed vitamin A; keep portions small." | NIH ODS Vitamin A; DRI UL |
-| `brazilnut.selenium` | B | Brazil nuts in plan | info (cap enforced) | "1–2 nuts covers your daily selenium; more risks exceeding the UL." | NIH ODS Selenium |
-| `pregnancy.foodsafety` | C | pregnant + foods tagged `pregnancyCaution` | warning | "Avoid unpasteurized dairy, raw or undercooked fish, eggs and meat, and cold deli meats." | FDA/CDC Listeria guidance |
-| `pregnancy.folate` | C | pregnant | info | "Folate needs rise; a prenatal supplement is commonly recommended — ask your clinician." | DRI; NIH ODS Folate |
-| `vegan.b12` | D | vegan, B12 not met by fortified foods | warning | "No plant food reliably supplies B12. Use fortified foods or a supplement." | NIH ODS B12; Academy of Nutrition and Dietetics position (Melina et al. 2016) |
-| `vegan.epa_dha` | D | vegan/vegetarian | info | "Plant ALA converts poorly to EPA/DHA; consider algae oil." | NIH ODS Omega-3 |
-| `plant.iron` | D/E | vegetarian/vegan | info | "Iron target raised 1.8×. Pair beans and greens with vitamin C foods." | DRI Iron; NIH ODS Iron |
-| `vegan.iodine` | D | vegan | info | "Few plant foods supply iodine; use iodized salt or seaweed in moderation." | NIH ODS Iodine |
-| `protein.complementary` | E | vegetarian/vegan | info | "Eat a mix of legumes, grains, nuts and seeds over the day; they don't need to be combined in the same meal." | Academy of Nutrition and Dietetics position (Melina et al. 2016) |
+| `seafood.lifestage` | C | pescatarian or seafood-heavy plan + pregnant, nursing or could become pregnant | info (**enforced**) | "Seafood kept within FDA/EPA amounts for pregnancy." (verify the cap before encoding) | FDA/EPA Advice about Eating Fish |
+| `liver.vitA` | B | liver in plan (not pregnant; excluded during pregnancy) | info (**enforced**) | "Liver kept to small portions; it's very high in preformed vitamin A." | NIH ODS Vitamin A; DRI UL |
+| `brazilnut.selenium` | B | Brazil nuts in plan | info (**enforced**) | "Brazil nuts kept to 1–2 a day; that covers your selenium." | NIH ODS Selenium |
+| `pregnancy.foodsafety` | C | pregnant | info | "Kirby leaves out foods to avoid in pregnancy. At home: choose pasteurized dairy, and cook fish, eggs and meat through." | FDA/CDC Listeria guidance |
+| `pregnancy.folate` | C | pregnant (unless a prenatal is selected) | info | "Folate needs rise; a prenatal supplement is commonly recommended. Ask your clinician." | DRI; NIH ODS Folate |
+| `pregnancy.vegan` | C | pregnant + vegan | warning | "Vegan eating in pregnancy needs a clinician's plan. Kirby's guidance covers non-pregnant adults." | Academy of Nutrition and Dietetics 2025 position (scope) |
+| `vegan.b12` | D (`aggregate: pattern:vegan`) | vegan, B12 not met by fortified foods, no B12 supplement | warning | "No plant food reliably supplies B12. Use fortified foods or a supplement." | NIH ODS B12; Academy of Nutrition and Dietetics 2025 position |
+| `vegan.epa_dha` | D (`aggregate`) | vegan/vegetarian, no fish oil/algae supplement | info | "Plant ALA converts poorly to EPA/DHA; algae oil is an option." | NIH ODS Omega-3 |
+| `plant.iron` | D/E (`aggregate`) | vegetarian/vegan | info | "Iron target raised 1.8×. Pair beans and greens with vitamin C foods." | DRI Iron; NIH ODS Iron |
+| `vegan.iodine` | D (`aggregate`) | vegan | info | "Few plant foods supply iodine; use iodized salt. Seaweed's iodine varies widely, so Kirby counts only foods with a measured value." | NIH ODS Iodine |
+| `protein.complementary` | E (`aggregate`) | vegetarian/vegan | info | "Eat a mix of legumes, grains, nuts and seeds over the day; they don't need to be combined in the same meal." | Academy of Nutrition and Dietetics 2025 position |
 | `iron.calcium.timing` | E | iron-rich and calcium-rich foods both prominent | info | "Calcium can reduce iron absorption; space them apart when you can." | NIH ODS Iron |
-| `macro.outside_amdr` | B | carb or fat share outside the AMDR | info | "This split is outside the general reference ranges; fine for many people, but here's what to know." | National Academies AMDR |
+| `macro.outside_amdr` | B | carb or fat share outside the AMDR | info | "This split is outside the typical range (AMDR). Here's what that means." | National Academies AMDR |
+| `allergen.crosscontact` | — | user has allergies | info | "Check labels for 'may contain' warnings. Kirby can't see cross-contact." | FDA food allergen labeling (FALCPA) |
 | `perishable.period` | F* | period > food's shelfDays | info | "Buy {food} in week {k}, or use the frozen version." | Practical (no citation needed; marked `practical`) |
 | `disclaimer.medical` | — | always (footer) | — | "Not medical advice. If you have a medical condition, take medication, or are pregnant, check with a clinician." | — |
 
 \* `perishable.period` ships in v1 because the planning-period feature depends on it. The rest of category F (fiber ramp-up, sodium from canned foods, medication interactions such as grapefruit or vitamin K with warfarin) comes in v1.5.
 
-**The app has to be accurate, not just cautious.** If an alert repeats a common myth (for example, "complementary proteins must be eaten in the same meal"), that is a bug. Where official sources disagree, cite the most current US authority and say so.
-
-**Tone rule:** state limits as amounts ("keep to 1 serving a week"). No scare words ("toxic", "spike") and no shaming scores. Alerts talk about nutrients and foods, never diagnoses.
+### 6.1 Severity, aggregation and tone
+- **An enforced cap is info, not a warning.** If the engine already applies a limit (`enforced: true`), the alert says what Kirby did ("kept to 1 serving a week"). It is never an orange warning about something the user can't get wrong.
+- **One row per eating pattern.** Alerts that share an `aggregate` key collapse into one row ("3 things to know as a vegan"), which expands to the list. Stacked rows imply a diet is risky.
+- **Warnings are for actions the user can take:** a real shortfall, a pregnancy scope limit, or a UL approached through a choice they made.
+- **No evidence pips on method lines** ("how it works", goal programming). Pips appear only on graded claims.
+- **The app has to be accurate, not just cautious.** If an alert repeats a common myth (for example, "complementary proteins must be eaten in the same meal"), that is a bug. Where official sources disagree, cite the most current US authority and say so.
+- **Tone rule:** state limits as amounts ("keep to 1 serving a week"), never vague words like "in moderation". No scare words ("toxic", "spike") and no shaming scores. Alerts talk about nutrients and foods, never diagnoses. Nothing says a choice is "fine for many people". The app doesn't know that.
 
 ---
 
@@ -368,11 +658,16 @@ Alerts are `Rule`s with `kind: "alert"`. They are evaluated after each solve aga
 ### 7.1 Files
 ```
 data/
+  sources.yaml            # active adapter per SourceKind + reconciliation precedence (§3.4)
+  raw/<source>/<edition>/ # committed raw snapshots with checksums
+  canonical/              # adapter outputs (generated)
   foods.curated.yaml      # ~250 foods: id, fdcId, group, units, caps, tags, branded match query
+  templates/*.yaml        # template definitions and character rules (§5.7)
   rules/core.targets.yaml
   rules/core.caps.yaml
   rules/core.alerts.yaml
   rules/packs/            # v2: recovery.yaml, skin.yaml, gut.yaml, …
+  copy/approved-scope.yaml # statements allowed past the claims lint (§7.5)
   citations.yaml
 ```
 
@@ -380,22 +675,25 @@ data/
 ```yaml
 - id: vegan.b12
   kind: alert
-  when: { all: [ { profile: diet, eq: vegan }, { coverage: vit_b12_ug, status: short } ] }
+  when: { all: [ { profile: eatingPattern, eq: vegan }, { coverage: vit_b12_ug, status: short }, { not: { profile: supplements, includes: b12 } } ] }
   effect:
     category: D_diet_gap
     severity: warning
+    aggregate: "pattern:vegan"
     message: "No plant food reliably supplies vitamin B12. Use fortified foods or a supplement."
     action: { label: "Show fortified options", op: lockFood, arg: fortified:vit_b12_ug }
-  citationIds: [nih-ods-b12, and-vegetarian-2016]
-  version: 1
+  citationIds: [nih-ods-b12, and-vegetarian-2025]
+  version: 2
   pack: core
 ```
 
 ### 7.3 Citation rules (for agents)
 - **Never make up a citation.** Each citation needs a real URL or DOI, and the `claim` field must state exactly what the source says.
 - A new citation starts as `verified: false`. Set it to `true` only after opening the source and confirming the claim and any numbers in it.
-- The production build **fails** if any rule references a citation with `verified: false`. Dev builds show a "unverified" badge instead.
-- Prefer, in order: government DRI and guidelines → position stands → meta-analyses → RCTs → observational studies. Record the `evidence` grade; the UI shows it as Strong / Moderate / Emerging.
+- The production build **fails** if any rule, template or matrix cell references a citation with `verified: false`, or uses a value whose provenance is `recalled` (§3.4). Dev builds show an "unverified" badge instead.
+- **Grade the claim, not the document.** A fact sheet or guideline is a *source*. The grade reflects the evidence behind the specific claim ("No plant food reliably supplies B12" is strong). Method citations carry no grade.
+- Dietary Guidelines citations always name their edition.
+- Prefer, in order: government DRIs and guidelines → position stands → meta-analyses → RCTs → observational studies. The UI shows the grade as Strong / Moderate / Emerging / Insufficient.
 
 ### 7.4 Outcome packs (v2, design now)
 A pack is a YAML file of `target`, `cap` and `alert` rules, all with `pack: <id>`. Turning on a pack adds or tightens constraints. The optimizer doesn't change. The stepper gains an optional step 6, "Anything else you want to support?", with packs as chips. Example: `recovery` → protein distribution, carbs scaled to training volume, omega-3; `skin` → vitamin C, zinc, omega-3 (graded "emerging" where that's accurate).
@@ -413,17 +711,18 @@ A pack is a YAML file of `target`, `cap` and `alert` rules, all with `pack: <id>
 
 ### 7.5 Claims policy (enforced at build time)
 - Pack rules may only use `claimType` `dietary-guidance`, `structure-function`, `dri` or `safety`. An authorized health claim is allowed only if quoted word for word from FDA.
-- A **lint fails the build** if user-facing text contains disease terms (acne, insomnia, dementia, Alzheimer's, osteoporosis, fracture, IBS, diabetes, treat, cure, prevent), unless the text is a verbatim authorized claim or the medical disclaimer.
-- Wording is always "meets these nutrient targets, and here's the research on those nutrients". It never claims the app itself improves an outcome ("Kirby improves your sleep"), in the app or in any marketing.
+- A **lint fails the build** if user-facing text contains disease terms (acne, insomnia, dementia, Alzheimer's, osteoporosis, fracture, IBS, diabetes, kidney disease, treat, cure, prevent). Three kinds of text are exempt: a verbatim authorized claim, the medical disclaimer, and the **scope statements in `data/copy/approved-scope.yaml`**. Scope statements name conditions only to say Kirby *can't* account for them (§2.1).
+- Wording is always "meets these nutrient targets, and here's the research on those nutrients". It never claims the app itself improves an outcome ("Kirby improves your sleep"), in the app or in any marketing. Templates are described as "a USDA healthy eating pattern", never as a named diet with health promises.
 - A legal review happens before v2 ships. Basis: FDA claim categories, FDA General Wellness guidance (Jan 2026), FTC Health Products Compliance Guidance (2022).
 
 ---
 
 ## 8. Food set (curation guide)
 - ~250 foods covering the most commonly bought US grocery items across all groups. Include budget staples (dried and canned beans, rice, oats, eggs, frozen vegetables, canned fish, chicken thighs and breasts, peanut butter, milk, bananas, potatoes, cabbage, carrots), plus enough variety to reach 30 plants on a budget.
+- **Naming rule:** generic name plus the label attribute that matters for nutrition or safety, e.g. "Soy milk, fortified", "Cheese, pasteurized", "Tuna, canned light", "Oats (check gluten-free label if needed)". Brands are never named.
 - Include the common generic **fortified** items (fortified soy milk, fortified cereal, iodized salt), because vegan diets depend on them.
 - Include common generic protein staples (e.g. "whey protein powder, generic"), clearly labeled. Supplements as such are v1.5.
-- Every food needs: purchase units with grams, refuse %, caps that make sense in a kitchen, perishability, allergen and diet tags, a plant key where it applies, and a default price.
+- Every food needs: purchase units with grams (including typical package sizes), refuse %, food-group equivalents (`equiv`), caps that make sense in a kitchen, perishability, allergen, cross-contact and diet tags, a plant key where it applies, and a default price.
 - **Example caps:** garlic ≤ 6 g/day; Brazil nuts ≤ 10 g/day; albacore ≤ 113 g/week when the life-stage rule applies; liver ≤ 85 g per serving; oils ≤ 45 g/day; spinach ≤ 300 g/day.
 
 ---
@@ -431,7 +730,7 @@ A pack is a YAML file of `target`, `cap` and `alert` rules, all with `pack: <id>
 ## 9. Tech stack
 - **TypeScript**, **React** + **Vite**, **vite-plugin-pwa** (installable, works offline)
 - **Tailwind CSS**; **Recharts** for charts; **Zustand** for state; **Zod** for schemas; **Dexie** (IndexedDB) for user data
-- **highs** (HiGHS compiled for the browser) in a Web Worker
+- **highs** (HiGHS compiled for the browser, persistent model API) in a Web Worker
 - **Vitest** (unit and engine tests), **Playwright** (end-to-end tests at phone size)
 - No backend. Deployed as a static site.
 
@@ -439,12 +738,14 @@ A pack is a YAML file of `target`, `cap` and `alert` rules, all with `pack: <id>
 src/
   app/            # routes: /start (stepper), /report, /prices, /foods, /settings
   components/
-  engine/         # targets.ts, model.ts (builds the MIP), solve.worker.ts, explain.ts, compromise.ts, rounding.ts
-  rules/          # evaluator for `when` conditions, alert firing
+  engine/         # targets.ts, model.ts (builds the MIP), solve.worker.ts, templates.ts, matrix.ts (decode + select),
+                  # repair.ts, explain.ts, compromise.ts, rounding.ts
+  rules/          # evaluator for `when` conditions, alert firing and aggregation
   data/           # loaders + Zod schemas for public/data/*.json
   store/          # Zustand + Dexie persistence, export/import
-scripts/          # build-foods.ts, build-prices.ts, build-rules.ts
-data/             # curated YAML (source of truth)
+ingest/           # SourceAdapter implementations + canonical Zod schemas (§3.4)
+scripts/          # ingest.ts, build-foods.ts, build-prices.ts, build-rules.ts, build-templates.ts, build-matrix.ts
+data/             # curated YAML (source of truth), raw snapshots, generated canonical files
 docs/SPEC.md
 ```
 
@@ -454,38 +755,45 @@ docs/SPEC.md
 
 | M | Deliverable | Done when |
 |---|---|---|
-| 0 | Project setup, CI, lint, empty pages | `npm test` and `npm run build` pass; app installs as a PWA |
-| 1 | Data pipeline + 30-food seed set | `foods.json` builds from FDC bulk data; schema tests pass; units and refuse conversions tested |
-| 2 | Targets + rules evaluator | Golden profiles (§11) produce the expected targets, each with rule IDs and citations |
-| 3 | Optimizer | Golden profiles solve in < 500 ms on a mid-range phone; all hard limits hold; no single food exceeds `share_max`; every plan has ≥ 15 distinct foods and ≥ 4 food groups, and no food is > 25% of grams or cost |
-| 4 | Stepper | Finishes in ≤ 5 screens with defaults; all inputs editable from the report |
-| 5 | Report | All 6 sections render; slider changes re-solve live; works at 360 px width |
-| 6 | Prices | User price sources change the plan; nutrient-per-dollar rankings are correct |
-| 7 | Alerts + explanations + compromises | §6 catalog fires correctly for golden profiles; diagnosing the cause (§5.6) is tested |
-| 8 | Full food set (~250), range bands, export/import, polish | Production build passes the citation check (§7.3) |
+| 0 | Project setup, CI, lint (including the claims lint), empty pages | `npm test` and `npm run build` pass; app installs as a PWA |
+| 1 | Ingest adapters + data pipeline + 30-food seed set | Adapters emit canonical shapes that pass their Zod schemas; provenance is recorded; `foods.json` builds from FDC bulk data; units, refuse and food-group equivalent conversions are tested; swapping in a test adapter for the same kind changes no downstream code |
+| 2 | Targets + rules evaluator | Golden profiles (§11) produce the expected targets, each with rule IDs, citations and `basis` (RDA vs AI); scope mode and supplements adjust targets correctly |
+| 3 | Optimizer + templates | Golden profiles solve in < 500 ms on a mid-range phone; all hard limits hold; no food exceeds `share_max`; every plan has ≥ 15 distinct foods and ≥ 4 food groups, and no food is > 25% of grams or cost; all template baselines pass the §5.7 gate; drift attribution is tested; the cold vs warm benchmark is recorded |
+| 4 | Candidate matrix | Matrix builds within the bundle budget; every cell passes the gate or is a proven tombstone; delta decode round-trips; monotonicity and stability properties hold; repaired plans' priority stages are within 1% of a cold full solve; stale-manifest and solver-disabled fallbacks behave as in §2.2 |
+| 5 | Stepper | Finishes in ≤ 5 screens with defaults; the under-18 stop screen, scope mode, and hiding "Lose fat" in pregnancy all work; all inputs are editable from the report |
+| 6 | Report | All sections render; the first result comes from the matrix cell; slider changes re-solve live; checkout vs this week's share shown; works at 360 px width |
+| 7 | Prices | User price sources change the plan; nutrient-per-dollar rankings are correct; the matrix is rebuilt and diffed after price-set changes |
+| 8 | Alerts + explanations + compromises | §6 catalog fires correctly for golden profiles; severity and aggregation rules hold (§6.1); diagnosing the cause and "why isn't this in my week?" are tested |
+| 9 | Full food set (~250), range bands, export/import, polish | Production build passes the citation and provenance checks (§7.3) |
 
 ---
 
 ## 11. Golden test profiles
-1. **Lifter, budget-conscious:** male, 30, 80 kg, strength training, maintain, omnivore, 1.8 g/kg protein, $60/week. Expect: all targets met, protein per dollar shown, ≥ 20 plants.
-2. **Vegan, tight budget:** female, 26, 60 kg, light activity, $35/week. Expect: B12, iodine and EPA/DHA alerts; iron target × 1.8; compromise options shown if any target is short.
-3. **Pregnant pescatarian:** 32, 2nd trimester, $70/week. Expect: +340 kcal; albacore cap enforced; liver excluded; food-safety and folate alerts.
-4. **Can't be met:** omnivore, 90 kg, 2.2 g/kg protein, $20/week. Expect: compromise options; each shortfall reports "budget" as its cause with the extra cost needed.
-5. **Low-carb preset:** 25% of kcal from carbs. Expect: AMDR info alert; fiber target still pursued.
-6. **Allergy-heavy:** peanut, tree nut, dairy and egg allergies. Expect: no allergen foods anywhere in the output; calcium covered by other sources or flagged.
+1. **Lifter, budget-conscious:** male, 30, 80 kg, strength training, maintain, omnivore, 1.8 g/kg protein, $60/week. Expect: all targets met, protein per dollar shown, ≥ 20 plants. Protein surplus incurs zero template penalty and the red-meat cap holds. Cost rises ≤ τ vs template off.
+2. **Vegan, tight budget:** female, 26, 60 kg, light activity, $35/week. Expect: the vegan notes collapse into one row (B12, iodine, EPA/DHA); iron target × 1.8; compromise options shown if any target is short; the seed cell is the vegan `lean` variant.
+3. **Pregnant pescatarian:** 32, 2nd trimester, $70/week. Expect: +340 kcal; "Lose fat" hidden; seafood within FDA/EPA amounts; albacore cap shown as info (enforced); liver and `pregnancyCaution` foods absent from the list; food-safety and folate notes; the seed comes from the life-stage slab.
+4. **Can't be met:** omnivore, 90 kg, 2.2 g/kg protein, $20/week. Expect: the seed is the cheapest variant; compromise options; each shortfall reports "budget" as its cause with the extra cost needed.
+5. **Low-carb preset:** 25% of kcal from carbs. Expect: AMDR info alert (no "fine for many people"); grain target rescaled and vegetable floor intact; fiber target still pursued.
+6. **Allergy-heavy:** peanut, tree nut, dairy and egg allergies. Expect: no allergen foods anywhere in the output; the cross-contact note is on the report and the shared list; nut and dairy template terms removed or substituted, never left as constant penalties; calcium covered by other sources or flagged.
+7. **Retiree in scope mode:** female, 68, light activity, manages a condition. Expect: scope statement shown; DRI-only targets for 51+; no potassium "short" push; calcium and vitamin D marked covered by supplement when selected.
+8. **Endurance athlete:** female, 34, 58 kg, endurance, 10 training hours/week, Higher carb. Expect: energy includes exercise energy (no 25% underestimate); protein default Active; sodium cap unchanged unless the endurance exception's citation is verified (then cited).
+9. **Cutting with outside calories:** male, 28, 85 kg, lose, 400 kcal/day outside the basket. Expect: basket energy = target − 400; nutrients from outside are not counted; targets are editable from Adjust.
+10. **Under 18:** age 16. Expect: stop screen; no plan generated.
+
+For every profile, assert the selected `seedCellKey` and record repair vs cold timings. Also test the solver-disabled fallback: the cell is shown only when it contains no excluded food. And test a stale manifest: the full solve is used.
 
 ---
 
 ## 12. Open questions
-- **Decided: budgets are fixed dollar bands, and they filter.** Budget is not part of what defines a template. Each precomputed matrix cell (eating pattern × calorie level × protein level × carb/fat preset) holds a few cost variants of its basket, priced at national averages. The user's band filters out the variants they can't afford.
-  - If none fit (a very tight budget), Kirby takes the **closest (cheapest) candidate** and the repair solve adjusts it to the budget. Leaning on nutrient-dense staples is how the optimizer handles a tight budget, so Kirby doesn't need bands relative to cost per calorie.
-  - The trade-off cards (§5.5) explain what the budget can't cover.
-  - Draft weekly bands: under $40 · $40–60 · $60–80 · $80–110 · $110+. Bi-weekly and monthly views scale the same bands.
+- **Decided: budgets are fixed dollar bands, and they filter** (§5.8). Each matrix cell holds cost variants priced at national averages, and the user's band filters them. If none fit, Kirby takes the closest one and repair moves it toward the budget. The optimizer naturally leans on nutrient-dense staples, so bands relative to cost per calorie aren't needed. Draft weekly bands: under $40 · $40–60 · $60–80 · $80–110 · $110+. Bi-weekly and monthly scale the same bands.
+- **Decided: starting templates use the 2020–2025 USDA Food Patterns** through a swappable adapter (§3.4). Migrate to 2025–2030 once its table is verified and supports the template groups.
+- **Decided: the matrix is delta-encoded** against one base basket per family (§5.8), kept only while it beats the plain encoding.
 - Exact macro preset values. Draft carb/fat splits, as % of the calories left after protein: Higher carb 75/25 · Balanced 60/40 · Lower carb 45/55 · Low carb 30/70 (used in the mock-ups; at 1.6 g/kg protein, Balanced stays inside the AMDR and Lower/Low carb trigger the AMDR info alert).
+- Matrix tuning: number of cost variants (2 vs 3), the life-stage slab's size, the Jaccard stability threshold, the template cost tolerance τ.
 - ~~What the monthly view shows for perishables~~ **Decided:** bi-weekly and monthly views split the shopping list by week, so perishables are bought in the week they're used.
 - Regional price index: ship one only if a citable source exists. Until then, show the observation year and a "your total may differ" note.
 - **Release:** a personal tool first, then released free (decided). Revisit how to keep it running (hosting is just a static site, so cost is near zero) and whether to accept donations at public launch.
-- **Demand validation:** before launch, test the positioning with real users (e.g. Reddit communities, a few interviews). The competitive research didn't capture Reddit opinion.
+- **Demand validation:** before launch, test the positioning with real users (e.g. Reddit communities, a few interviews). The persona review (`docs/design/persona-review.md`) is a projection, not research.
 - Name and branding.
 
 ---

@@ -80,7 +80,7 @@ One scrolling page, organized around the four questions a user has.
    The section has three views: **List** (default), a **Checklist** (a compact weekly grid of servings to tick off) and **Share** (a plain-text shopping list for the phone's share sheet or clipboard).
 4. **Nutrients: how close am I?**
    A bar for each nutrient showing the target (the minimum) and the safe upper limit. Bars are grouped as macros / vitamins / minerals / other (fiber, omega-3, sodium, added sugar). Each nutrient links to the rule and citation behind its target.
-5. **Adjust: what can I change?**
+5. **Adjust: what can I change?** *(the trade-off cards in item 6 appear right after Heads up, because they answer the alerts)*
    Macro preset and carb/fat slider, budget slider, priority ranking, planning period, "conservative mode" (§5.4). Changes re-run the optimizer live (target: under 500 ms, debounced).
 6. **Compromises** *(shown only when the budget can't meet every target)*
    Three option cards, described in §5.5.
@@ -281,7 +281,7 @@ All targets are calculated per day and multiplied by the number of weeks × 7 fo
 - Locked and always-included foods: `y_f = 1` (with a locked amount if the user set one).
 - Upper limits: `Σ a_fn·x_f ≤ max_n` for every hard maximum (UL, sodium, safety caps).
 - Energy within ±3% of the target; carb and fat each within ±5 percentage points of the slider split.
-- **Diversity:** no single food supplies more than `share_max` (default 40%) of any one nutrient's total: `a_fn·x_f ≤ share_max · Σ_g a_gn·x_g`. This keeps the plan from leaning on one nutrient-dense food.
+- **Diversity:** no single food supplies more than `share_max` (default 40%) of any one nutrient's total: `a_fn·x_f ≤ share_max · Σ_g a_gn·x_g`. This keeps the plan from leaning on one nutrient-dense food. **Exception:** a nutrient with fewer than 3 meaningful sources among the allowed foods (e.g. EPA/DHA for an omnivore who allows one fish) is exempt, otherwise the solve becomes impossible. The report says when one food is the main source.
 - **Anti-collapse limits** (least-cost models pile onto a few cheap staples: a 2025 replication of the USDA Thrifty Food Plan model selected only 29 of 97 food categories):
   - no single food exceeds `kcal_share_max` (default 25%) of total kcal, or `cost_share_max` (default 25%) of total cost;
   - at least `min_distinct_foods` (default 15) foods in the plan, and at least 2 distinct foods in each included food group;
@@ -471,7 +471,7 @@ docs/SPEC.md
 ---
 
 ## 12. Open questions
-- Exact macro preset values. Draft carb/fat splits, as % of the calories left after protein: Higher carb 70/30 · Balanced 55/45 · Lower carb 40/60 · Low carb 25/75. Check against the AMDR alerts.
+- Exact macro preset values. Draft carb/fat splits, as % of the calories left after protein: Higher carb 75/25 · Balanced 60/40 · Lower carb 45/55 · Low carb 30/70 (used in the mock-ups; at 1.6 g/kg protein, Balanced stays inside the AMDR and Lower/Low carb trigger the AMDR info alert).
 - ~~What the monthly view shows for perishables~~ **Decided:** bi-weekly and monthly views split the shopping list by week, so perishables are bought in the week they're used.
 - Regional price index: ship one only if a citable source exists. Until then, show the observation year and a "your total may differ" note.
 - **Release:** a personal tool first, then released free (decided). Revisit how to keep it running (hosting is just a static site, so cost is near zero) and whether to accept donations at public launch.

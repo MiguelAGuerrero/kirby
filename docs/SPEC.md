@@ -10,7 +10,7 @@ Status: draft v0.3 · Audience: the coding agents and humans building v1 · Plat
 Release plan: a personal tool first, then released free to the public once it's good enough. No accounts, no ads, no supplement sales.
 
 **What changed in v0.3:**
-- Starting templates and a precomputed candidate matrix, with delta encoding and budget bands that filter (§5.7–5.8; from `reports/Healthy diet pattern templates.md`).
+- Starting templates and a precomputed candidate matrix that caches food sets, recomputes amounts on the device, and uses budget bands as a filter (§5.7–5.8; from `reports/Healthy diet pattern templates.md`).
 - Swappable ingest adapters that all produce the same data shape (§3.4).
 - Safety, honesty and accuracy fixes from the persona review (`docs/design/persona-review.md`): §1.5, §2, §5, §6.
 
@@ -97,7 +97,7 @@ The report shows information as visuals first, with text second. It uses the vis
    - **A budget bar:** "$59.94 of $60", with the budget marked as a tick and "est. · 2023 avg prices" when national averages are in use. Underneath, **"≈ $X at checkout · $Y carries over to next week"**: whole packages bought this week versus this week's share (oil, peanut butter and spices last longer than a week).
    - **Three rings:** **targets met** (segmented, e.g. 21/24), **protein** (with g per $ underneath) and **plants** (e.g. 17/30; tap opens the plant list). The center of each ring shows only the number; units go below.
    - **A macro bar.**
-   - **A one-line "what changed" strip** with Undo after each user-initiated re-solve. The first result after the stepper renders instantly from the matrix cell. The repair that replaces it a moment later is *not* reported as a change (§5.8).
+   - **A one-line "what changed" strip** with Undo after each user-initiated re-solve. The first result after the stepper is the fixed-set LP from the matrix's cached food set, which arrives in milliseconds. The full solve that refines it a moment later is *not* reported as a change (§5.8).
 2. **Heads up**
    - One 56px row per alert: severity marker, title, chevron. Tapping a row expands its message, action, source and evidence. The first warning starts expanded.
    - The **trade-off options** (§5.5) live in a Heads up row when the budget is short. Each is a radio row with a 24-tick strip showing targets met and the cost.
@@ -128,7 +128,7 @@ The report shows information as visuals first, with text second. It uses the vis
 
 **Imagery:** food-group icons drawn in-house (inline SVG) only. No per-food icons or food photos, for reasons of maintenance, offline size and brand implication. No pie or radar charts, scores, red "danger" styling or trend lines.
 
-**Fallback:** if the solver fails or times out, the report shows the nearest matrix cell with the notice "Approximate: we couldn't fully tailor this plan." It does this **only if the cell contains no excluded or allergen food**. Otherwise it shows an error and a retry, never an unsafe list.
+**Fallback:** if the full solve fails or times out, the report keeps the fixed-set LP result (§5.8 step 2) with the notice "Approximate: we couldn't fully tailor this plan." Excluded and allergen foods are removed before that LP runs, so the fallback never lists one. If even the LP can't run (e.g. no WebAssembly), the report shows an error and a retry, never an untailored list.
 
 ### 2.3 Other screens
 - **My prices:** list and add price sources per food: store or label, price, unit, **package size**, whether it's available, and an optional **sale/temporary** flag. The screen includes:
@@ -194,7 +194,7 @@ templates + foods + prices + rules
 ```
 
 - Use the FDC **bulk downloads**, not the rate-limited API.
-- **Bundle budget:** the matrix file must be ≤ 300 KB compressed. The build fails above that.
+- **Bundle budget:** the matrix file must be ≤ 50 KB compressed (the active-set design is expected to land under 20 KB). The build fails above that.
 - **Network:** the build environment must allow these hosts:
   - `fdc.nal.usda.gov`, `ers.usda.gov`, `bls.gov`
   - `www.dietaryguidelines.gov`, `www.realfood.gov`, `cdn.realfood.gov`
@@ -379,7 +379,7 @@ interface Template {
   version: number;
 }
 
-// ---- Candidate matrix (§5.8) ----
+// ---- Candidate matrix (§5.8): an active-set cache ----
 type BudgetBandId = "lt40" | "40_60" | "60_80" | "80_110" | "gt110";     // weekly; scaled for other periods
 
 interface CellKey {
@@ -387,19 +387,24 @@ interface CellKey {
   kcal: number; proteinBand: 0 | 1 | 2 | 3; macroPreset: Profile["macro"]["presetId"];
 }
 
+// Shared, de-duplicated food sets. Many cells (e.g. neighbouring kcal levels) use the same set.
+// Stored as sorted food indexes, gap + varint encoded in the file; decoded to number[] at load.
+type FoodSetId = number;
+interface FoodSetTable { sets: number[][] }               // sets[FoodSetId] = sorted food indexes into foods.v{N}
+
 interface CellVariant {                    // a cost variant of the cell's basket
   variant: "lean" | "mid" | "full";        // lean = cheapest feasible; full = closest to template, unconstrained by budget
-  costPerWeekNational: number;             // at national-average prices, at the cell's kcal
-  delta: Array<[foodIndex: number, deltaGPerDay: number]>;  // vs. the family base scaled to this kcal (§5.8)
-  qa: { hei2020: number; kirbyMedas: number; driMet: boolean };
+  foodSet: FoodSetId;                      // WHICH foods; amounts are recomputed (§5.8)
+  costPerWeekNational: number;             // at national-average prices, at the cell's reference profile
+  qa: { hei2020: number; kirbyMedas: number; driMet: boolean };   // scored on the reconstructed basket
 }
 
 interface MatrixCell { key: CellKey; status: "ok" | "infeasible"; templateId: string; variants: CellVariant[] }
 
-interface MatrixFamily {                   // one per pattern × lifeStage
-  pattern: EatingPattern; lifeStage: CellKey["lifeStage"];
-  baseKcal: 2000;
-  base: Array<[foodIndex: number, gPerDay: number]>;   // the family's base basket
+interface Matrix {
+  manifest: MatrixManifest;                // input hashes, solver version + options (§5.8)
+  foodSets: FoodSetTable;
+  substitutes: number[][];                 // per food index: top-3 same-group substitutes (for repair)
   cells: MatrixCell[];
 }
 
@@ -548,8 +553,17 @@ Drift of more than 25% in any golden test must trace to a cause. Pitfalls to han
 - Don't double-count legumes (vegetable vs protein).
 - Score after rounding.
 
-### 5.8 Candidate matrix (precomputed, delta-encoded, repaired at runtime)
+### 5.8 Candidate matrix (precomputed active sets, amounts recomputed at runtime)
 A precomputed matrix of candidate baskets gives an **instant first result**, consistent reviewed quality, test fixtures and a fallback when the solver fails. It never replaces optimization. Allergen subsets alone (2⁹ = 512) would push a matrix-only design past a million cells, and user prices must still drive the plan.
+
+**What is cached: the food set, not the amounts.**
+- **Choosing which foods to buy is the expensive part.** It's the integer, branch-and-bound part of the MIP. The matrix caches that choice for each cell: the cell's **active set**, about 25 food indexes.
+- **Amounts are recomputed on the device.** With the food set fixed, the remaining problem is a small continuous LP (about 25 variables) that solves in milliseconds.
+- **Why this beats caching whole baskets** (including the delta encoding considered earlier):
+  - **It's tiny.** About 2,400 cell variants reference roughly 1,000 de-duplicated food sets of about 25 indexes each, gap and varint encoded. That's about 25–40 KB raw and under 20 KB compressed, an order of magnitude below whole baskets.
+  - **It's always exact for the user.** The LP computes grams for the user's exact kcal, macros, protein and prices. There's no scaling step, no rounding drift between cells, and blending neighbours is never needed.
+  - **It's the warm start HiGHS benefits from most.** Passing the food choices (the `y_f` values) as a partial start gives branch-and-bound a good incumbent immediately. A full set of amounts usually breaks the user's budget or protein rows and gets rejected.
+  - **It holds up under the user's inputs.** Excluded foods drop out of the set and substitutes come in. Nothing cached becomes wrong; it just becomes a starting point.
 
 **Axes**
 
@@ -561,26 +575,16 @@ A precomputed matrix of candidate baskets gives an **instant first result**, con
 | Carb/fat preset | the 4 presets (exact match; the slider position is repaired) |
 | Life stage | standard, plus a pregnancy/lactation slab (4 patterns × 1,800–2,800 kcal × Standard/Active × Higher-carb/Balanced) |
 
-That's about 800 cells.
+That's about 800 cells, each with 2–3 cost variants.
 
 **Budget is not an axis; it filters.**
-- Each cell stores 2–3 **cost variants** of its basket, each priced at national averages:
-  - `lean`: the cheapest feasible basket;
-  - `full`: the template-optimal basket with no budget limit;
+- Each cell stores 2–3 **cost variants**, each with its own food set and its cost at national averages:
+  - `lean`: the cheapest feasible set;
+  - `full`: the template-optimal set with no budget limit;
   - `mid`: optional.
 - Selection takes the richest variant whose cost fits the user's budget band (or exact budget).
 - If none fits, it takes the closest (cheapest) one, and repair moves it toward the budget. The trade-off cards (§5.5) then explain what's short.
-- A cell with no feasible `lean` basket is stored as an **infeasible tombstone** and routes straight to compromise mode.
-
-**Delta encoding.** Neighbouring cells share most of their foods, so cells store differences, not whole baskets:
-- Each **family** (eating pattern × life stage) stores one **base basket** at 2,000 kcal.
-- Every cell variant stores only a sparse **delta** against the base scaled to the cell's kcal: `[(foodIndex, ΔgPerDay)]`.
-  - A food the cell drops has Δ = −(scaled base amount).
-  - A food the cell adds has Δ = +g.
-  - Pure calorie scaling is a zero delta.
-- **Decode** = scale base → apply delta → drop zeros. It runs once at load.
-- The build checks decode(encode(x)) == x for every cell.
-- The build reports raw and delta sizes. It keeps delta encoding only while it beats the plain encoding after compression (gzip already removes some repetition), and records the format in the manifest.
+- A cell with no feasible `lean` set is stored as an **infeasible tombstone** and routes straight to compromise mode.
 
 **Selection:**
 1. Eating pattern and life stage match exactly.
@@ -589,12 +593,27 @@ That's about 800 cells.
 4. The preset matches exactly.
 5. The budget variant is chosen as above.
 
-The basket is then scaled by `E_user / E_cell`. Two neighbouring cells are never blended, because blending breaks minimum servings and the anti-collapse counts.
+The result is a food set, not a basket.
 
-**Repair** is the full §5.2 model, warm-started from the scaled cell (`setSolution` with a partial start). It is restricted to a **neighbourhood**: the cell's foods plus the top-k same-group substitutes for each, about 40–80 foods. It adds a **stay-close-to-candidate** penalty (mostly at the group level) after the cost stage. If the neighbourhood is infeasible, or clearly worse than a quick bound, repair widens to the full food set. What repair handles:
+**Runtime: three steps, each replacing the last result on screen.**
+1. **Adapt the set (instant, no solver).**
+   - Remove excluded, banned, allergen and pregnancy-excluded foods, and add locked foods.
+   - For each removed food, add its top-3 same-group substitutes from the cached `substitutes` table, skipping any that are themselves excluded.
+2. **Fixed-set LP (milliseconds).** The §5.2 model with food choices fixed to the adapted set:
+   - Amounts `x_f` are continuous in `[0, max_f]` and use the user's own prices, targets and budget.
+   - Hard rows that could make it infeasible (energy band, macro bands) are **elastic**, with high-penalty slack, so it always returns a plan.
+   - Any food that ends up below its `minServingG` is dropped, and the LP re-solves once.
+   - This is the **first result** the report shows, and it is also the solver-failure fallback (§2.2).
+3. **Neighbourhood MIP (background).**
+   - It covers the adapted set plus the substitutes of each member, about 40–80 foods.
+   - It is warm-started with step 2's solution as the incumbent (`setSolution`), and adds a **stay-close-to-candidate** penalty (mostly at the group level) after the cost stage.
+   - It widens to the full food set if it is infeasible, or clearly worse than a quick bound.
+   - Its result replaces step 2's. That replacement is not reported in "what changed" (§2.2).
+
+What the runtime steps handle, so the cache never has to:
 - allergies, exclusions and bans (substitute within the group);
 - locks;
-- the user's own prices (re-run the cost stage and budget row);
+- the user's own prices;
 - DRIs by the user's sex and age (cells are built for the stricter of the male and female 19–50 values);
 - pregnancy limits outside the slab;
 - exact kcal and the macro slider;
@@ -602,8 +621,16 @@ The basket is then scaled by `E_user / E_cell`. Two neighbouring cells are never
 - supplements;
 - the planning period.
 
+Live slider changes skip step 1. They re-run step 2 on the current set for immediate feedback, then the MIP warm-started from the previous solution.
+
+**Encoding details (build time):**
+- Food indexes refer to `foods.v{N}.json`. Each set is sorted, then stored as gaps, varint-encoded.
+- Identical sets are stored once, and cells reference them by `FoodSetId`.
+- `substitutes` (top-3 per food, by the §5.6 swap ranking at national prices) adds under 1 KB.
+- The build reports the file size and the share of de-duplicated sets.
+
 **Build and CI:**
-- `scripts/build-matrix.ts` solves every cell and variant with the full stage sequence. Each one must pass the §5.7 gate and the anti-collapse rules, or it must be a tombstone proven infeasible by the solver status.
+- `scripts/build-matrix.ts` solves every cell and variant with the full stage sequence and stores its food set. **QA runs on the reconstructed basket**: the build re-runs runtime step 2 (fixed-set LP) for the cell's reference profile and scores *that*, so what's tested is exactly what users get. Each variant must pass the §5.7 gate and the anti-collapse rules, or it must be a tombstone proven infeasible by the solver status. Reconstruction must match the full solve's priority stages within 1%.
 - **Property tests:**
   - *Monotonicity:* a richer variant never meets fewer targets or scores lower on HEI.
   - *Stability:* neighbouring calorie levels share most foods (Jaccard ≥ 0.7, a proposal).
@@ -759,9 +786,9 @@ docs/SPEC.md
 | 1 | Ingest adapters + data pipeline + 30-food seed set | Adapters emit canonical shapes that pass their Zod schemas; provenance is recorded; `foods.json` builds from FDC bulk data; units, refuse and food-group equivalent conversions are tested; swapping in a test adapter for the same kind changes no downstream code |
 | 2 | Targets + rules evaluator | Golden profiles (§11) produce the expected targets, each with rule IDs, citations and `basis` (RDA vs AI); scope mode and supplements adjust targets correctly |
 | 3 | Optimizer + templates | Golden profiles solve in < 500 ms on a mid-range phone; all hard limits hold; no food exceeds `share_max`; every plan has ≥ 15 distinct foods and ≥ 4 food groups, and no food is > 25% of grams or cost; all template baselines pass the §5.7 gate; drift attribution is tested; the cold vs warm benchmark is recorded |
-| 4 | Candidate matrix | Matrix builds within the bundle budget; every cell passes the gate or is a proven tombstone; delta decode round-trips; monotonicity and stability properties hold; repaired plans' priority stages are within 1% of a cold full solve; stale-manifest and solver-disabled fallbacks behave as in §2.2 |
+| 4 | Candidate matrix | Matrix builds within the bundle budget; every cell's reconstructed basket passes the gate or the cell is a proven tombstone; the fixed-set LP is deterministic and returns in < 50 ms on a mid-range phone; monotonicity and stability properties hold; neighbourhood-MIP plans' priority stages are within 1% of a cold full solve; stale-manifest and solver-failure fallbacks behave as in §2.2 |
 | 5 | Stepper | Finishes in ≤ 5 screens with defaults; the under-18 stop screen, scope mode, and hiding "Lose fat" in pregnancy all work; all inputs are editable from the report |
-| 6 | Report | All sections render; the first result comes from the matrix cell; slider changes re-solve live; checkout vs this week's share shown; works at 360 px width |
+| 6 | Report | All sections render; the first result comes from the cached food set (fixed-set LP); slider changes re-solve live; checkout vs this week's share shown; works at 360 px width |
 | 7 | Prices | User price sources change the plan; nutrient-per-dollar rankings are correct; the matrix is rebuilt and diffed after price-set changes |
 | 8 | Alerts + explanations + compromises | §6 catalog fires correctly for golden profiles; severity and aggregation rules hold (§6.1); diagnosing the cause and "why isn't this in my week?" are tested |
 | 9 | Full food set (~250), range bands, export/import, polish | Production build passes the citation and provenance checks (§7.3) |
@@ -787,7 +814,7 @@ For every profile, assert the selected `seedCellKey` and record repair vs cold t
 ## 12. Open questions
 - **Decided: budgets are fixed dollar bands, and they filter** (§5.8). Each matrix cell holds cost variants priced at national averages, and the user's band filters them. If none fit, Kirby takes the closest one and repair moves it toward the budget. The optimizer naturally leans on nutrient-dense staples, so bands relative to cost per calorie aren't needed. Draft weekly bands: under $40 · $40–60 · $60–80 · $80–110 · $110+. Bi-weekly and monthly scale the same bands.
 - **Decided: starting templates use the 2020–2025 USDA Food Patterns** through a swappable adapter (§3.4). Migrate to 2025–2030 once its table is verified and supports the template groups.
-- **Decided: the matrix is delta-encoded** against one base basket per family (§5.8), kept only while it beats the plain encoding.
+- **Decided: the matrix caches active food sets, not amounts** (§5.8). Food choice, the expensive integer part, is precomputed; amounts are recomputed on the device by a millisecond LP. This replaces the delta-encoding proposal: it's an order of magnitude smaller, exact for every user, and gives the solver the warm start it benefits from most.
 - Exact macro preset values. Draft carb/fat splits, as % of the calories left after protein: Higher carb 75/25 · Balanced 60/40 · Lower carb 45/55 · Low carb 30/70 (used in the mock-ups; at 1.6 g/kg protein, Balanced stays inside the AMDR and Lower/Low carb trigger the AMDR info alert).
 - Matrix tuning: number of cost variants (2 vs 3), the life-stage slab's size, the Jaccard stability threshold, the template cost tolerance τ.
 - ~~What the monthly view shows for perishables~~ **Decided:** bi-weekly and monthly views split the shopping list by week, so perishables are bought in the week they're used.

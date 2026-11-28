@@ -14,6 +14,8 @@ active:
     adapters: [usda.dga.2020-2025.food-patterns]
   dri:
     adapters: [nasem.dri.summary]
+  storage:
+    adapters: [fsis.foodkeeper] # FoodKeeper v128 via a GitHub mirror (official file 403); mapped to foods by data/foodkeeper-map.yaml
   # portions: carried inside the nutrients records (FDC food_portion), no separate adapter yet
   # food-equivalents: derived in data/foods.curated.yaml from DGA definitions (FPED adapter: future)
   # prices: curated estimates in data/foods.curated.yaml (ERS / BLS adapters: future; hosts unreachable)
@@ -22,6 +24,7 @@ sourceCitations:
   usda.fdc.sr-legacy: fdc-sr-legacy
   usda.dga: usda-dga-2020-2025
   nasem.dri: nasem-dri
+  fsis.foodkeeper: fsis-foodkeeper
   kirby.equivalents: null # DGA quantity-equivalent definitions × FDC portion weights (derived) or curated factors (estimate)
   kirby.curation: null # curated estimates (refuse, caps, added sugar, purchase units); not a citation
   kirby.price-estimate: null

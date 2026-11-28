@@ -1,0 +1,218 @@
+{
+  "source": "USDA FSIS FoodKeeper",
+  "url": "https://www.fsis.usda.gov/shared/data/EN/foodkeeper.json",
+  "license": "Public domain (U.S. Government work)",
+  "fileName": "FMA-Data-v128.xlsx",
+  "dataVersion": 128,
+  "modified": "09-06-2018",
+  "retrieved": "2026-09-28",
+  "categories": [
+    {
+      "ID": 2,
+      "Category_Name": "Baked Goods",
+      "Subcategory_Name": "Bakery"
+    },
+    {
+      "ID": 7,
+      "Category_Name": "Dairy Products & Eggs",
+      "Subcategory_Name": null
+    },
+    {
+      "ID": 8,
+      "Category_Name": "Food Purchased Frozen",
+      "Subcategory_Name": null
+    },
+    {
+      "ID": 9,
+      "Category_Name": "Grains, Beans & Pasta",
+      "Subcategory_Name": null
+    },
+    {
+      "ID": 11,
+      "Category_Name": "Meat",
+      "Subcategory_Name": "Shelf Stable Foods"
+    },
+    {
+      "ID": 15,
+      "Category_Name": "Poultry",
+      "Subcategory_Name": "Fresh"
+    },
+    {
+      "ID": 18,
+      "Category_Name": "Produce",
+      "Subcategory_Name": "Fresh Fruits"
+    },
+    {
+      "ID": 19,
+      "Category_Name": "Produce",
+      "Subcategory_Name": "Fresh Vegetables"
+    },
+    {
+      "ID": 23,
+      "Category_Name": "Shelf Stable Foods",
+      "Subcategory_Name": null
+    },
+    {
+      "ID": 25,
+      "Category_Name": "Deli & Prepared Foods",
+      "Subcategory_Name": null
+    }
+  ],
+  "products": [
+    {
+      "ID": 1,
+      "Category_ID": 7,
+      "Name": "Butter",
+      "Keywords": "Butter",
+      "DOP_Refrigerate_Min": 1,
+      "DOP_Refrigerate_Max": 2,
+      "DOP_Refrigerate_Metric": "Months",
+      "DOP_Freeze_Min": 6,
+      "DOP_Freeze_Max": 9,
+      "DOP_Freeze_Metric": "Months"
+    },
+    {
+      "ID": 21,
+      "Category_ID": 7,
+      "Name": "Eggs",
+      "Name_subtitle": "in shell",
+      "Keywords": "Eggs,in shell,egg,shell",
+      "DOP_Refrigerate_Min": 3,
+      "DOP_Refrigerate_Max": 5,
+      "DOP_Refrigerate_Metric": "Weeks",
+      "Freeze_Metric": "Not Recommended"
+    },
+    {
+      "ID": 27,
+      "Category_ID": 7,
+      "Name": "Milk",
+      "Name_subtitle": "plain or flavored",
+      "Keywords": "Milk,plain,flavored,flavor",
+      "Refrigerate_Metric": "Package use-by date",
+      "DOP_Freeze_Min": 3,
+      "DOP_Freeze_Max": 3,
+      "DOP_Freeze_Metric": "Months"
+    },
+    {
+      "ID": 112,
+      "Category_ID": 11,
+      "Name": "Retort pouches or boxes",
+      "Keywords": "Retort pouches,boxes,box,retort,pouch"
+    },
+    {
+      "ID": 117,
+      "Category_ID": 15,
+      "Name": "Chicken parts",
+      "Name_subtitle": "breast halves, boneless",
+      "Keywords": "Chicken parts,breast halves,boneless,chicken,breast,halves,half,bone",
+      "DOP_Refrigerate_Min": 1,
+      "DOP_Refrigerate_Max": 2,
+      "DOP_Refrigerate_Metric": "Days",
+      "DOP_Freeze_Min": 9,
+      "DOP_Freeze_Max": 9,
+      "DOP_Freeze_Metric": "Months"
+    },
+    {
+      "ID": 209,
+      "Category_ID": 2,
+      "Name": "Pies",
+      "Name_subtitle": "pecan",
+      "Keywords": "Pies,Pie,pecan",
+      "Pantry_Min": 2,
+      "Pantry_Max": 2,
+      "Pantry_Metric": "Hours",
+      "Freeze_Min": 1,
+      "Freeze_Max": 2,
+      "Freeze_Metric": "Months"
+    },
+    {
+      "ID": 251,
+      "Category_ID": 18,
+      "Name": "Bananas",
+      "Keywords": "Bananas,banana",
+      "Pantry_Metric": "When Ripe",
+      "Refrigerate_Min": 3,
+      "Refrigerate_Max": 3,
+      "Refrigerate_Metric": "Days",
+      "Freeze_Min": 2,
+      "Freeze_Max": 3,
+      "Freeze_Metric": "Months"
+    },
+    {
+      "ID": 306,
+      "Category_ID": 19,
+      "Name": "Tomatoes",
+      "Keywords": "Tomatoes,tomato",
+      "Pantry_Metric": "When Ripe",
+      "DOP_Freeze_Min": 2,
+      "DOP_Freeze_Max": 2,
+      "DOP_Freeze_Metric": "Months"
+    },
+    {
+      "ID": 331,
+      "Category_ID": 8,
+      "Name": "Vegetables",
+      "Keywords": "Vegetables,vegetable",
+      "Refrigerate_Min": 3,
+      "Refrigerate_Max": 4,
+      "Refrigerate_Metric": "Days",
+      "DOP_Freeze_Min": 10,
+      "DOP_Freeze_Max": 18,
+      "DOP_Freeze_Metric": "Months"
+    },
+    {
+      "ID": 392,
+      "Category_ID": 23,
+      "Name": "Potato chips",
+      "Keywords": "Potato chips,potato,chips,chip,potatoes",
+      "Pantry_Metric": "Package use-by date",
+      "DOP_Pantry_Min": 2,
+      "DOP_Pantry_Max": 2,
+      "DOP_Pantry_Metric": "Months"
+    },
+    {
+      "ID": 432,
+      "Category_ID": 23,
+      "Name": "Fruit cocktail",
+      "Name_subtitle": "canned ",
+      "Keywords": "Fruit cocktail,cocktail,fruit,canned,can",
+      "Pantry_Max": 18,
+      "Pantry_Metric": "Months"
+    },
+    {
+      "ID": 468,
+      "Category_ID": 23,
+      "Name": "Salt",
+      "Name_subtitle": "table, plain, or iodized",
+      "Keywords": "Salt,table,plain,iodized",
+      "Pantry_Metric": "Indefinitely"
+    },
+    {
+      "ID": 498,
+      "Category_ID": 9,
+      "Name": "Peanuts ",
+      "Name_subtitle": "boiled, shelled",
+      "Keywords": "Peanuts,boiled, shelled,peanut",
+      "DOP_Pantry_Min": 3,
+      "DOP_Pantry_Max": 3,
+      "DOP_Pantry_Metric": "Years",
+      "Freeze_Metric": "Indefinitely"
+    },
+    {
+      "ID": 519,
+      "Category_ID": 25,
+      "Name": "Canadian bacon",
+      "Name_subtitle": "sliced",
+      "Keywords": "Canadian bacon,bacon,sliced",
+      "Refrigerate_Min": 10,
+      "Refrigerate_Max": 10,
+      "Refrigerate_Metric": "Days",
+      "DOP_Refrigerate_Min": 80,
+      "DOP_Refrigerate_Max": 80,
+      "DOP_Refrigerate_Metric": "Days",
+      "Freeze_Min": 12,
+      "Freeze_Max": 12,
+      "Freeze_Metric": "Months"
+    }
+  ]
+}

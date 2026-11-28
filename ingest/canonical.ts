@@ -31,3 +31,37 @@ export const PatternOtherUsesZ = z.object({
   pctOfKcal: z.number().nonnegative(),
 });
 export type PatternOtherUses = z.infer<typeof PatternOtherUsesZ>;
+
+/**
+ * kind "storage": one FSIS FoodKeeper product's storage times, per location, in days.
+ * kind "range" carries minDays/maxDays; the other kinds are FoodKeeper metrics with no day count.
+ */
+export const StorageRangeZ = z.object({
+  kind: z.enum(["range", "not-recommended", "use-by", "when-ripe", "indefinite"]),
+  minDays: z.number().positive().optional(),
+  maxDays: z.number().positive().optional(),
+  /** FoodKeeper field the range came from, e.g. "DOP_Refrigerate". */
+  field: z.string(),
+  /** "purchase" for DOP_ fields (from date of purchase); "unspecified" for the plain fields. */
+  basis: z.enum(["purchase", "unspecified"]),
+  /** As printed in the source, e.g. "1-2 Days", "Package use-by date". */
+  printed: z.string(),
+});
+export type StorageRange = z.infer<typeof StorageRangeZ>;
+export const STORAGE_LOCATIONS = ["pantry", "fridge", "freezer"] as const;
+export type StorageLocation = (typeof STORAGE_LOCATIONS)[number];
+
+export const StorageLifeZ = z.object({
+  productId: z.number().int(),
+  name: z.string(),
+  subtitle: z.string().optional(),
+  /** "Category / Subcategory" as named in the source. */
+  category: z.string(),
+  keywords: z.array(z.string()),
+  pantry: StorageRangeZ.optional(),
+  fridge: StorageRangeZ.optional(),
+  freezer: StorageRangeZ.optional(),
+  /** Interpretation notes (alternate fields not used, missing bounds). */
+  notes: z.array(z.string()),
+});
+export type StorageLife = z.infer<typeof StorageLifeZ>;

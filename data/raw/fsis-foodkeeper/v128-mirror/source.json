@@ -1,0 +1,11 @@
+{
+  "url": "https://raw.githubusercontent.com/lakshita-07/FoodGuard/HEAD/backend/data/foodkeeper.json",
+  "officialUrl": "https://www.fsis.usda.gov/shared/data/EN/foodkeeper.json",
+  "catalog": "https://catalog.data.gov/dataset/fsis-foodkeeper-data",
+  "sha256": "sha256:7d3746bfa33768e2cca2fedc6d7d0dbaf47e364f23dae29eaf985c4e3a9debcb",
+  "bytes": 209320,
+  "retrievedAt": "2026-11-28",
+  "dataVersion": 128,
+  "upstreamModified": "09-06-2018",
+  "note": "This is a third-party GitHub mirror (repo lakshita-07/FoodGuard), not the FSIS file. The official URL returned HTTP 403 from the build environment on 2026-11-28, so the mirror could not be diffed against it. The mirror is a reshaped copy of FoodKeeper data version 128 (FMA-Data-v128.xlsx, modified 09-06-2018): 25 categories, 661 products, with Pantry/DOP_Pantry/Refrigerate/DOP_Refrigerate/Freeze/DOP_Freeze _Min/_Max/_Metric fields. It omits the official file's *_tips fields and the Pantry_After_Opening, Refrigerate_After_Opening and Refrigerate_After_Thawing ranges. Its own header claims url = the official FSIS URL and retrieved = 2026-09-28; those are the mirror's claims, not checked. data.gov lists a January 2025 update of the official dataset, so values may have changed since v128."
+}

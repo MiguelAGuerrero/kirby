@@ -1,0 +1,122 @@
+# Curated food → USDA FSIS FoodKeeper product (data/canonical/storage.json, adapter fsis.foodkeeper, snapshot
+# data/raw/fsis-foodkeeper/v128-mirror). scripts/build-data.ts reads this file and fills each food's perishability:
+#
+#   shelfDays   = FoodKeeper MIN days at `storage` (the planning value)
+#   storage     = where the food is kept after purchase (pantry | fridge | freezer)
+#   freezable   = the product has a freezer range that isn't "Not Recommended"
+#   freezerDays = FoodKeeper freezer MIN days (when freezable with a day count)
+#
+# Fields per food (every curated food must appear exactly once; the build fails otherwise):
+#   product:  FoodKeeper product ID          fk: the product's name as printed (a prefix is enough; the build checks it)
+#   storage:  location whose min becomes shelfDays
+#   shelfDays: ONLY when FoodKeeper's range at `storage` has no day count ("Package use-by date", "When Ripe",
+#             "Indefinitely"); the build refuses an override of a printed day count. Provenance: kirby.curation estimate.
+#   unmapped: true when no FoodKeeper product fits; the curated shelf value in data/foods.curated.yaml is kept.
+#   why:      short reason for the choice (reviewable).
+#
+# General rules: the most specific product wins over a generic one, even when the generic one gives longer times
+# (whole-wheat bread → 461, not 195). Frozen foods are stored in the freezer. Canned and dry goods use the unopened
+# pantry range (the mirror has no "after opening" ranges). Unit conversion: week 7, month 30, year 365 days.
+foods:
+  # ---------------- poultry, meat, eggs ----------------
+  chicken-breast: { product: 117, fk: "Chicken parts, breast halves, boneless", storage: fridge, why: "raw chicken: fridge 1-2 days, freezer 9 months" }
+  chicken-thigh: { product: 118, fk: "Chicken parts, legs or thighs", storage: fridge, why: "raw chicken: fridge 1-2 days, freezer 9 months" }
+  ground-turkey-93: { product: 115, fk: "Ground turkey or chicken", storage: fridge, why: "ground poultry: fridge 1-2 days, freezer 3-4 months" }
+  ground-beef-90: { product: 43, fk: "Beef, ground", storage: fridge, why: "ground beef: fridge 1-2 days" }
+  pork-loin-chops: { product: 64, fk: "Pork, loin chops, boneless", storage: fridge, why: "exact cut" }
+  ham-deli: { product: 184, fk: "Luncheon meat or poultry, store-sliced", storage: fridge, why: "sliced deli ham: store-sliced 3-5 days (pre-packaged 515 is 2 weeks unopened, but FoodKeeper gives 3-5 days once opened and the mirror lacks after-opening ranges)" }
+  beef-liver: { product: 77, fk: "Variety meats, liver", storage: fridge, why: "variety meats include liver: fridge 1-2 days" }
+  eggs: { product: 21, fk: "Eggs, in shell", storage: fridge, why: "eggs: fridge 3-5 weeks; freezing in shell not recommended" }
+  # ---------------- seafood ----------------
+  tuna-light-canned: { product: 618, fk: "Tuna, canned", storage: pantry, why: "specific canned-tuna product (3 years) over generic low-acid canned goods (2-5 years)" }
+  tuna-albacore-canned: { product: 618, fk: "Tuna, canned", storage: pantry, why: "specific canned-tuna product" }
+  salmon-canned: { product: 619, fk: "Seafood, canned", storage: pantry, why: "canned seafood (1 year), more specific than low-acid canned goods (2-5 years)" }
+  sardines-canned: { product: 619, fk: "Seafood, canned", storage: pantry, why: "canned seafood" }
+  tilapia-frozen: { product: 312, fk: "Fish, raw but headed and gutted", storage: freezer, why: "the 'Food Purchased Frozen' raw fish row (6 months); fresh lean fish 144 gives 6-8 months frozen" }
+  cod-frozen: { product: 312, fk: "Fish, raw but headed and gutted", storage: freezer, why: "the 'Food Purchased Frozen' raw fish row" }
+  shrimp-frozen: { product: 325, fk: "Shrimp, shellfish", storage: freezer, why: "'Food Purchased Frozen' shrimp: 12-18 months" }
+  # ---------------- dairy ----------------
+  milk-1pct: { product: 27, fk: "Milk, plain or flavored", storage: fridge, shelfDays: 7, why: "FoodKeeper fridge is 'Package use-by date'; official FoodKeeper gives about 7 days after opening (the mirror drops after-opening ranges) and a household opens a carton within days of purchase, so 7. Freezer 3 months from FoodKeeper" }
+  greek-yogurt-nonfat: { product: 33, fk: "Yogurt", storage: fridge, why: "yogurt: fridge 1-2 weeks, freezer 1-2 months" }
+  yogurt-plain-lowfat: { product: 33, fk: "Yogurt", storage: fridge, why: "yogurt: fridge 1-2 weeks" }
+  cheddar: { product: 3, fk: "Cheese, hard such as cheddar", storage: fridge, why: "hard cheese, unopened block: fridge 6 months (after opening about 3-4 weeks per official FoodKeeper; not in mirror)" }
+  mozzarella-part-skim: { product: 5, fk: "Cheese, shredded; cheddar, mozzarella", storage: fridge, why: "low-moisture part-skim mozzarella; the only mozzarella row (shredded): fridge 1 month" }
+  cottage-cheese-1pct: { product: 9, fk: "Cottage cheese", storage: fridge, why: "exact product: fridge 2 weeks, freezing not recommended" }
+  soy-milk-fortified: { product: 421, fk: "Soy milk", storage: fridge, shelfDays: 7, why: "FoodKeeper fridge is 'Package use-by date' with no freezer range; same 7-day after-opening planning value as milk" }
+  # ---------------- legumes ----------------
+  lentils-dry: { product: 334, fk: "Lentils, dried", storage: pantry, why: "dry lentils: pantry 1 year" }
+  black-beans-dry: { product: 333, fk: "Beans, dried", storage: pantry, why: "dry beans: pantry 1-2 years" }
+  black-beans-canned: { product: 372, fk: "Canned goods, low acid", storage: pantry, why: "canned beans are low-acid canned goods: unopened 2-5 years" }
+  chickpeas-dry: { product: 333, fk: "Beans, dried", storage: pantry, why: "dry beans" }
+  chickpeas-canned: { product: 372, fk: "Canned goods, low acid", storage: pantry, why: "canned beans, unopened" }
+  kidney-beans-canned: { product: 372, fk: "Canned goods, low acid", storage: pantry, why: "canned beans, unopened" }
+  pinto-beans-dry: { product: 333, fk: "Beans, dried", storage: pantry, why: "dry beans" }
+  split-peas-dry: { product: 337, fk: "Peas, dried split", storage: pantry, why: "exact product: pantry 1 year" }
+  tofu-firm: { product: 168, fk: "Tofu", storage: fridge, why: "tofu: fridge 1 week, freezer 5 months" }
+  tempeh: { product: 328, fk: "Tempeh", storage: fridge, why: "FoodKeeper's only tempeh row is under 'Food Purchased Frozen' (fridge 3-4 days after thawing); used for refrigerated packs too, which is conservative" }
+  edamame-frozen: { product: 641, fk: "Edamame, frozen", storage: freezer, why: "frozen edamame: freezer 2 years" }
+  # ---------------- nuts and seeds ----------------
+  peanut-butter: { product: 488, fk: "Peanut butter, commercially produced, containing hydrogenated fat", storage: pantry, why: "commercial stabilized peanut butter: pantry 6-9 months" }
+  peanuts-dry-roasted: { product: 386, fk: "Nuts, jars or cans", storage: pantry, why: "dry-roasted peanuts are sold in jars/cans: pantry 1 year (raw shelled peanuts 442 are 4 weeks)" }
+  almonds: { product: 438, fk: "Almonds, no shell", storage: pantry, why: "shelled almonds: pantry 4 months, freezer 10 months" }
+  walnuts: { product: 446, fk: "Walnuts, shell or no shell", storage: fridge, why: "FoodKeeper pantry is only 2-4 weeks; fridge 9-12 months is the recommended storage for walnuts" }
+  sunflower-seeds: { product: 609, fk: "Sunflower seeds, roasted, no shell", storage: pantry, why: "roasted kernels: pantry 12 months" }
+  pumpkin-seeds: { product: 604, fk: "Pumpkin seeds, raw, no shell", storage: pantry, why: "raw pepitas: pantry 6 months; no freezer range" }
+  chia-seeds: { product: 573, fk: "Chia seeds", storage: pantry, why: "exact product: pantry 18 months" }
+  flaxseed-ground: { product: 504, fk: "Flaxseed, ground", storage: fridge, why: "ground flaxseed has only fridge/freezer ranges (12 months each); FoodKeeper doesn't list pantry storage" }
+  brazil-nuts: { unmapped: true, why: "no Brazil-nut row; generic 'Nuts, jars or cans' is for roasted nuts and would overstate the keep time of raw Brazil nuts" }
+  tahini: { product: 416, fk: "Tahini", storage: pantry, why: "exact product: pantry 1 year" }
+  # ---------------- grains ----------------
+  oats-rolled: { product: 375, fk: "Cereal, cook before eating (oatmeal, etc.)", storage: pantry, why: "rolled oats: pantry 12 months (585 'Oats, whole grain' is oat groats, 4 months)" }
+  brown-rice: { product: 339, fk: "Rice, brown", storage: pantry, why: "dry brown rice: pantry 1 year" }
+  white-rice-enriched: { product: 338, fk: "Rice, white or wild", storage: pantry, why: "dry white rice: pantry 2 years" }
+  whole-wheat-bread: { product: 461, fk: "Whole wheat bread, commercially baked", storage: pantry, why: "specific whole-wheat row: pantry 3-5 days, freezer 3 months (generic commercial bread 195 says 14-18 days)" }
+  white-bread-enriched: { product: 195, fk: "Commercial bread products", storage: pantry, why: "commercial pan bread: pantry 14-18 days, freezer 3-5 months" }
+  whole-wheat-pasta: { product: 335, fk: "Pasta, dry, without eggs", storage: pantry, why: "dry pasta: pantry 2 years" }
+  pasta-enriched: { product: 335, fk: "Pasta, dry, without eggs", storage: pantry, why: "dry pasta: pantry 2 years" }
+  fortified-cereal: { product: 374, fk: "Cereal, ready-to-eat", storage: pantry, why: "ready-to-eat cereal: pantry 6-12 months" }
+  corn-tortillas: { product: 553, fk: "Tortillas, corn", storage: pantry, why: "corn tortillas: pantry 25-45 days (fridge 60-90 days); no freezer range" }
+  quinoa: { product: 425, fk: "Quinoa, uncooked", storage: pantry, why: "uncooked quinoa: pantry 2-3 years" }
+  bulgur: { product: 637, fk: "Bulgur", storage: pantry, why: "exact product: pantry 6-12 months" }
+  # ---------------- vegetables ----------------
+  potatoes: { product: 297, fk: "Potatoes", storage: pantry, why: "potatoes: pantry 1-2 months (fridge is shorter, 1-2 weeks); freezer range is for cooked potatoes" }
+  sweet-potatoes: { product: 422, fk: "Yams/sweet potatoes", storage: pantry, why: "pantry 2-3 weeks; no freezer range" }
+  cabbage: { product: 278, fk: "Cabbage", storage: fridge, why: "whole cabbage: fridge 1-2 weeks" }
+  carrots: { product: 279, fk: "Carrots, parsnips", storage: fridge, why: "whole carrots: fridge 2-3 weeks (baby carrots 491: 4 weeks)" }
+  onions: { product: 294, fk: "Onions, yellow, white, red", storage: pantry, why: "dry bulb onions: pantry 1 month" }
+  garlic: { product: 285, fk: "Garlic", storage: pantry, why: "whole garlic: pantry 1 month" }
+  broccoli-frozen: { product: 331, fk: "Vegetables", storage: freezer, why: "'Food Purchased Frozen' vegetables: freezer 10-18 months" }
+  spinach-fresh: { product: 415, fk: "Bagged greens, leaf, spinach", storage: fridge, why: "bagged spinach: fridge 3-5 days, freezing not recommended" }
+  spinach-frozen: { product: 331, fk: "Vegetables", storage: freezer, why: "frozen vegetables" }
+  kale: { product: 423, fk: "Kale", storage: fridge, why: "leafy greens: fridge 3-5 days" }
+  collards-frozen: { product: 331, fk: "Vegetables", storage: freezer, why: "frozen vegetables" }
+  romaine: { product: 290, fk: "Lettuce, iceberg, romaine", storage: fridge, why: "romaine heads: fridge 1-2 weeks" }
+  bell-pepper-red: { product: 296, fk: "Peppers", storage: fridge, why: "peppers: fridge 4-14 days, freezer 6-8 months" }
+  bell-pepper-green: { product: 296, fk: "Peppers", storage: fridge, why: "peppers: fridge 4-14 days" }
+  tomatoes-canned: { product: 373, fk: "Canned goods, high acid", storage: pantry, why: "canned tomatoes are high-acid canned goods: unopened 12-18 months" }
+  tomatoes-fresh: { product: 306, fk: "Tomatoes", storage: pantry, shelfDays: 5, why: "FoodKeeper pantry is 'When Ripe' (no day count, no fridge range); kept the curated 5 days. Freezer 2 months from FoodKeeper" }
+  pumpkin-canned: { product: 372, fk: "Canned goods, low acid", storage: pantry, why: "canned pumpkin is low-acid canned goods: unopened 2-5 years" }
+  mixed-vegetables-frozen: { product: 331, fk: "Vegetables", storage: freezer, why: "frozen vegetables" }
+  peas-frozen: { product: 331, fk: "Vegetables", storage: freezer, why: "frozen vegetables" }
+  corn-frozen: { product: 331, fk: "Vegetables", storage: freezer, why: "frozen vegetables" }
+  green-beans-frozen: { product: 331, fk: "Vegetables", storage: freezer, why: "frozen vegetables" }
+  zucchini: { product: 547, fk: "Zucchini, fresh, whole", storage: fridge, why: "specific zucchini row: fridge 1 week (summer squash 302: 4-5 days)" }
+  cucumber: { product: 283, fk: "Cucumbers", storage: fridge, why: "fridge 4-6 days, freezing not recommended" }
+  mushrooms-white: { product: 292, fk: "Mushrooms", storage: fridge, why: "fresh mushrooms: fridge 3-7 days" }
+  avocado: { product: 250, fk: "Avocados", storage: pantry, shelfDays: 4, why: "ripens on the counter ('When Ripe', no day count), then fridge 3-4 days; kept the curated 4 days. Freezing not recommended" }
+  # ---------------- fruit ----------------
+  bananas: { product: 251, fk: "Bananas", storage: pantry, shelfDays: 5, why: "counter until ripe ('When Ripe', no day count; fridge 3 days once ripe); kept the curated 5 days. Freezer 2-3 months" }
+  apples: { product: 248, fk: "Apples", storage: fridge, why: "fridge 4-6 weeks (counter 3 weeks)" }
+  oranges: { product: 256, fk: "Citrus fruit, lemon, lime, orange", storage: fridge, why: "citrus: fridge 10-21 days (counter 10 days); freezing not recommended" }
+  blueberries-frozen: { product: 315, fk: "Fruits, such as berries, melons", storage: freezer, why: "'Food Purchased Frozen' fruit: freezer 10-18 months" }
+  strawberries-frozen: { product: 315, fk: "Fruits, such as berries, melons", storage: freezer, why: "frozen fruit" }
+  raisins: { product: 379, fk: "Fruits, dried, raisins", storage: pantry, why: "dried fruit: pantry 6 months" }
+  grapes: { product: 261, fk: "Grapes", storage: fridge, why: "fridge 1 week (counter 1 day), freezer 1 month" }
+  peaches-canned: { product: 373, fk: "Canned goods, high acid", storage: pantry, why: "canned fruit is high-acid canned goods: unopened 12-18 months" }
+  # ---------------- fats and oils ----------------
+  olive-oil: { product: 227, fk: "Oils, olive or vegetable", storage: pantry, why: "olive oil: pantry 6-12 months" }
+  canola-oil: { product: 520, fk: "Canola oil", storage: pantry, why: "exact product: pantry 1 year" }
+  butter: { product: 1, fk: "Butter", storage: fridge, why: "fridge 1-2 months, freezer 6-9 months" }
+  # ---------------- other ----------------
+  salt-iodized: { product: 468, fk: "Salt, table, plain, or iodized", storage: pantry, shelfDays: 1825, why: "FoodKeeper pantry is 'Indefinitely'; kept the curated 5-year planning horizon" }
+  whey-protein: { unmapped: true, why: "no protein-powder row in FoodKeeper" }

@@ -38,6 +38,17 @@ citations:
     verified: true
     claim: "SR Legacy (April 2018 release) provides nutrient values per 100 g of edible portion and household portion weights for the foods Kirby curates."
     caveat: "Bulk CSV downloaded and parsed (zip sha256 b8081729…43e6fd0); some records lack some nutrients (recorded per food as missing → 0)."
+  - id: fsis-foodkeeper
+    title: "FoodKeeper data (FSIS FoodKeeper app dataset)"
+    org: USDA Food Safety and Inspection Service
+    year: 2018
+    edition: "data version 128 (FMA-Data-v128, modified 2018-09-06)"
+    url: https://www.fsis.usda.gov/shared/data/EN/foodkeeper.json
+    type: dataset
+    claimType: safety
+    verified: false
+    claim: "FoodKeeper gives storage times for foods in the pantry, refrigerator and freezer (from date of purchase where marked), including where freezing is not recommended; Kirby uses the minimum of each range as the planning keep time."
+    caveat: "Not verified: the official FSIS file returned HTTP 403 from the build environment (2026-11-28). Values come from a third-party GitHub mirror (raw.githubusercontent.com/lakshita-07/FoodGuard/HEAD/backend/data/foodkeeper.json, sha256 7d3746bf…a9debcb) that reshapes v128 and drops the tips and after-opening/after-thawing ranges. Spot values agree with FoodKeeper figures as remembered (e.g. eggs in shell 3-5 weeks, raw chicken 1-2 days), which is not a check; the file has not been diffed against FSIS, and data.gov lists a January 2025 update. Diff against the official file before setting verified: true."
 
   # ---------------- DRIs ----------------
   - id: nasem-dri

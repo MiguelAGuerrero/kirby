@@ -1,8 +1,8 @@
 /**
  * Build step: canonical adapter outputs + curated YAML → public/data/foods.v1.json and public/data/reference.v1.json.
  *
- * Inputs:  data/canonical/{nutrients,pattern-table,dri}.json (scripts/ingest.ts), data/foods.curated.yaml,
- *          data/citations.yaml, data/sources.yaml.
+ * Inputs:  data/canonical/{nutrients,pattern-table,dri,storage}.json (scripts/ingest.ts), data/foods.curated.yaml,
+ *          data/foodkeeper-map.yaml (perishability), data/citations.yaml, data/sources.yaml.
  * Checks:  every output validates against src/data/schema.ts (FoodsFileZ, ReferenceFileZ) or the build fails.
  *          KIRBY_STRICT=1 additionally fails on any provenance status "recalled" and on any referenced citation
  *          (citationIds, or a provenance sourceId mapped in data/sources.yaml) with verified: false.
@@ -30,6 +30,8 @@ import type { Canonical } from "../ingest/types";
 import type { NutrientProfile } from "../ingest/canonical";
 import { sha256 } from "../ingest/lib/run";
 import { parseCurated, patternsFor, type CuratedFood } from "./lib/curated";
+import { checkFoodkeeperMap, parseFoodkeeperMap, perishabilityFor, type PerishabilityResult } from "./lib/foodkeeper-map";
+import type { StorageLife } from "../ingest/canonical";
 
 export const DATA_VERSION = 1;
 export const PRICE_OBSERVED = "2026-11";
@@ -43,6 +45,8 @@ export function round(x: number, sig = 3): number {
 
 export interface BuildOptions {
   curatedChecksum?: string;
+  /** From data/foodkeeper-map.yaml + data/canonical/storage.json (perishabilityFor). Absent → curated shelf value. */
+  perishability?: PerishabilityResult;
 }
 
 export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>, opts: BuildOptions = {}): Food {
@@ -70,9 +74,11 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
   if (c.processedMeat) tags.processedMeat = true;
   if (c.liver) tags.liver = true;
 
-  const perishability: Food["perishability"] = { shelfDays: c.shelf };
+  let perishability: Food["perishability"] = { shelfDays: c.shelf };
   if (c.frozenAlt) perishability.frozenAltId = c.frozenAlt;
   if (c.cannedAlt) perishability.cannedAltId = c.cannedAlt;
+  const fromFoodkeeper = opts.perishability?.mapped === true;
+  if (opts.perishability) perishability = opts.perishability.perishability;
 
   const curatedProv = (sourceId: string, status: Provenance["status"], locator: string): Provenance => ({
     sourceId,
@@ -88,7 +94,8 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
     provenance.push(
       curatedProv("kirby.equivalents", c.eqStatus, `equiv ${eqGroups.join(", ")} from DGA 2020-2025 Table A3-2 footnote c quantity equivalents; ${c.eqNote}`),
     );
-  provenance.push(curatedProv("kirby.curation", "estimate", `data/foods.curated.yaml ${c.id}: refusePct, caps, purchase units${c.sugar ? ", added_sugar_g" : ""}`));
+  if (opts.perishability) provenance.push(...opts.perishability.provenance);
+  provenance.push(curatedProv("kirby.curation", "estimate", `data/foods.curated.yaml ${c.id}: refusePct, caps, purchase units${c.sugar ? ", added_sugar_g" : ""}${fromFoodkeeper ? "" : ", shelfDays"}`));
   provenance.push(curatedProv("kirby.price-estimate", "estimate", `curated US national price estimate, ${PRICE_OBSERVED}, per ${c.price[1]}`));
 
   const food: Food = {
@@ -171,14 +178,24 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const citations = CitationsFileZ.parse(parseYaml(readFileSync(join(root, "data/citations.yaml"), "utf8"))).citations;
   const sources = SourcesFileZ.parse(parseYaml(readFileSync(join(root, "data/sources.yaml"), "utf8")));
   const generatedAt = new Date().toISOString();
+  const storage = readJson<{ records: Canonical<StorageLife>[] }>(join(root, "data/canonical/storage.json")).records;
+  const storageById = new Map(storage.map((s) => [s.record.productId, s]));
+  const mapText = readFileSync(join(root, "data/foodkeeper-map.yaml"), "utf8");
+  const fkMap = parseFoodkeeperMap(mapText);
+  const mapErrors = checkFoodkeeperMap(curated, fkMap, storageById);
+  if (mapErrors.length) throw new Error(`data/foodkeeper-map.yaml: ${mapErrors.length} problem(s):\n  ` + mapErrors.join("\n  "));
+  const mapChecksum = sha256(mapText);
 
   const byFdc = new Map(nutrients.map((n) => [n.record.fdcId, n]));
   const curatedChecksum = sha256(curatedText);
   const foods = curated.map((c) => {
     const n = byFdc.get(c.fdcId);
     if (!n) throw new Error(`${c.id}: fdcId ${c.fdcId} not in data/canonical/nutrients.json — run \`npm run data:ingest -- --refresh usda.fdc.sr-legacy.2018-04\``);
-    return buildFood(c, n, { curatedChecksum });
+    return buildFood(c, n, { curatedChecksum, perishability: perishabilityFor(c, fkMap[c.id]!, storageById, { mapChecksum, retrievedAt: CURATED_RETRIEVED }) });
   });
+  const unmapped = curated.filter((c) => "unmapped" in fkMap[c.id]!).map((c) => c.id);
+  const overrides = curated.filter((c) => { const e = fkMap[c.id]!; return !("unmapped" in e) && e.shelfDays !== undefined; }).length;
+  log(`perishability: ${curated.length - unmapped.length} foods from FSIS FoodKeeper (${overrides} with a mapped shelfDays override), ${unmapped.length} unmapped (curated shelf kept: ${unmapped.join(", ") || "none"})`);
 
   const foodsFile = FoodsFileZ.parse({ version: DATA_VERSION, generatedAt, foods });
   const reference = ReferenceFileZ.parse(buildReference(dri, patterns, citations, generatedAt));

@@ -100,7 +100,18 @@ export const FoodZ = z.object({
     maxGPerWeek: z.number().positive().optional(),
     maxGPerServing: z.number().positive().optional(),
   }),
-  perishability: z.object({ shelfDays: z.number().positive(), frozenAltId: z.string().optional(), cannedAltId: z.string().optional() }),
+  perishability: z.object({
+    /** Days the food keeps where it's normally stored after purchase (the planning value: FoodKeeper's minimum). */
+    shelfDays: z.number().positive(),
+    /** Where it's stored after purchase. Defaults to "fridge" when shelfDays < 30, otherwise "pantry". */
+    storage: z.enum(["pantry", "fridge", "freezer"]).optional(),
+    /** Whether freezing a portion at home keeps it usable (FoodKeeper has a freezer range and doesn't say "Not Recommended"). */
+    freezable: z.boolean().optional(),
+    /** Freezer keep time in days, when freezable. */
+    freezerDays: z.number().positive().optional(),
+    frozenAltId: z.string().optional(),
+    cannedAltId: z.string().optional(),
+  }),
   tags: z.object({
     allergens: z.array(z.enum(ALLERGENS)),
     crossContactCommon: z.array(z.enum(ALLERGENS)).optional(),
@@ -127,8 +138,9 @@ export const FoodsFileZ = z.object({
 });
 export type FoodsFile = z.infer<typeof FoodsFileZ>;
 
-/** DRI rows. One row per (nutrient, group). Groups cover adults 19+ and pregnancy/lactation. */
+/** DRI rows. One row per (nutrient, group). Groups cover children 4–18 (household members), adults 19+ and pregnancy/lactation. */
 export const DRI_GROUPS = [
+  "c4_8", "m9_13", "f9_13", "m14_18", "f14_18",
   "m19_30", "m31_50", "m51_70", "m71p",
   "f19_30", "f31_50", "f51_70", "f71p",
   "preg19_30", "preg31_50", "lact19_30", "lact31_50",

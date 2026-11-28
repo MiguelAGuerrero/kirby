@@ -89,7 +89,8 @@ async function solveCell(c: CellSpec, foods: Food[], dri: DriRow[], patterns: Re
   const profile = referenceProfile(c);
   const rdri = referenceDri(dri, c.stage);
   const template = templateFor(patterns, { eatingPattern: c.pattern, kcal: c.kcal, carbShare: PRESET_SHARE[c.preset] });
-  const base = { profile, foods, dri: rdri, timeLimitSec: 6 };
+  // Work-limited (node caps, time only as a backstop): the same data gives the same matrix on any machine.
+  const base = { profile, foods, dri: rdri, workLimit: { nodes: 2, backstopSec: 60 } };
   const variants: Array<{ variant: Variant; ids: string[]; cost: number; hei: number; medas: number; driMet: boolean }> = [];
   const byId = new Map(foods.map((f) => [f.id, f]));
   for (const variant of ["lean", "full"] as Variant[]) {

@@ -51,6 +51,25 @@ interface State {
 }
 
 let userInitiated = false;
+/** Key of the inputs the current plan was solved for (SPEC §5.2 notes: cached plan for unchanged inputs). */
+let pendingKey: string | null = null;
+
+/** FNV-1a over the plan inputs. Same profile, prices, variation and data → same key → show the saved plan. */
+export function planKey(profile: Profile, userPrices: UserPriceSource[], variation: Variation | null, foodsHash: string): string {
+  const text = JSON.stringify({ profile, userPrices, variation, foodsHash, v: STATE_VERSION });
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return `${h.toString(16)}-${text.length}`;
+}
+
+interface CachedPlan {
+  key: string;
+  blueprint: Blueprint;
+  targets: Targets;
+  source: "matrix" | "full";
+  tradeoffs?: CompromiseOption[];
+  causes?: Partial<Record<NutrientId, Cause>>;
+}
 let previous: Blueprint | null = null;
 let debounce: ReturnType<typeof setTimeout> | null = null;
 
@@ -72,7 +91,12 @@ export const useKirby = create<State>((set, get) => {
     else if (e.kind === "first" || e.kind === "refined") {
       const change = userInitiated && e.kind === "refined" ? diff(previous, e.blueprint) : get().change;
       set({ blueprint: e.blueprint, targets: e.targets, source: e.source, status: e.kind === "first" ? "refining" : "ready", change, ...(e.kind === "first" ? { tradeoffs: [], causes: {}, tradeoffsPending: true } : {}) });
-    } else if (e.kind === "tradeoffs") set({ tradeoffs: e.options, causes: e.causes, tradeoffsPending: false });
+      if (e.kind === "refined" && pendingKey) void saveKey("plan", { key: pendingKey, blueprint: e.blueprint, targets: e.targets, source: e.source } satisfies CachedPlan);
+    } else if (e.kind === "tradeoffs") {
+      set({ tradeoffs: e.options, causes: e.causes, tradeoffsPending: false });
+      const { blueprint, targets, source } = get();
+      if (pendingKey && blueprint && targets && source) void saveKey("plan", { key: pendingKey, blueprint, targets, source, tradeoffs: e.options, causes: e.causes } satisfies CachedPlan);
+    }
   });
 
   const persist = () => {
@@ -99,10 +123,19 @@ export const useKirby = create<State>((set, get) => {
     variation: null,
     async init() {
       try {
-        const [data, raw] = await Promise.all([loadData(), loadKey<unknown>("state")]);
+        const [data, raw, cachedRaw] = await Promise.all([loadData(), loadKey<unknown>("state"), loadKey<unknown>("plan")]);
         const saved = reviveSaved(raw);
         set({ data, loadError: null, ...(saved ?? {}) });
-        if (saved?.onboarded && saved.profile) get().replan(false);
+        if (saved?.onboarded && saved.profile) {
+          // Same inputs as last time → show the saved plan instead of re-solving (solves are time-limited, so a
+          // re-solve on a busy device could differ for no visible reason).
+          const cached = cachedRaw as CachedPlan | undefined;
+          const key = planKey(saved.profile, saved.userPrices, saved.variation ?? null, data.foodsHash);
+          if (cached && cached.key === key && Array.isArray(cached.blueprint?.items) && cached.targets) {
+            pendingKey = key;
+            set({ blueprint: cached.blueprint, targets: cached.targets, source: cached.source, status: "ready", tradeoffs: cached.tradeoffs ?? [], causes: cached.causes ?? {}, tradeoffsPending: false });
+          } else get().replan(false);
+        }
       } catch (e) {
         set({ loadError: e instanceof Error ? e.message : String(e) });
       }
@@ -141,6 +174,8 @@ export const useKirby = create<State>((set, get) => {
       userInitiated = isUser;
       previous = blueprint;
       set({ status: "planning", error: null, ...(isUser ? {} : { change: null }) });
+      const data = get().data;
+      pendingKey = data ? planKey(profile, userPrices, variation, data.foodsHash) : null;
       requestPlan(profile, userPrices, variation ?? undefined);
     },
     undo() {

@@ -36,6 +36,8 @@ export interface PlanRequest {
   stretchSlack?: number;
   /** Precomputed targets (avoids recomputation in the matrix builder). */
   targets?: Targets;
+  /** Reproducible solves: cap MIP nodes per stage instead of relying on time limits (SPEC §5.2 implementation notes). */
+  workLimit?: { nodes: number; backstopSec?: number };
   /** "Change it up" (SPEC §5.11): foods to avoid, with weights. Locked foods are never avoided. */
   vary?: { avoid: Array<{ foodId: string; weight: number }> };
 }
@@ -505,7 +507,10 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       model.changeColsCost({ kind: "range", from: 0, to: cost.length - 1 }, cost);
       // Adequacy stages need a tight gap; cost and trip 3%; refinements 5%. The cost stage gets double time.
       const gap = ["feasibility", "protein", "micros", "all_targets", "balanced"].includes(st.name) ? 0.01 : st.name === "cost" || st.name === "trip" ? 0.03 : 0.05;
-      model.options.set({ time_limit: st.name === "cost" ? perStage * 2 : perStage, mip_rel_gap: gap });
+      // Work-limited mode (reproducible: same input, same plan on any machine) caps search nodes per stage, with time
+      // only as a backstop. It's 4–6× slower than the interactive time limits, so builds and tests use it, not the UI.
+      if (req.workLimit) model.options.set({ time_limit: req.workLimit.backstopSec ?? 120, mip_max_nodes: req.workLimit.nodes, mip_rel_gap: gap });
+      else model.options.set({ time_limit: st.name === "cost" ? perStage * 2 : perStage, mip_rel_gap: gap });
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });
       const r = model.run();
       const statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);

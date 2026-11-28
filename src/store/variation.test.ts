@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../engine/client", () => ({ requestPlan: vi.fn(() => 1), subscribe: vi.fn(), requestWhyNot: vi.fn() }));
 import { requestPlan } from "../engine/client";
-import { useKirby } from "./store";
+import { planKey, useKirby } from "./store";
 import { defaultProfile } from "../engine/targets";
 import type { Blueprint } from "../engine/types";
 
@@ -38,5 +38,15 @@ describe("Change it up state (SPEC §5.11)", () => {
     expect(useKirby.getState().variation).toBeNull();
     useKirby.getState().undo();
     expect(useKirby.getState().variation?.avoid.length).toBe(2);
+  });
+});
+
+describe("plan cache key", () => {
+  it("is stable for the same inputs and changes when any input changes", () => {
+    const p = defaultProfile();
+    expect(planKey(p, [], null, "h1")).toBe(planKey(defaultProfile(), [], null, "h1"));
+    expect(planKey(p, [], null, "h1")).not.toBe(planKey({ ...p, budget: { amount: 61, period: "weekly" } }, [], null, "h1"));
+    expect(planKey(p, [], null, "h1")).not.toBe(planKey(p, [], null, "h2"));
+    expect(planKey(p, [], null, "h1")).not.toBe(planKey(p, [], { avoid: [{ foodId: "a", weight: 1 }] }, "h1"));
   });
 });

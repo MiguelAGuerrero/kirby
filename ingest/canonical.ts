@@ -20,6 +20,8 @@ export const NutrientProfileZ = z.object({
   missing: z.array(NutrientIdZ),
   /** FDC food_portion rows (household measures → grams). */
   portions: z.array(PortionZ),
+  /** SR NDB number, 5 digits (SR Legacy sr_legacy_food.csv), for mapping to USDA tables keyed by NDB (iodine database). */
+  ndbNumber: z.string().regex(/^\d{5}$/).optional(),
 });
 export type NutrientProfile = z.infer<typeof NutrientProfileZ>;
 
@@ -65,3 +67,30 @@ export const StorageLifeZ = z.object({
   notes: z.array(z.string()),
 });
 export type StorageLife = z.infer<typeof StorageLifeZ>;
+
+/**
+ * kind "iodine": one food of the USDA, FDA and ODS-NIH Database for the Iodine Content of Common Foods (per 100 g).
+ * Mapped to curated foods by data/iodine-map.yaml in the build step (SR Legacy has no iodine).
+ */
+export const IodineFoodZ = z.object({
+  dbId: z.number().int(),
+  description: z.string(),
+  category: z.string(),
+  /** SR Legacy NDB numbers the database lists for this food (5 digits, as printed, asterisk removed). */
+  ndb: z.array(z.string().regex(/^\d{5}$/)),
+  /** Foundation Foods ids printed in parentheses (6 digits). */
+  foundation: z.array(z.string().regex(/^\d{6}$/)),
+  /** "*" on the identifier: the product contains iodate dough conditioners (database footnote). */
+  iodateDoughConditioner: z.boolean(),
+  tdsNo: z.string(),
+  n: z.number().int().nonnegative(),
+  iodineUgPer100g: z.number().nonnegative(),
+  sd: z.number().nonnegative().optional(),
+  min: z.number().nonnegative().optional(),
+  max: z.number().nonnegative().optional(),
+  sources: z.string(),
+  years: z.string(),
+  /** Footnote texts that apply to the row (markers on the description, sources or category), as printed. */
+  notes: z.array(z.string()),
+});
+export type IodineFood = z.infer<typeof IodineFoodZ>;

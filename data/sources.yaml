@@ -16,6 +16,13 @@ active:
     adapters: [nasem.dri.summary]
   storage:
     adapters: [fsis.foodkeeper] # FoodKeeper v128 via a GitHub mirror (official file 403); mapped to foods by data/foodkeeper-map.yaml
+  iodine:
+    # USDA/FDA/ODS-NIH Iodine Database Release 4.0 (2024). Precedence for per100g.iodine_ug: SR Legacy has no iodine
+    # (NUTRIENT_MAP has no iodine_ug), so this kind is the only source. scripts/build-data.ts sets iodine_ug from the
+    # database food named for each curated food in data/iodine-map.yaml; foods the map leaves unmapped stay at 0
+    # (no measured value; the engine treats a nutrient no food supplies as having no source). If a nutrients adapter
+    # ever supplies iodine_ug, its value wins and the map entry must be removed (build-data refuses both).
+    adapters: [usda.iodine]
   # portions: carried inside the nutrients records (FDC food_portion), no separate adapter yet
   # food-equivalents: derived in data/foods.curated.yaml from DGA definitions (FPED adapter: future)
   # prices: curated estimates in data/foods.curated.yaml (ERS / BLS adapters: future; hosts unreachable)
@@ -25,6 +32,7 @@ sourceCitations:
   usda.dga: usda-dga-2020-2025
   nasem.dri: nasem-dri
   fsis.foodkeeper: fsis-foodkeeper
+  usda.iodine: usda-iodine-db
   kirby.equivalents: null # DGA quantity-equivalent definitions × FDC portion weights (derived) or curated factors (estimate)
   kirby.curation: null # curated estimates (refuse, caps, added sugar, purchase units); not a citation
   kirby.price-estimate: null

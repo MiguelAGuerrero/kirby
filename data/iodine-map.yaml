@@ -1,0 +1,107 @@
+# Curated food → USDA/FDA/ODS-NIH Iodine Database Release 4.0 food (data/canonical/iodine.json, adapter usda.iodine).
+# scripts/build-data.ts sets per100g.iodine_ug from the mapped food's "Iodine mcg/100g" and adds its provenance.
+#
+#   match: ndb          the database itself lists the curated food's SR NDB number (data/raw/fdc-sr-legacy sr_legacy_food.csv)
+#                       for this food → provenance "verified". The build refuses an ndb claim the data doesn't back,
+#                       and refuses the iodate-dough-conditioner variant ("*") of a bread unless named explicitly.
+#   match: description  Kirby judges the database food to be the same food in the same state (raw/dry/canned as sold),
+#                       with a note on any difference → provenance "estimate".
+#   unmapped: <reason>  no database food in the same state; iodine_ug stays 0 (no measured value). The database often has
+#                       only the cooked form of a food Kirby lists raw or dry; per-100 g values of cooked foods are not
+#                       used for raw ones (water content differs), and no yield conversion is applied.
+#
+# Every curated food must appear exactly once. The trailing comment on each mapped line (database description and value)
+# is for review only; the build reads the value from the snapshot.
+foods:
+  chicken-breast: { unmapped: "only cooked in the database (DB_ID 130 oven-roasted); Kirby's food is raw" }
+  chicken-thigh: { unmapped: "only cooked in the database (DB_ID 163 oven-roasted); Kirby's food is raw" }
+  ground-turkey-93: { unmapped: "only cooked in the database (DB_ID 189 pan-cooked); Kirby's food is raw" }
+  ground-beef-90: { unmapped: "only cooked in the database (DB_ID 251 pan-cooked); Kirby's food is raw" }
+  pork-loin-chops: { unmapped: "only cooked in the database (DB_ID 27 pan-cooked, 333 roast); Kirby's food is raw" }
+  ham-deli: { dbId: 129, match: ndb } # SR 07028 → Luncheon meat, ham: 1.2
+  beef-liver: { unmapped: "only cooked in the database (DB_ID 335 pan-cooked with oil); Kirby's food is raw" }
+  eggs: { dbId: 353, match: ndb } # SR 01123 → Egg, whole, raw, fresh: 49.2
+  tuna-light-canned: { dbId: 166, match: ndb } # SR 15121 → Fish, tuna, canned in water, drained: 8.7
+  tuna-albacore-canned: { dbId: 166, match: description, note: "the database's canned tuna (in water, drained) names no species and lists SR 15121 (light tuna); Kirby's is white (albacore)" } # Fish, tuna, canned in water, drained: 8.7
+  salmon-canned: { dbId: 395, match: ndb } # SR 15260 → Fish, salmon, pink, canned, drained solids: 14
+  sardines-canned: { unmapped: "no sardine entry in the database" }
+  tilapia-frozen: { dbId: 497, match: description, note: "same species and state (tilapia, raw); the database food is farmed, Foundation 100326" } # Fish, tilapia, farmed, raw: 4.1
+  cod-frozen: { dbId: 498, match: description, note: "same species and state (Atlantic cod, raw); the database food is wild-caught, Foundation 100328" } # Fish, cod, Atlantic, wild, raw: 113.7
+  shrimp-frozen: { dbId: 391, match: ndb } # SR 15149 → Crustaceans, shrimp, mixed species, raw: 14.2
+  milk-1pct: { dbId: 352, match: ndb } # SR 01082 → Milk, lowfat (1%), fluid: 36.1
+  greek-yogurt-nonfat: { dbId: 361, match: ndb } # SR 01256 → Yogurt, Greek, plain, nonfat: 51.2
+  yogurt-plain-lowfat: { dbId: 490, match: ndb, note: "the database lists SR 01117 (plain, low fat) for a food it describes as nonfat" } # SR 01117 → Yogurt, regular, plain, nonfat: 58.9
+  cheddar: { dbId: 25, match: ndb } # SR 01009 → Cheese, cheddar (sharp/mild): 45.9
+  mozzarella-part-skim: { dbId: 191, match: description, note: "the database lists SR 01029 (mozzarella, part skim, low moisture); Kirby's is SR 01028 (part skim)" } # Cheese, mozzarella: 51
+  cottage-cheese-1pct: { dbId: 161, match: description, note: "the database food is reduced-fat creamed cottage cheese (SR 01015, 2%); Kirby's is 1% (SR 01016)" } # Cottage cheese, creamed, reduced fat: 36.6
+  soy-milk-fortified: { dbId: 213, match: description, note: "shelf-stable soy beverage without seaweed (the database lists a seaweed version separately, DB_ID 445)" } # Beverage, soy, shelf stable: 1.3
+  lentils-dry: { unmapped: "only cooked in the database (DB_ID 457); Kirby's food is dry" }
+  black-beans-dry: { unmapped: "only canned in the database (DB_ID 270); Kirby's food is dry" }
+  black-beans-canned: { dbId: 270, match: description, note: "canned black beans, drained" } # Beans, black, canned, drained: 0
+  chickpeas-dry: { unmapped: "only canned in the database (DB_ID 456); Kirby's food is dry" }
+  chickpeas-canned: { dbId: 456, match: description, note: "canned chickpeas, drained solids (n = 1)" } # Beans, garbanzo (chickpeas), canned, drained solids: 0
+  kidney-beans-canned: { dbId: 271, match: description, note: "canned kidney beans, drained" } # Beans, kidney, canned, drained: 0
+  pinto-beans-dry: { unmapped: "only boiled or canned in the database (DB_ID 304, 228); Kirby's food is dry" }
+  split-peas-dry: { unmapped: "no entry in the database" }
+  tofu-firm: { dbId: 458, match: description, note: "firm tofu, plain (database SR 16126, n = 1); Kirby's is firm tofu prepared with calcium sulfate (SR 16426)" } # Tofu, firm, plain, drained solids: 0
+  tempeh: { unmapped: "no entry in the database" }
+  edamame-frozen: { unmapped: "no entry in the database" }
+  peanut-butter: { dbId: 38, match: description, note: "smooth peanut butter (database SR 16167); Kirby's is smooth with salt (SR 16098)" } # Peanut butter, smooth/creamy: 0.4
+  peanuts-dry-roasted: { dbId: 39, match: description, note: "dry-roasted peanuts: the database food is salted; Kirby's is unsalted" } # Peanuts, dry roasted, salted: 0.5
+  almonds: { dbId: 227, match: ndb } # SR 12061 → Almonds, shelled: 0
+  walnuts: { dbId: 201, match: ndb } # SR 12155 → Walnuts, shelled: 0
+  sunflower-seeds: { dbId: 168, match: description, note: "roasted sunflower kernels: the database food is salted; Kirby's is dry roasted, unsalted" } # Seeds, sunflower, shelled, salted, roasted: 0.1
+  pumpkin-seeds: { unmapped: "no entry in the database" }
+  chia-seeds: { unmapped: "no entry in the database" }
+  flaxseed-ground: { unmapped: "no entry in the database" }
+  brazil-nuts: { unmapped: "no entry in the database" }
+  tahini: { unmapped: "no entry in the database" }
+  oats-rolled: { unmapped: "only cooked in the database (DB_ID 41 oatmeal); Kirby's food is dry" }
+  brown-rice: { unmapped: "only cooked in the database (DB_ID 200); Kirby's food is raw" }
+  white-rice-enriched: { unmapped: "only cooked in the database (DB_ID 40); Kirby's food is raw" }
+  whole-wheat-bread: { dbId: 48, match: ndb, note: "generic bread (DB_ID 48); breads with iodate dough conditioners are a separate entry (DB_ID 441, 546 µg/100 g)" } # SR 18075 → Bread, whole-wheat, commercially prepared: 1.9
+  white-bread-enriched: { dbId: 46, match: ndb, note: "generic bread (DB_ID 46); breads with iodate dough conditioners are a separate entry (DB_ID 440, 592 µg/100 g)" } # SR 18069 → Bread, white, enriched, pre-sliced: 1.8
+  whole-wheat-pasta: { unmapped: "only cooked in the database (DB_ID 233); Kirby's food is dry" }
+  pasta-enriched: { unmapped: "only boiled in the database (DB_ID 171; 347 with iodized salt); Kirby's food is dry" }
+  fortified-cereal: { dbId: 256, match: description, note: "oat-ring breakfast cereal; Kirby's is Cheerios (SR 08013), the database names no brand" } # Cereal, oat ring: 0.7
+  corn-tortillas: { dbId: 198, match: ndb } # SR 18363 → Tortilla, corn: 0.3
+  quinoa: { unmapped: "only cooked in the database (DB_ID 223); Kirby's food is uncooked" }
+  bulgur: { unmapped: "no entry in the database" }
+  potatoes: { unmapped: "only cooked in the database (DB_ID 83 boiled, 84 baked); Kirby's food is raw" }
+  sweet-potatoes: { unmapped: "only cooked or canned in the database (DB_ID 195 baked, 325 canned); Kirby's food is raw" }
+  cabbage: { dbId: 204, match: ndb } # SR 11109 → Cabbage, raw: 0
+  carrots: { dbId: 175, match: description, note: "carrots, raw: the database food is baby carrots (SR 11960); Kirby's is carrots (SR 11124)" } # Carrot, baby, raw: 0.6
+  onions: { dbId: 82, match: ndb } # SR 11282 → Onion, mature, raw: 0.3
+  garlic: { dbId: 454, match: ndb } # SR 11215 → Garlic, raw: 1
+  broccoli-frozen: { unmapped: "only boiled in the database (DB_ID 72); Kirby's food is frozen, unprepared" }
+  spinach-fresh: { dbId: 206, match: ndb } # SR 11457 → Spinach, raw: 6.7
+  spinach-frozen: { unmapped: "only boiled in the database (DB_ID 1); Kirby's food is frozen, unprepared" }
+  kale: { unmapped: "only cooked in the database (DB_ID 452 pan-cooked); Kirby's food is raw" }
+  collards-frozen: { unmapped: "only boiled in the database (DB_ID 70); Kirby's food is frozen, unprepared" }
+  romaine: { unmapped: "the database has iceberg and leaf lettuce (DB_ID 71, 176), not romaine" }
+  bell-pepper-red: { unmapped: "the database has green bell pepper only (DB_ID 80)" }
+  bell-pepper-green: { dbId: 80, match: ndb } # SR 11333 → Pepper, bell, green, raw: 0.2
+  tomatoes-canned: { unmapped: "no canned tomatoes in the database (DB_ID 220 is tomato sauce)" }
+  tomatoes-fresh: { dbId: 76, match: ndb } # SR 11529 → Tomato, raw: 0.2
+  pumpkin-canned: { unmapped: "no entry in the database" }
+  mixed-vegetables-frozen: { unmapped: "only boiled in the database (DB_ID 142); Kirby's food is frozen, unprepared" }
+  peas-frozen: { unmapped: "only boiled in the database (DB_ID 37); Kirby's food is frozen, unprepared" }
+  corn-frozen: { unmapped: "only boiled or canned in the database (DB_ID 44, 45); Kirby's food is frozen, unprepared" }
+  green-beans-frozen: { unmapped: "only boiled or canned in the database (DB_ID 77, 78); Kirby's food is frozen, unprepared" }
+  zucchini: { unmapped: "only boiled in the database (DB_ID 205); Kirby's food is raw" }
+  cucumber: { dbId: 79, match: description, note: "cucumber, raw: the database food is peeled; Kirby's is with peel" } # Cucumber, peeled, raw: 0.5
+  mushrooms-white: { dbId: 141, match: ndb } # SR 11260 → Mushrooms, raw: 0.3
+  avocado: { dbId: 67, match: description, note: "avocado, raw: the database lists SR 09037 (all commercial varieties); Kirby's is SR 09038 (California)" } # Avocado, raw: 0.2
+  bananas: { dbId: 56, match: ndb } # SR 09040 → Banana, raw: 0.2
+  apples: { dbId: 54, match: ndb } # SR 09003 → Apple, red, with peel, raw: 0.1
+  oranges: { dbId: 55, match: ndb } # SR 09200 → Orange, raw: 0.2
+  blueberries-frozen: { dbId: 196, match: description, note: "blueberries: the database food is raw (SR 09050); Kirby's is frozen, unsweetened (SR 09054)" } # Blueberries, raw: 0.3
+  strawberries-frozen: { dbId: 61, match: description, note: "the database food is \"raw/frozen\" strawberries" } # Strawberries, raw/frozen: 0.3
+  raisins: { dbId: 66, match: ndb } # SR 09298 → Raisins: 1.7
+  grapes: { dbId: 63, match: ndb } # SR 09132 → Grapes, seedless, red/green, raw: 0.4
+  peaches-canned: { unmapped: "the database's canned peaches are in syrup (DB_ID 345); Kirby's are juice pack" }
+  olive-oil: { dbId: 182, match: ndb } # SR 04053 → Oil, olive: 0.2
+  canola-oil: { unmapped: "no canola oil in the database (DB_ID 183 \"Oil, vegetable\" lists SR 04044, soybean oil)" }
+  butter: { dbId: 91, match: ndb } # SR 01001 → Butter, salted: 4.6
+  salt-iodized: { dbId: 19, match: ndb, note: "iodized table salt" } # SR 02047 → Salt, table, iodized: 5213.1
+  whey-protein: { dbId: 215, match: ndb } # SR 14066 → Powder, protein: 97.7

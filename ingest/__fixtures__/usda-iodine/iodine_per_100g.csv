@@ -1,0 +1,8 @@
+"db_id","category","category_sup","fdc_ndb","tds_no","description","description_sup","n","iodine_mcg_per_100g","sd","min","max","sources","sources_sup","years"
+"91","Dairy and Eggs","","01001","164","Butter, salted","","11","4.6","0.6","3.7","5.9","FDA","","2016-2020"
+"24","Dairy and Eggs","","01253 (100297)","10","Cheese, American, processed","","37","56.7","17.6","28.7","112","FDA/USDA","C","2011,2016-2020,2023"
+"46","Baked Products","","18069","58","Bread, white, enriched, pre-sliced","7","34","1.8","1.4","0","5.9","FDA","","2016-2020"
+"440","Baked Products","","18069*","58*","Bread, white, enriched, pre-sliced, with iodate dough conditioner","","19","592","95.6","374","740","FDA","","2016-2020"
+"498","Seafood","","(100328)","","Fish, cod, Atlantic, wild, raw","","8","113.7","38.8","59.6","176","USDA","","2023"
+"219","Soups, Sauces, Gravies and Condiments","","16123/16124","","Sauce, soy","","3","0.5","","","","USDA","","2022"
+"227","Nuts and Seeds","","12061","","Almonds, shelled","","10","0","","","","USDA","","2022"

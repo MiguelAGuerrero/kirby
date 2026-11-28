@@ -1,0 +1,36 @@
+{
+  "url": "https://www.ars.usda.gov/ARSUserFiles/80400535/Data/Iodine/IODINE_RELEASE_4.zip",
+  "page": "https://www.ars.usda.gov/northeast-area/beltsville-md-bhnrc/beltsville-human-nutrition-research-center/methods-and-application-of-food-composition-laboratory/mafcl-site-pages/iodine/",
+  "zipSha256": "sha256:bf8eab1cc7b152f4be035ff9fb53a1741a272182f8fa867eab06067f2177c2eb",
+  "xlsx": {
+    "name": "Iodine Database_Release 4_Per 100g.xlsx",
+    "sha256": "sha256:4627a296ff495ba8fc1dc1512aa071b719d8d6ecf7129d149b96de3c0c9a0035"
+  },
+  "retrievedAt": "2026-11-28",
+  "title": "USDA, FDA and ODS-NIH Database for the Iodine Content of Common Foods mcg per 100 grams Release 4, October 2024",
+  "headers": [
+    "DB_ID",
+    "Standard Reference (Foundation Foods) FDC NDB No.",
+    "TDS No.",
+    "Description",
+    "n",
+    "Iodine mcg/100g",
+    "SD",
+    "Min",
+    "Max",
+    "Source(s)",
+    "Year(s) Analyzed"
+  ],
+  "files": [
+    {
+      "name": "iodine_per_100g.csv",
+      "rows": 478,
+      "sha256": "sha256:00fd30a25e85d06113592d7b44c0941a386206e4b5799c09206adc8054df2c4d"
+    },
+    {
+      "name": "footnotes.csv",
+      "rows": 20,
+      "sha256": "sha256:4e3ce18216216224148559306070da503188cd7e1b4cfe9666783d28250af8c3"
+    }
+  ]
+}

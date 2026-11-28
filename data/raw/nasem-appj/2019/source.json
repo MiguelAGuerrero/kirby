@@ -1,0 +1,9 @@
+{
+  "url": "https://nap.nationalacademies.org/read/25353/chapter/28",
+  "title": "Appendix J: Dietary Reference Intakes Summary Tables. In: National Academies of Sciences, Engineering, and Medicine (2019) Dietary Reference Intakes for Sodium and Potassium. Washington, DC: The National Academies Press. doi:10.17226/25353",
+  "sha256": "sha256:d65edca0976ddc87e22f0d1d03eaf7fc5ce732dc1cde42daa57c20b90e76896b",
+  "retrievedAt": "2026-11-28",
+  "retrievedWith": "curl -sL (HTTP 200, text/html; two fetches gave the same sha256)",
+  "files": ["appendix-j.html", "tables.json"],
+  "notes": "tables.json is parsed from appendix-j.html by ingest/lib/nasem-appj.ts (tsx ingest/lib/nasem-appj.ts). Printed pages 565-578."
+}

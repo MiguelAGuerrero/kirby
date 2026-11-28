@@ -38,6 +38,17 @@ citations:
     verified: true
     claim: "SR Legacy (April 2018 release) provides nutrient values per 100 g of edible portion and household portion weights for the foods Kirby curates."
     caveat: "Bulk CSV downloaded and parsed (zip sha256 b8081729…43e6fd0); some records lack some nutrients (recorded per food as missing → 0)."
+  - id: usda-iodine-db
+    title: "USDA, FDA and ODS-NIH Database for the Iodine Content of Common Foods, Release 4.0"
+    org: USDA Agricultural Research Service, U.S. Food and Drug Administration, and NIH Office of Dietary Supplements
+    year: 2024
+    edition: "Release 4.0 (October 2024)"
+    url: https://www.ars.usda.gov/ARSUserFiles/80400535/Data/Iodine/IODINE_RELEASE_4.zip
+    type: dataset
+    claimType: method
+    verified: true
+    claim: "Release 4.0 gives mean iodine per 100 g (with SD, range and sample size) for 478 foods analyzed by ICP-MS from USDA samples and the FDA Total Diet Study, mostly collected in 2016 or later, with SR Legacy NDB numbers for many foods."
+    caveat: "Downloaded 2026-11-28 from the ARS iodine page (zip sha256 bf8eab1c…77c2eb); the per-100 g sheet is snapshotted as CSV in data/raw/usda-iodine/release-4. Kirby maps 49 of its 92 foods (30 by NDB number, 19 by description, see data/iodine-map.yaml); the rest have iodine 0 (no value in the same state)."
   - id: fsis-foodkeeper
     title: "FoodKeeper data (FSIS FoodKeeper app dataset)"
     org: USDA Food Safety and Inspection Service
@@ -53,27 +64,153 @@ citations:
   # ---------------- DRIs ----------------
   - id: nasem-dri
     title: "Dietary Reference Intakes: summary tables (RDA, AI, UL)"
-    org: National Academies of Sciences, Engineering, and Medicine (Institute of Medicine)
+    org: National Academies of Sciences, Engineering, and Medicine (Institute of Medicine), Food and Nutrition Board
     year: 2019
-    url: https://www.ncbi.nlm.nih.gov/books/NBK545442/
+    url: https://nap.nationalacademies.org/read/25353/chapter/28
+    doi: 10.17226/25353
     type: dri
     evidence: strong
     claimType: dri
-    verified: false
-    claim: "The DRI summary tables give the RDA or AI and the Tolerable Upper Intake Level for each vitamin and mineral by life-stage group (adults 19-30, 31-50, 51-70, >70, pregnancy and lactation)."
-    caveat: "Not opened: NCBI Bookshelf returned a browser challenge and NIH ODS returned HTTP 403 from the build environment. RDA/AI values for most nutrients were confirmed against DGA 2020-2025 Appendix 1, which reproduces them; ULs and copper/manganese/selenium RDAs/AIs are recalled."
+    verified: true
+    claim: "The DRI summary tables give the RDA or AI and the Tolerable Upper Intake Level for each vitamin and element by life-stage group (children 4-8 y, males and females 9-13, 14-18, 19-30, 31-50, 51-70 and >70 y, pregnancy and lactation 14-18, 19-30 and 31-50 y); unless otherwise specified the UL is total intake from food, water and supplements."
+    caveat: "Verified via the official summary tables printed as Appendix J of NASEM (2019) Dietary Reference Intakes for Sodium and Potassium (see nasem-appj), opened 2026-11-28 on nap.nationalacademies.org (sha256 d65edca0…e76896b). Every DRI value Kirby uses is checked against that snapshot by the ingest. The NCBI Bookshelf copy (NBK545442) was not reachable (reCAPTCHA)."
+  - id: nasem-appj
+    title: "Appendix J: Dietary Reference Intakes Summary Tables"
+    org: National Academies of Sciences, Engineering, and Medicine
+    year: 2019
+    edition: "In: Dietary Reference Intakes for Sodium and Potassium (2019), pp. 565-578"
+    url: https://nap.nationalacademies.org/read/25353/chapter/28
+    doi: 10.17226/25353
+    type: dri
+    evidence: strong
+    claimType: dri
+    verified: true
+    claim: "Appendix J reprints the Food and Nutrition Board DRI tables (EAR; RDA/AI for vitamins and elements; AMDR; Chronic Disease Risk Reduction Intakes; UL for vitamins and elements) for every life-stage group. UL footnotes: vitamin A is as preformed vitamin A only; the ULs for vitamin E, niacin and folate apply to synthetic forms obtained from supplements, fortified foods, or a combination of the two; the ULs for magnesium represent intake from a pharmacological agent only and do not include intake from food and water."
+    caveat: "Opened 2026-11-28 with curl (HTTP 200, text/html); snapshot data/raw/nasem-appj/2019/appendix-j.html (sha256 d65edca0976ddc87…e76896b) with tables parsed to tables.json. The HTML prints the micro sign as \"R\" in two UL vitamin headers (Vitamin D, Folate), as printed in the source."
   - id: nasem-sodium-2019
     title: Dietary Reference Intakes for Sodium and Potassium
     org: National Academies of Sciences, Engineering, and Medicine
     year: 2019
     doi: 10.17226/25353
-    url: https://www.ncbi.nlm.nih.gov/books/NBK538102/
+    url: https://nap.nationalacademies.org/read/25353/chapter/2
     type: dri
     evidence: moderate
     claimType: dri
-    verified: false
-    claim: "For adults the sodium Chronic Disease Risk Reduction intake (CDRR) is 2,300 mg/day, and the potassium AI is 3,400 mg/day for men and 2,600 mg/day for women."
-    caveat: "The report itself was not opened (bibliographic record and abstract seen via Europe PMC, PMID 30844154). The numbers were confirmed in DGA 2020-2025 Table A1-2, which cites this report."
+    verified: true
+    claim: "For adults the sodium Chronic Disease Risk Reduction intake (CDRR) is 2,300 mg/day (reduce intakes if above), and the potassium AI is 3,400 mg/day for men and 2,600 mg/day for women (2,900 mg/day in pregnancy, 2,800 mg/day in lactation, ages 19-50)."
+    caveat: "Verified 2026-11-28 in the report's Summary chapter (nap.nationalacademies.org/read/25353/chapter/2, summary DRI table) and Appendix J (nasem-appj). The NCBI Bookshelf copy (NBK538102) was not reachable."
+
+  # ---------------- IOM / NASEM DRI report chapters (nap.nationalacademies.org, opened 2026-11-28) ----------------
+  - id: iom-vitamin-a-2001
+    title: "4 Vitamin A. In: Dietary Reference Intakes for Vitamin A, Vitamin K, Arsenic, Boron, Chromium, Copper, Iodine, Iron, Manganese, Molybdenum, Nickel, Silicon, Vanadium, and Zinc"
+    org: Institute of Medicine
+    year: 2001
+    url: https://nap.nationalacademies.org/read/10026/chapter/6
+    doi: 10.17226/10026
+    type: dri
+    evidence: strong
+    claimType: safety
+    verified: true
+    claim: "The vitamin A UL (3,000 µg/day for adults 19 years and older, including pregnancy and lactation; 2,800 µg/day at 14-18 years) is set for preformed vitamin A and applies to chronic intake of preformed vitamin A from food, fortified food and/or supplements; teratogenicity is one of the critical adverse effects. Common dietary sources of preformed vitamin A in the United States and Canada include liver, dairy products and fish."
+    caveat: "Opened 2026-11-28 (HTML text). Proposed verified replacement for nih-ods-vitamin-a."
+  - id: iom-iodine-2001
+    title: "8 Iodine. In: Dietary Reference Intakes for Vitamin A, Vitamin K, Arsenic, Boron, Chromium, Copper, Iodine, Iron, Manganese, Molybdenum, Nickel, Silicon, Vanadium, and Zinc"
+    org: Institute of Medicine
+    year: 2001
+    url: https://nap.nationalacademies.org/read/10026/chapter/10
+    doi: 10.17226/10026
+    type: dri
+    evidence: strong
+    claimType: dri
+    verified: true
+    claim: "The iodine content of most foods is low (most provide 3 to 75 µg per serving) and depends on soil, irrigation and fertilizers; foods of marine origin are higher, processed foods may contain more from iodized salt or iodate/iodide additives, and some seaweeds are especially high. Iodized salt is used optionally by about half of the U.S. population."
+    caveat: "Opened 2026-11-28 (HTML text). Proposed verified replacement for nih-ods-iodine; the chapter does not say that plant foods in general are low in iodine, so the alert text should follow this claim."
+  - id: iom-iron-2001
+    title: "9 Iron. In: Dietary Reference Intakes for Vitamin A, Vitamin K, Arsenic, Boron, Chromium, Copper, Iodine, Iron, Manganese, Molybdenum, Nickel, Silicon, Vanadium, and Zinc"
+    org: Institute of Medicine
+    year: 2001
+    url: https://nap.nationalacademies.org/read/10026/chapter/11
+    doi: 10.17226/10026
+    type: dri
+    evidence: strong
+    claimType: dri
+    verified: true
+    claim: "The bioavailability of iron from a vegetarian diet is estimated at about 10 percent rather than 18 percent from a mixed Western diet, so the requirement for iron is 1.8 times higher for vegetarians. Ascorbic acid strongly enhances the absorption of nonheme iron; calcium inhibits the absorption of both heme and nonheme iron."
+    caveat: "Opened 2026-11-28 (HTML text). Proposed verified replacement for nih-ods-iron."
+  - id: iom-folate-1998
+    title: "8 Folate. In: Dietary Reference Intakes for Thiamin, Riboflavin, Niacin, Vitamin B6, Folate, Vitamin B12, Pantothenic Acid, Biotin, and Choline"
+    org: Institute of Medicine
+    year: 1998
+    url: https://nap.nationalacademies.org/read/6015/chapter/10
+    doi: 10.17226/6015
+    type: dri
+    evidence: strong
+    claimType: dri
+    verified: true
+    claim: "The folate RDA in pregnancy is 600 µg/day of dietary folate equivalents, and the adult UL is 1,000 µg/day of folate from fortified food or as a supplement, exclusive of food folate."
+    caveat: "Opened 2026-11-28 (HTML text). Proposed verified replacement for nih-ods-folate."
+  - id: iom-b12-1998
+    title: "9 Vitamin B12. In: Dietary Reference Intakes for Thiamin, Riboflavin, Niacin, Vitamin B6, Folate, Vitamin B12, Pantothenic Acid, Biotin, and Choline"
+    org: Institute of Medicine
+    year: 1998
+    url: https://nap.nationalacademies.org/read/6015/chapter/11
+    doi: 10.17226/6015
+    type: dri
+    evidence: strong
+    claimType: dri
+    verified: true
+    claim: "Ordinarily humans obtain vitamin B12 from animal foods; it is not a normal constituent of plant foods (except certain algae) and is not supplied by commonly eaten plant foods unless they are fortified with B12, e.g. fortified ready-to-eat breakfast cereals."
+    caveat: "Opened 2026-11-28 (HTML text). Proposed verified replacement for nih-ods-b12 (the vegan supplement advice is also in and-vegetarian-2016)."
+  - id: iom-selenium-2000
+    title: "7 Selenium. In: Dietary Reference Intakes for Vitamin C, Vitamin E, Selenium, and Carotenoids"
+    org: Institute of Medicine
+    year: 2000
+    url: https://nap.nationalacademies.org/read/9810/chapter/9
+    doi: 10.17226/9810
+    type: dri
+    evidence: strong
+    claimType: safety
+    verified: true
+    claim: "The selenium UL is 400 µg/day for adults 19 years and older, and the same in pregnancy and lactation (a NOAEL of 800 µg/day divided by an uncertainty factor of 2)."
+    caveat: "Opened 2026-11-28 (HTML text). Proposed verified replacement for nih-ods-selenium together with fdc-sr-legacy: the chapter does not mention Brazil nuts; their selenium content is SR Legacy's (fdcId of brazil-nuts in data/foods.curated.yaml, about 1,900 µg/100 g, so one ounce exceeds the UL). Their variability is not verified."
+  - id: iom-calcium-vitd-2011
+    title: "Summary. In: Dietary Reference Intakes for Calcium and Vitamin D"
+    org: Institute of Medicine
+    year: 2011
+    url: https://nap.nationalacademies.org/read/13050/chapter/2
+    doi: 10.17226/13050
+    type: dri
+    evidence: strong
+    claimType: dri
+    verified: true
+    claim: "The vitamin D RDA is 600 IU (15 µg)/day from 1 to 70 years and 800 IU (20 µg) above 70; the UL is 4,000 IU (100 µg)/day from 9 years (3,000 IU at 4-8 years)."
+    caveat: "Opened 2026-11-28 (HTML text, summary DRI table)."
+
+  # ---------------- DGA statements used in place of NIH ODS fact sheets ----------------
+  - id: usda-dga-2020-2025-epa-dha
+    title: "Dietary Guidelines for Americans, 2020-2025: seafood and EPA/DHA"
+    org: U.S. Department of Agriculture and U.S. Department of Health and Human Services
+    year: 2020
+    edition: "2020-2025, pp. 33-34 and 116 (PDF pp. 46-47, 129)"
+    url: https://www.dietaryguidelines.gov/sites/default/files/2020-12/Dietary_Guidelines_for_Americans_2020-2025.pdf
+    type: gov-guideline
+    evidence: moderate
+    claimType: dietary-guidance
+    verified: true
+    claim: "Seafood provides beneficial fatty acids such as EPA and DHA, and seafood choices higher in EPA and DHA and lower in methylmercury (e.g. salmon, anchovies, sardines, Pacific oysters, trout) are encouraged; women following a vegetarian or vegan pattern should consult a healthcare provider about whether supplementation of nutrients such as iron, vitamin B12, choline, zinc, iodine or EPA/DHA is necessary."
+    caveat: "Read 2026-11-28 in the PDF already snapshotted for usda-dga-2020-2025 (sha256 ceea04ce…711d16e; text extracted to data/.download/dga.txt). Proposed verified replacement for nih-ods-omega3; the ODS claim that the body converts ALA to EPA/DHA only in small amounts is NOT verified (the NAP macronutrient report 10490 pages are image-only in OpenBook)."
+  - id: usda-dga-2020-2025-vitamin-d
+    title: "Dietary Guidelines for Americans, 2020-2025: vitamin D sources for adults"
+    org: U.S. Department of Agriculture and U.S. Department of Health and Human Services
+    year: 2020
+    edition: "2020-2025, Chapter 4, p. 101 (PDF p. 114)"
+    url: https://www.dietaryguidelines.gov/sites/default/files/2020-12/Dietary_Guidelines_for_Americans_2020-2025.pdf
+    type: gov-guideline
+    evidence: moderate
+    claimType: dietary-guidance
+    verified: true
+    claim: "Vitamin D is a dietary component of public health concern; eating seafood and choosing foods fortified with vitamin D, including milk, fortified soy beverages and yogurt, and some whole-grain cereals, can help adults meet their needs."
+    caveat: "Read 2026-11-28 in the snapshotted DGA PDF (two-column text; wording paraphrased from PDF p. 114). Possible replacement for nih-ods-vitamin-d; that fact sheet's claim that few foods naturally contain vitamin D is not verified."
 
   # ---------------- energy and protein ----------------
   - id: mifflin-1990
@@ -187,7 +324,7 @@ citations:
     claim: "Vegans need reliable sources of vitamin B-12, such as fortified foods or supplements."
     caveat: "Verified against the abstract (J Acad Nutr Diet 116(12):1970-1980). Superseded for adults by the 2025 position paper (and-vegetarian-position)."
 
-  # ---------------- NIH ODS fact sheets (not reachable: HTTP 403) ----------------
+  # ---------------- NIH ODS fact sheets (not reachable: HTTP 403; still referenced by src/rules/alerts.ts) ----------------
   - id: nih-ods-b12
     title: "Vitamin B12: Fact Sheet for Health Professionals"
     org: NIH Office of Dietary Supplements
@@ -198,7 +335,7 @@ citations:
     claimType: dri
     verified: false
     claim: "Vitamin B12 is found naturally only in animal foods; people who eat no animal foods need fortified foods or supplements to get enough."
-    caveat: "Not opened (ods.od.nih.gov returned HTTP 403 from the build environment)."
+    caveat: "Not opened (ods.od.nih.gov returned HTTP 403 from the build environment). Proposed verified replacement: iom-b12-1998."
   - id: nih-ods-vitamin-d
     title: "Vitamin D: Fact Sheet for Health Professionals"
     org: NIH Office of Dietary Supplements
@@ -209,7 +346,7 @@ citations:
     claimType: dri
     verified: false
     claim: "Few foods naturally contain vitamin D; fatty fish are among the best sources and fortified foods provide most of the vitamin D in American diets."
-    caveat: "Not opened (HTTP 403)."
+    caveat: "Not opened (HTTP 403). Proposed verified replacement: iom-calcium-vitd-2011 (DRI values) and usda-dga-2020-2025-vitamin-d (sources)."
   - id: nih-ods-iron
     title: "Iron: Fact Sheet for Health Professionals"
     org: NIH Office of Dietary Supplements
@@ -220,7 +357,7 @@ citations:
     claimType: dri
     verified: false
     claim: "The iron RDA for vegetarians is 1.8 times higher than for people who eat meat because nonheme iron from plant foods is less bioavailable; vitamin C enhances and calcium can reduce nonheme iron absorption."
-    caveat: "Not opened (HTTP 403)."
+    caveat: "Not opened (HTTP 403). Proposed verified replacement: iom-iron-2001."
   - id: nih-ods-iodine
     title: "Iodine: Fact Sheet for Health Professionals"
     org: NIH Office of Dietary Supplements
@@ -231,7 +368,7 @@ citations:
     claimType: dri
     verified: false
     claim: "Iodized salt is a main source of iodine in the United States; plant foods generally provide little iodine, and the iodine content of seaweed varies widely."
-    caveat: "Not opened (HTTP 403)."
+    caveat: "Not opened (HTTP 403). Proposed verified replacement: iom-iodine-2001."
   - id: nih-ods-selenium
     title: "Selenium: Fact Sheet for Health Professionals"
     org: NIH Office of Dietary Supplements
@@ -242,7 +379,7 @@ citations:
     claimType: safety
     verified: false
     claim: "Brazil nuts contain very high and variable amounts of selenium (one ounce can exceed the adult UL of 400 µg), so they should be eaten only occasionally or in small amounts."
-    caveat: "Not opened (HTTP 403)."
+    caveat: "Not opened (HTTP 403). Proposed verified replacement: iom-selenium-2000 + fdc-sr-legacy."
   - id: nih-ods-vitamin-a
     title: "Vitamin A and Carotenoids: Fact Sheet for Health Professionals"
     org: NIH Office of Dietary Supplements
@@ -253,7 +390,7 @@ citations:
     claimType: safety
     verified: false
     claim: "The UL for vitamin A (3,000 µg RAE/day for adults) applies to preformed vitamin A only; beef liver is one of the richest sources, and excess preformed vitamin A during pregnancy can cause birth defects."
-    caveat: "Not opened (HTTP 403)."
+    caveat: "Not opened (HTTP 403). Proposed verified replacement: iom-vitamin-a-2001."
   - id: nih-ods-omega3
     title: "Omega-3 Fatty Acids: Fact Sheet for Health Professionals"
     org: NIH Office of Dietary Supplements
@@ -264,7 +401,7 @@ citations:
     claimType: dietary-guidance
     verified: false
     claim: "The body converts plant ALA to EPA and DHA only in small amounts, so fish and other seafood (or algal oil) are the practical sources of EPA and DHA."
-    caveat: "Not opened (HTTP 403)."
+    caveat: "Not opened (HTTP 403). Proposed verified replacement: usda-dga-2020-2025-epa-dha (ALA conversion claim unverified)."
   - id: nih-ods-folate
     title: "Folate: Fact Sheet for Health Professionals"
     org: NIH Office of Dietary Supplements
@@ -275,7 +412,7 @@ citations:
     claimType: dri
     verified: false
     claim: "The folate RDA rises to 600 µg DFE/day in pregnancy, and the UL of 1,000 µg/day applies only to folic acid from supplements and fortified foods."
-    caveat: "Not opened (HTTP 403). The 600 µg DFE pregnancy RDA itself is confirmed in DGA 2020-2025 Table A1-3."
+    caveat: "Not opened (HTTP 403). The 600 µg DFE pregnancy RDA itself is confirmed in DGA 2020-2025 Table A1-3. Proposed verified replacement: iom-folate-1998."
 
   # ---------------- behavioral (defaults) ----------------
   - id: steffel-2016

@@ -1,8 +1,8 @@
 /**
  * Build step: canonical adapter outputs + curated YAML → public/data/foods.v1.json and public/data/reference.v1.json.
  *
- * Inputs:  data/canonical/{nutrients,pattern-table,dri,storage}.json (scripts/ingest.ts), data/foods.curated.yaml,
- *          data/foodkeeper-map.yaml (perishability), data/citations.yaml, data/sources.yaml.
+ * Inputs:  data/canonical/{nutrients,pattern-table,dri,storage,iodine}.json (scripts/ingest.ts), data/foods.curated.yaml,
+ *          data/foodkeeper-map.yaml (perishability), data/iodine-map.yaml (iodine_ug), data/citations.yaml, data/sources.yaml.
  * Checks:  every output validates against src/data/schema.ts (FoodsFileZ, ReferenceFileZ) or the build fails.
  *          KIRBY_STRICT=1 additionally fails on any provenance status "recalled" and on any referenced citation
  *          (citationIds, or a provenance sourceId mapped in data/sources.yaml) with verified: false.
@@ -31,7 +31,8 @@ import type { NutrientProfile } from "../ingest/canonical";
 import { sha256 } from "../ingest/lib/run";
 import { parseCurated, patternsFor, type CuratedFood } from "./lib/curated";
 import { checkFoodkeeperMap, parseFoodkeeperMap, perishabilityFor, type PerishabilityResult } from "./lib/foodkeeper-map";
-import type { StorageLife } from "../ingest/canonical";
+import type { IodineFood, StorageLife } from "../ingest/canonical";
+import { checkIodineMap, iodineFor, parseIodineMap, type IodineResult } from "./lib/iodine-map";
 
 export const DATA_VERSION = 1;
 export const PRICE_OBSERVED = "2026-11";
@@ -47,6 +48,8 @@ export interface BuildOptions {
   curatedChecksum?: string;
   /** From data/foodkeeper-map.yaml + data/canonical/storage.json (perishabilityFor). Absent → curated shelf value. */
   perishability?: PerishabilityResult;
+  /** From data/iodine-map.yaml + data/canonical/iodine.json (iodineFor). Absent → the nutrients source's iodine_ug (0 from SR Legacy). */
+  iodine?: IodineResult;
 }
 
 export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>, opts: BuildOptions = {}): Food {
@@ -54,6 +57,7 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
   const checksum = opts.curatedChecksum ?? "sha256:" + "0".repeat(64);
   const per100g = {} as Food["per100g"];
   for (const n of NUTRIENTS) per100g[n] = round(n === "added_sugar_g" ? c.sugar : nutrients.record.per100g[n] ?? 0);
+  if (opts.iodine) per100g.iodine_ug = round(opts.iodine.value);
 
   const equiv: Food["equiv"] = {};
   for (const [g, gramsPerEq] of Object.entries(c.eq) as [TemplateGroupId, number][]) {
@@ -90,6 +94,7 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
   });
   const eqGroups = Object.keys(c.eq);
   const provenance: Provenance[] = [nutrients.provenance];
+  if (opts.iodine) provenance.push(opts.iodine.provenance);
   if (eqGroups.length)
     provenance.push(
       curatedProv("kirby.equivalents", c.eqStatus, `equiv ${eqGroups.join(", ")} from DGA 2020-2025 Table A3-2 footnote c quantity equivalents; ${c.eqNote}`),
@@ -185,14 +190,26 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const mapErrors = checkFoodkeeperMap(curated, fkMap, storageById);
   if (mapErrors.length) throw new Error(`data/foodkeeper-map.yaml: ${mapErrors.length} problem(s):\n  ` + mapErrors.join("\n  "));
   const mapChecksum = sha256(mapText);
+  const iodineRecords = readJson<{ records: Canonical<IodineFood>[] }>(join(root, "data/canonical/iodine.json")).records;
+  const iodineById = new Map(iodineRecords.map((r) => [r.record.dbId, r]));
+  const iodineMap = parseIodineMap(readFileSync(join(root, "data/iodine-map.yaml"), "utf8"));
 
   const byFdc = new Map(nutrients.map((n) => [n.record.fdcId, n]));
+  const iodineErrors = checkIodineMap(curated, iodineMap, iodineById, byFdc);
+  if (iodineErrors.length) throw new Error(`data/iodine-map.yaml: ${iodineErrors.length} problem(s):\n  ` + iodineErrors.join("\n  "));
   const curatedChecksum = sha256(curatedText);
   const foods = curated.map((c) => {
     const n = byFdc.get(c.fdcId);
     if (!n) throw new Error(`${c.id}: fdcId ${c.fdcId} not in data/canonical/nutrients.json — run \`npm run data:ingest -- --refresh usda.fdc.sr-legacy.2018-04\``);
-    return buildFood(c, n, { curatedChecksum, perishability: perishabilityFor(c, fkMap[c.id]!, storageById, { mapChecksum, retrievedAt: CURATED_RETRIEVED }) });
+    return buildFood(c, n, {
+      curatedChecksum,
+      perishability: perishabilityFor(c, fkMap[c.id]!, storageById, { mapChecksum, retrievedAt: CURATED_RETRIEVED }),
+      iodine: iodineFor(c, iodineMap[c.id]!, iodineById, n.record.ndbNumber),
+    });
   });
+  const iodineMapped = curated.filter((c) => !("unmapped" in iodineMap[c.id]!));
+  const iodineByNdb = iodineMapped.filter((c) => (iodineMap[c.id] as { match: string }).match === "ndb").length;
+  log(`iodine: ${iodineMapped.length} foods from the USDA/FDA/ODS-NIH Iodine Database (${iodineByNdb} by SR NDB, ${iodineMapped.length - iodineByNdb} by description), ${curated.length - iodineMapped.length} unmapped (iodine_ug 0)`);
   const unmapped = curated.filter((c) => "unmapped" in fkMap[c.id]!).map((c) => c.id);
   const overrides = curated.filter((c) => { const e = fkMap[c.id]!; return !("unmapped" in e) && e.shelfDays !== undefined; }).length;
   log(`perishability: ${curated.length - unmapped.length} foods from FSIS FoodKeeper (${overrides} with a mapped shelfDays override), ${unmapped.length} unmapped (curated shelf kept: ${unmapped.join(", ") || "none"})`);

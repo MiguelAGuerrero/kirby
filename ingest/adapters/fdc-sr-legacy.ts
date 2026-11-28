@@ -1,7 +1,7 @@
 /**
  * USDA FoodData Central — SR Legacy (April 2018 release, CSV bulk download).
  *
- * Snapshot: data/raw/fdc-sr-legacy/2018-04/{food,nutrient,food_nutrient,food_portion,measure_unit}.csv
+ * Snapshot: data/raw/fdc-sr-legacy/2018-04/{food,nutrient,food_nutrient,food_portion,measure_unit,sr_legacy_food}.csv
  * filtered to the curated foods (and, for food_nutrient, to the nutrients Kirby tracks), plus
  * source.json binding the snapshot to the sha256 of the upstream zip.
  */
@@ -16,7 +16,7 @@ import type { AdapterContext, Canonical, RawFile, SourceAdapter } from "../types
 
 export const FDC_SR_URL = "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip";
 export const FDC_SR_DIR = "data/raw/fdc-sr-legacy/2018-04";
-export const FDC_SNAPSHOT_FILES = ["food.csv", "nutrient.csv", "food_nutrient.csv", "food_portion.csv", "measure_unit.csv"] as const;
+export const FDC_SNAPSHOT_FILES = ["food.csv", "nutrient.csv", "food_nutrient.csv", "food_portion.csv", "measure_unit.csv", "sr_legacy_food.csv"] as const;
 
 /** Kirby nutrient → FDC nutrient number(s). Values in FDC units; `scale` converts to Kirby units. */
 export const NUTRIENT_MAP: Partial<Record<NutrientId, { nbrs: string[]; scale?: number }>> = {
@@ -37,12 +37,14 @@ export const NUTRIENT_MAP: Partial<Record<NutrientId, { nbrs: string[]; scale?: 
   manganese_mg: { nbrs: ["315"] },
   selenium_ug: { nbrs: ["317"] },
   vit_a_ug: { nbrs: ["320"] }, // RAE
+  retinol_ug: { nbrs: ["319"] }, // preformed vitamin A; the vitamin A UL applies to it
   vit_c_mg: { nbrs: ["401"] },
   thiamin_mg: { nbrs: ["404"] },
   riboflavin_mg: { nbrs: ["405"] },
   niacin_mg: { nbrs: ["406"] },
   vit_b6_mg: { nbrs: ["415"] },
   folate_ug: { nbrs: ["435"] }, // DFE
+  folic_acid_ug: { nbrs: ["431"] }, // synthetic folic acid (fortified foods); the folate UL applies to it
   vit_b12_ug: { nbrs: ["418"] },
   vit_d_ug: { nbrs: ["328"] }, // D2 + D3
   vit_e_mg: { nbrs: ["323"] }, // alpha-tocopherol
@@ -52,6 +54,11 @@ export const NUTRIENT_MAP: Partial<Record<NutrientId, { nbrs: string[]; scale?: 
 };
 /** Not in SR Legacy; curated in data/foods.curated.yaml. Never reported as "missing". */
 export const CURATED_NUTRIENTS: NutrientId[] = ["added_sugar_g"];
+/**
+ * Not in SR Legacy and not curated: 0 in every food, never reported as "missing" (the engine treats a nutrient no food
+ * supplies as having no source). iodine_ug waits for an iodine database adapter (see data/sources.yaml).
+ */
+export const NOT_IN_SR_LEGACY: NutrientId[] = ["iodine_ug"];
 export const TRACKED_NBRS = new Set(Object.values(NUTRIENT_MAP).flatMap((m) => m!.nbrs));
 
 export interface FdcRaw {
@@ -61,6 +68,8 @@ export interface FdcRaw {
   /** nutrient_nbr → amount (FDC units, per 100 g). */
   amounts: Record<string, number>;
   portions: Portion[];
+  /** SR NDB number (sr_legacy_food.csv), zero-padded to 5 digits as other USDA tables print it. */
+  ndbNumber?: string;
   checksum: string;
   /** From source.json when present in the snapshot. */
   retrievedAt?: string;
@@ -92,6 +101,11 @@ function parseFdc(files: RawFile[]): FdcRaw[] {
     const nbr = nbrById.get(r.nutrient_id!);
     if (!food || !nbr || r.amount === "" || r.amount === undefined) continue;
     food.amounts[nbr] = Number(r.amount);
+  }
+  const srFile = files.find((x) => basename(x.path) === "sr_legacy_food.csv");
+  for (const r of srFile ? parseCsv(srFile.data.toString("utf8")) : []) {
+    const food = byId.get(r.fdc_id!);
+    if (food && r.NDB_number) food.ndbNumber = r.NDB_number.trim().padStart(5, "0");
   }
   for (const p of portions) {
     const food = byId.get(p.fdc_id!);
@@ -127,7 +141,7 @@ function normalizeFdc(raw: FdcRaw, edition: string, retrievedAt: string): Canoni
   const notes = [missing.length ? `missing: ${missing.join(", ")}` : "", partial.length ? `partial: ${partial.join(", ")}` : ""].filter(Boolean);
   return [
     {
-      record: { fdcId: raw.fdcId, description: raw.description, dataType: raw.dataType, per100g, missing, portions: raw.portions },
+      record: { fdcId: raw.fdcId, description: raw.description, dataType: raw.dataType, per100g, missing, portions: raw.portions, ...(raw.ndbNumber ? { ndbNumber: raw.ndbNumber } : {}) },
       provenance: {
         sourceId: "usda.fdc.sr-legacy",
         edition,
@@ -210,6 +224,7 @@ async function refreshFdc(ctx: AdapterContext): Promise<{ changedFiles: string[]
     write("food_nutrient.csv", get("food_nutrient.csv"), (r) => fdcIds.has(r.fdc_id!) && trackedIds.has(r.nutrient_id!)),
     write("food_portion.csv", get("food_portion.csv"), (r) => fdcIds.has(r.fdc_id!)),
     write("measure_unit.csv", get("measure_unit.csv"), () => true),
+    write("sr_legacy_food.csv", get("sr_legacy_food.csv"), (r) => fdcIds.has(r.fdc_id!)),
   ];
   const foundIds = new Set(parseCsv(readFileSync(join(outDir, "food.csv"), "utf8")).map((r) => r.fdc_id!));
   const notFound = [...fdcIds].filter((id) => !foundIds.has(id));

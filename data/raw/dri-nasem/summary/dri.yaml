@@ -1,162 +1,178 @@
 # Dietary Reference Intakes, children 4-18 / adults 19+ / pregnancy / lactation (19-50), for the nutrients in
 # src/data/schema.ts NUTRIENTS.
 #
-# Two kinds of source, named per value:
-#   dga-a1   RDA / AI / CDRR as printed in DGA 2020-2025 Appendix 1 Tables A1-2, A1-3, A1-4 ("Daily Nutritional Goals"),
-#            which reproduce the National Academies DRIs (IOM 2006, IOM 2011, NASEM 2019). Opened and read 2026-11-27
-#            from the PDF (sha256 in data/raw/dga-2020-2025/source.json) → verified.
-#            The DGA prints one "51+" column; 51-70 and 71+ take the same value except where its footnotes say otherwise
-#            (b: calcium RDA males 71+ = 1,200 mg; c: vitamin D RDA 71+ = 800 IU). Lactation values are the
-#            0-6 months postpartum column (identical to 7-12 months for every nutrient below).
-#            Children: Table A1-2 prints separate F and M columns for 4-8, 9-13 and 14-18. The F 4-8 and M 4-8 columns
-#            are identical for every nutrient below, so they map to the one group c4_8. Child values are read from the
-#            PDF 2026-11-28 (minerals PDF p. 146, vitamins PDF p. 147; `page` on each part). Pregnancy/lactation
-#            14-18 are out of scope.
-#   recalled ULs, and RDA/AI for copper, manganese and selenium (not in DGA Appendix 1). The primary tables (NCBI Bookshelf
-#            NBK545442 / NIH ODS) were not reachable from the build environment (bot challenge / HTTP 403), so these are
-#            transcribed from memory of the NASEM DRI summary tables → recalled. A production build fails on them
-#            until someone opens the NASEM tables and flips them to a verified source.
+# Source of every value: nasem-appj, the official DRI summary tables, NASEM (2019) Dietary Reference Intakes for Sodium
+# and Potassium, Appendix J (https://nap.nationalacademies.org/read/25353/chapter/28), opened 2026-11-28 and
+# snapshotted in data/raw/nasem-appj/2019/ (appendix-j.html, its sha256 in source.json, and tables.json parsed from it
+# by ingest/lib/nasem-appj.ts). Each part names the Appendix J table (rda-vitamins, rda-elements, ul-vitamins,
+# ul-elements, cdrr) and the column header exactly as printed (NAP's HTML prints the micro sign as "R" in two UL
+# vitamin headers: "Vitamin D (Rg/d)", "Folate (Rg/d)"). Values are in the printed unit; `factor` converts to Kirby's
+# unit (copper µg → mg, phosphorus UL g → mg, choline UL g → mg), which makes that part "derived".
+# The adapter checks every group's value against the printed cell, refuses a group that Appendix J gives a number for
+# but this file leaves out, and checks basis against the printed AI asterisk, so a transcription error fails the ingest.
+# Pregnancy/lactation groups use the 19-30 and 31-50 y rows; children use 4-8 y and the Males/Females 9-13 and 14-18 y
+# rows. Sodium's CDRR comes from the Chronic Disease Risk Reduction Intakes table (population groups, not by sex).
+# History: until 2026-11-28 the RDA/AI values were read from DGA 2020-2025 Appendix 1 (verified) and the ULs and copper,
+# manganese and selenium RDA/AIs were recalled. All 646 values agreed with Appendix J; none changed.
 #
 # Group keys: "all" and wildcards ("m*", "f*", "preg*", "lact*") cover adults 19+ and pregnancy/lactation ONLY.
 # Child groups (c4_8, m9_13, f9_13, m14_18, f14_18) are always named explicitly; the adapter refuses a part that has
-# adult values but leaves a child group out. Child ULs are recalled like the adult ones (NASEM UL tables by age).
+# adult values but leaves a child group out.
+#
+# UL scope (Appendix J UL table footnotes): a UL is total intake from food, water and supplements unless noted.
+# Notes → `appliesTo` (shown as ulNote, NOT applied to food totals): magnesium (footnote b, elements: pharmacological
+# agents only), niacin, vitamin E and folate (footnote c, vitamins: synthetic forms from supplements, fortified foods or
+# both; vitamin E also footnote b), vitamin A (footnote a: preformed vitamin A only). The vitamin A and folate ULs are
+# enforced on retinol_ug (FDC 319, preformed) and folic_acid_ug (FDC 431, synthetic folic acid) instead of on the RAE /
+# DFE totals.
 #
 # Skipped on purpose (handled by the engine, SPEC §5.1): energy_kcal, protein_g, fat_g, carb_g, satfat_g, added_sugar_g,
-# fiber_g (14 g per 1,000 kcal, the basis DGA Appendix 1 uses). No DRI exists for epa_dha_mg (soft target in the engine).
+# fiber_g (14 g per 1,000 kcal). No DRI exists for epa_dha_mg (soft target in the engine).
 # Iron ×1.8 for vegetarians is applied by the engine, not here.
 sources:
-  dga-a1:
-    citationIds: [usda-dga-2020-2025, nasem-dri]
+  nasem-appj:
+    citationIds: [nasem-appj]
     status: verified
-    retrievedAt: "2026-11-27"
-    tables:
-      adult: "DGA 2020-2025 Appendix 1, Table A1-2 Daily Nutritional Goals, Ages 2 and Older, pp. 133-134 (PDF pp. 146-147)"
-      preg: "DGA 2020-2025 Appendix 1, Table A1-3 Daily Nutritional Goals for Women Who Are Pregnant, pp. 135-136 (PDF pp. 148-149)"
-      lact: "DGA 2020-2025 Appendix 1, Table A1-4 Daily Nutritional Goals for Women Who Are Lactating, 0-6 months postpartum, pp. 137-138 (PDF pp. 150-151)"
-      child: "DGA 2020-2025 Table A1-2, PDF page {page}"
-  dga-a1-nak:
-    citationIds: [usda-dga-2020-2025, nasem-sodium-2019]
+    retrievedAt: "2026-11-28"
+    appendixJ: true
+  nasem-appj-nak:
+    # Sodium and potassium: Appendix J of the 2019 report that set them.
+    citationIds: [nasem-appj, nasem-sodium-2019]
     status: verified
-    retrievedAt: "2026-11-27"
-    tables:
-      adult: "DGA 2020-2025 Appendix 1, Table A1-2, p. 133 (PDF p. 146) (source: NASEM 2019)"
-      preg: "DGA 2020-2025 Appendix 1, Table A1-3, p. 135 (PDF p. 148) (source: NASEM 2019)"
-      lact: "DGA 2020-2025 Appendix 1, Table A1-4, p. 137 (PDF p. 150) (source: NASEM 2019)"
-      child: "DGA 2020-2025 Table A1-2, PDF page 146 (source: NASEM 2019)"
-  recalled:
-    citationIds: [nasem-dri]
-    status: recalled
-    retrievedAt: "2026-11-27"
-    locator: "NASEM DRI summary tables (NCBI Bookshelf NBK545442), transcribed from memory; primary table not opened"
+    retrievedAt: "2026-11-28"
+    appendixJ: true
 
 nutrients:
   # ---------------- minerals ----------------
   calcium_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 146, values: { all: 1000, "f51_70 f71p": 1200, m71p: 1200, c4_8: 1000, "m9_13 f9_13 m14_18 f14_18": 1300 }, notes: { m71p: "Table A1-2 footnote b" } }
-    ul: { source: recalled, values: { all: 2500, "m51_70 m71p f51_70 f71p": 2000, c4_8: 2500, "m9_13 f9_13 m14_18 f14_18": 3000 } }
+    min: { source: nasem-appj, table: rda-elements, column: "Calcium (mg/d)", values: { all: 1000, "f51_70 f71p": 1200, m71p: 1200, c4_8: 1000, "m9_13 f9_13 m14_18 f14_18": 1300 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Calcium (mg/d)", values: { all: 2500, "m51_70 m71p f51_70 f71p": 2000, c4_8: 2500, "m9_13 f9_13 m14_18 f14_18": 3000 } }
   iron_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 146, values: { "m*": 8, "f19_30 f31_50": 18, "f51_70 f71p": 8, "preg*": 27, "lact*": 9, c4_8: 10, "m9_13 f9_13": 8, m14_18: 11, f14_18: 15 } }
-    ul: { source: recalled, values: { all: 45, "c4_8 m9_13 f9_13": 40, "m14_18 f14_18": 45 } }
+    min: { source: nasem-appj, table: rda-elements, column: "Iron (mg/d)", values: { "m*": 8, "f19_30 f31_50": 18, "f51_70 f71p": 8, "preg*": 27, "lact*": 9, c4_8: 10, "m9_13 f9_13": 8, m14_18: 11, f14_18: 15 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Iron (mg/d)", values: { all: 45, "c4_8 m9_13 f9_13": 40, "m14_18 f14_18": 45 } }
   magnesium_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 146, values: { m19_30: 400, "m31_50 m51_70 m71p": 420, f19_30: 310, "f31_50 f51_70 f71p": 320, preg19_30: 350, preg31_50: 360, lact19_30: 310, lact31_50: 320, c4_8: 130, "m9_13 f9_13": 240, m14_18: 410, f14_18: 360 } }
-    ul: { source: recalled, values: { all: 350, c4_8: 110, "m9_13 f9_13 m14_18 f14_18": 350 }, appliesTo: "magnesium from supplements and medications (not food and water)" }
+    min: { source: nasem-appj, table: rda-elements, column: "Magnesium (mg/d)", values: { m19_30: 400, "m31_50 m51_70 m71p": 420, f19_30: 310, "f31_50 f51_70 f71p": 320, preg19_30: 350, preg31_50: 360, lact19_30: 310, lact31_50: 320, c4_8: 130, "m9_13 f9_13": 240, m14_18: 410, f14_18: 360 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Magnesium (mg/d)", values: { all: 350, c4_8: 110, "m9_13 f9_13 m14_18 f14_18": 350 }, appliesTo: "magnesium from pharmacological agents (supplements, medications), not food and water (Appendix J UL elements footnote b)" }
   phosphorus_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 146, values: { all: 700, c4_8: 500, "m9_13 f9_13 m14_18 f14_18": 1250 } }
-    ul: { source: recalled, values: { all: 4000, "m71p f71p": 3000, "preg*": 3500, c4_8: 3000, "m9_13 f9_13 m14_18 f14_18": 4000 } }
+    min: { source: nasem-appj, table: rda-elements, column: "Phosphorus (mg/d)", values: { all: 700, c4_8: 500, "m9_13 f9_13 m14_18 f14_18": 1250 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Phosphorus (g/d)", sourceUnit: g, factor: 1000, values: { all: 4, "m71p f71p": 3, "preg*": 3.5, c4_8: 3, "m9_13 f9_13 m14_18 f14_18": 4 } }
   potassium_mg:
     basis: AI
     unit: mg
-    min: { source: dga-a1-nak, values: { "m*": 3400, "f*": 2600, "preg*": 2900, "lact*": 2800, "c4_8 f9_13 f14_18": 2300, m9_13: 2500, m14_18: 3000 } }
+    min: { source: nasem-appj-nak, table: rda-elements, column: "Potassium (mg/d)", values: { "m*": 3400, "f*": 2600, "preg*": 2900, "lact*": 2800, "c4_8 f9_13 f14_18": 2300, m9_13: 2500, m14_18: 3000 } }
   sodium_mg:
     basis: CDRR
     unit: mg
-    ul: { source: dga-a1-nak, values: { all: 2300, c4_8: 1500, "m9_13 f9_13": 1800, "m14_18 f14_18": 2300 } }
+    ul: { source: nasem-appj-nak, table: cdrr, column: "Recommendation", values: { all: 2300, c4_8: 1500, "m9_13 f9_13": 1800, "m14_18 f14_18": 2300 } }
     ulNote: "Chronic Disease Risk Reduction intake (CDRR), used as the hard maximum; users may only tighten it"
   zinc_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 146, values: { "m*": 11, "f*": 8, "preg*": 11, "lact*": 12, c4_8: 5, "m9_13 f9_13": 8, m14_18: 11, f14_18: 9 } }
-    ul: { source: recalled, values: { all: 40, c4_8: 12, "m9_13 f9_13": 23, "m14_18 f14_18": 34 } }
+    min: { source: nasem-appj, table: rda-elements, column: "Zinc (mg/d)", values: { "m*": 11, "f*": 8, "preg*": 11, "lact*": 12, c4_8: 5, "m9_13 f9_13": 8, m14_18: 11, f14_18: 9 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Zinc (mg/d)", values: { all: 40, c4_8: 12, "m9_13 f9_13": 23, "m14_18 f14_18": 34 } }
   copper_mg:
     basis: RDA
     unit: mg
-    min: { source: recalled, values: { all: 0.9, "preg*": 1.0, "lact*": 1.3, c4_8: 0.44, "m9_13 f9_13": 0.7, "m14_18 f14_18": 0.89 } }
-    ul: { source: recalled, values: { all: 10, c4_8: 3, "m9_13 f9_13": 5, "m14_18 f14_18": 8 } }
+    min: { source: nasem-appj, table: rda-elements, column: "Copper (μg/d)", sourceUnit: µg, factor: 0.001, values: { all: 900, "preg*": 1000, "lact*": 1300, c4_8: 440, "m9_13 f9_13": 700, "m14_18 f14_18": 890 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Copper (μg/d)", sourceUnit: µg, factor: 0.001, values: { all: 10000, c4_8: 3000, "m9_13 f9_13": 5000, "m14_18 f14_18": 8000 } }
   manganese_mg:
     basis: AI
     unit: mg
-    min: { source: recalled, values: { "m*": 2.3, "f*": 1.8, "preg*": 2.0, "lact*": 2.6, c4_8: 1.5, m9_13: 1.9, "f9_13 f14_18": 1.6, m14_18: 2.2 } }
-    ul: { source: recalled, values: { all: 11, c4_8: 3, "m9_13 f9_13": 6, "m14_18 f14_18": 9 } }
+    min: { source: nasem-appj, table: rda-elements, column: "Manganese (mg/d)", values: { "m*": 2.3, "f*": 1.8, "preg*": 2.0, "lact*": 2.6, c4_8: 1.5, m9_13: 1.9, "f9_13 f14_18": 1.6, m14_18: 2.2 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Manganese (mg/d)", values: { all: 11, c4_8: 3, "m9_13 f9_13": 6, "m14_18 f14_18": 9 } }
   selenium_ug:
     basis: RDA
     unit: µg
-    min: { source: recalled, values: { all: 55, "preg*": 60, "lact*": 70, c4_8: 30, "m9_13 f9_13": 40, "m14_18 f14_18": 55 } }
-    ul: { source: recalled, values: { all: 400, c4_8: 150, "m9_13 f9_13": 280, "m14_18 f14_18": 400 } }
+    min: { source: nasem-appj, table: rda-elements, column: "Selenium (μg/d)", values: { all: 55, "preg*": 60, "lact*": 70, c4_8: 30, "m9_13 f9_13": 40, "m14_18 f14_18": 55 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Selenium (μg/d)", values: { all: 400, c4_8: 150, "m9_13 f9_13": 280, "m14_18 f14_18": 400 } }
+  iodine_ug:
+    # Food values: SR Legacy has no iodine; see data/sources.yaml (iodine stays 0 in foods until an iodine database is
+    # snapshotted), so the engine has no source for this minimum.
+    basis: RDA
+    unit: µg
+    min: { source: nasem-appj, table: rda-elements, column: "Iodine (μg/d)", values: { all: 150, "preg*": 220, "lact*": 290, c4_8: 90, "m9_13 f9_13": 120, "m14_18 f14_18": 150 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Iodine (μg/d)", values: { all: 1100, c4_8: 300, "m9_13 f9_13": 600, "m14_18 f14_18": 900 } }
 
   # ---------------- vitamins ----------------
   vit_a_ug:
     basis: RDA
     unit: µg RAE
-    min: { source: dga-a1, page: 147, values: { "m*": 900, "f*": 700, "preg*": 770, "lact*": 1300, c4_8: 400, "m9_13 f9_13": 600, m14_18: 900, f14_18: 700 } }
-    # The UL (3,000 µg/day) is for PREFORMED vitamin A (retinol). Kirby's vit_a_ug is RAE, which includes provitamin A
-    # carotenoids, so applying it would wrongly cap carrots and sweet potatoes. Liver is capped per serving instead.
-    ul: { source: recalled, values: { all: 3000, c4_8: 900, "m9_13 f9_13": 1700, "m14_18 f14_18": 2800 }, appliesTo: "preformed vitamin A (retinol, e.g. liver, supplements), not provitamin A carotenoids counted in RAE" }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Vitamin A (μg/d)", values: { "m*": 900, "f*": 700, "preg*": 770, "lact*": 1300, c4_8: 400, "m9_13 f9_13": 600, m14_18: 900, f14_18: 700 } }
+    # The UL is for PREFORMED vitamin A only (footnote a). vit_a_ug is RAE, which includes provitamin A carotenoids, so
+    # applying it would wrongly cap carrots and sweet potatoes. The same UL is enforced on retinol_ug below.
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Vitamin A (μg/d)", values: { all: 3000, c4_8: 900, "m9_13 f9_13": 1700, "m14_18 f14_18": 2800 }, appliesTo: "preformed vitamin A only (Appendix J UL vitamins footnote a), not provitamin A carotenoids counted in RAE; enforced on retinol_ug" }
+  retinol_ug:
+    # Preformed vitamin A (FDC 319). No RDA of its own (the RDA is for vitamin A as RAE, on vit_a_ug); the vitamin A UL
+    # applies to it directly, so it is an enforced maximum. basis "guideline": the row has no RDA/AI minimum.
+    basis: guideline
+    unit: µg
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Vitamin A (μg/d)", values: { all: 3000, c4_8: 900, "m9_13 f9_13": 1700, "m14_18 f14_18": 2800 } }
+    ulNote: "Vitamin A UL (Appendix J footnote a: as preformed vitamin A only), applied to preformed vitamin A (retinol) from food"
   vit_c_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 147, values: { "m*": 90, "f*": 75, "preg*": 85, "lact*": 120, c4_8: 25, "m9_13 f9_13": 45, m14_18: 75, f14_18: 65 } }
-    ul: { source: recalled, values: { all: 2000, c4_8: 650, "m9_13 f9_13": 1200, "m14_18 f14_18": 1800 } }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Vitamin C (mg/d)", values: { "m*": 90, "f*": 75, "preg*": 85, "lact*": 120, c4_8: 25, "m9_13 f9_13": 45, m14_18: 75, f14_18: 65 } }
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Vitamin C (mg/d)", values: { all: 2000, c4_8: 650, "m9_13 f9_13": 1200, "m14_18 f14_18": 1800 } }
   thiamin_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 147, values: { "m*": 1.2, "f*": 1.1, "preg*": 1.4, "lact*": 1.4, c4_8: 0.6, "m9_13 f9_13": 0.9, m14_18: 1.2, f14_18: 1.0 } }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Thiamin (mg/d)", values: { "m*": 1.2, "f*": 1.1, "preg*": 1.4, "lact*": 1.4, c4_8: 0.6, "m9_13 f9_13": 0.9, m14_18: 1.2, f14_18: 1.0 } }
   riboflavin_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 147, values: { "m*": 1.3, "f*": 1.1, "preg*": 1.4, "lact*": 1.6, c4_8: 0.6, "m9_13 f9_13": 0.9, m14_18: 1.3, f14_18: 1.0 } }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Riboﬂavin (mg/d)", values: { "m*": 1.3, "f*": 1.1, "preg*": 1.4, "lact*": 1.6, c4_8: 0.6, "m9_13 f9_13": 0.9, m14_18: 1.3, f14_18: 1.0 } }
   niacin_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 147, values: { "m*": 16, "f*": 14, "preg*": 18, "lact*": 17, c4_8: 8, "m9_13 f9_13": 12, m14_18: 16, f14_18: 14 } }
-    ul: { source: recalled, values: { all: 35, c4_8: 15, "m9_13 f9_13": 20, "m14_18 f14_18": 30 }, appliesTo: "niacin from supplements and fortified foods" }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Niacin (mg/d)", values: { "m*": 16, "f*": 14, "preg*": 18, "lact*": 17, c4_8: 8, "m9_13 f9_13": 12, m14_18: 16, f14_18: 14 } }
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Niacin (mg/d)", values: { all: 35, c4_8: 15, "m9_13 f9_13": 20, "m14_18 f14_18": 30 }, appliesTo: "synthetic niacin from supplements, fortified foods, or a combination of the two (Appendix J UL vitamins footnote c)" }
   vit_b6_mg:
     basis: RDA
     unit: mg
-    min: { source: dga-a1, page: 147, values: { "m19_30 m31_50": 1.3, "m51_70 m71p": 1.7, "f19_30 f31_50": 1.3, "f51_70 f71p": 1.5, "preg*": 1.9, "lact*": 2.0, c4_8: 0.6, "m9_13 f9_13": 1.0, m14_18: 1.3, f14_18: 1.2 } }
-    ul: { source: recalled, values: { all: 100, c4_8: 40, "m9_13 f9_13": 60, "m14_18 f14_18": 80 } }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Vitamin B6 (mg/d)", values: { "m19_30 m31_50": 1.3, "m51_70 m71p": 1.7, "f19_30 f31_50": 1.3, "f51_70 f71p": 1.5, "preg*": 1.9, "lact*": 2.0, c4_8: 0.6, "m9_13 f9_13": 1.0, m14_18: 1.3, f14_18: 1.2 } }
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Vitamin B6 (mg/d)", values: { all: 100, c4_8: 40, "m9_13 f9_13": 60, "m14_18 f14_18": 80 } }
   folate_ug:
     basis: RDA
     unit: µg DFE
-    min: { source: dga-a1, page: 147, values: { all: 400, "preg*": 600, "lact*": 500, c4_8: 200, "m9_13 f9_13": 300, "m14_18 f14_18": 400 } }
-    ul: { source: recalled, values: { all: 1000, c4_8: 400, "m9_13 f9_13": 600, "m14_18 f14_18": 800 }, appliesTo: "folic acid from supplements and fortified foods" }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Folate (μg/d)", values: { all: 400, "preg*": 600, "lact*": 500, c4_8: 200, "m9_13 f9_13": 300, "m14_18 f14_18": 400 } }
+    # The folate UL applies to synthetic folic acid only (footnote c), so it is not applied to DFE totals (food folate
+    # counts in DFE). The same UL is enforced on folic_acid_ug below.
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Folate (Rg/d)", values: { all: 1000, c4_8: 400, "m9_13 f9_13": 600, "m14_18 f14_18": 800 }, appliesTo: "synthetic folic acid from supplements, fortified foods, or a combination of the two (Appendix J UL vitamins footnote c), not food folate; enforced on folic_acid_ug" }
+  folic_acid_ug:
+    # Synthetic folic acid in fortified foods (FDC 431). No RDA of its own (the RDA is for folate as DFE, on folate_ug);
+    # the folate UL applies to it directly, so it is an enforced maximum. Supplements are not counted in food totals.
+    basis: guideline
+    unit: µg
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Folate (Rg/d)", values: { all: 1000, c4_8: 400, "m9_13 f9_13": 600, "m14_18 f14_18": 800 } }
+    ulNote: "Folate UL (Appendix J footnote c: synthetic forms from supplements, fortified foods, or both), applied to folic acid from fortified foods"
   vit_b12_ug:
     basis: RDA
     unit: µg
-    min: { source: dga-a1, page: 147, values: { all: 2.4, "preg*": 2.6, "lact*": 2.8, c4_8: 1.2, "m9_13 f9_13": 1.8, "m14_18 f14_18": 2.4 } }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Vitamin B12 (μg/d)", values: { all: 2.4, "preg*": 2.6, "lact*": 2.8, c4_8: 1.2, "m9_13 f9_13": 1.8, "m14_18 f14_18": 2.4 } }
   vit_d_ug:
     basis: RDA
     unit: µg
-    min: { source: dga-a1, page: 147, sourceUnit: IU, factor: 0.025, values: { all: 600, "m71p f71p": 800, "c4_8 m9_13 f9_13 m14_18 f14_18": 600 }, notes: { m71p: "Table A1-2 footnote c", f71p: "Table A1-2 footnote c" } }
-    ul: { source: recalled, values: { all: 100, c4_8: 75, "m9_13 f9_13 m14_18 f14_18": 100 } }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Vitamin D (μg/d)", values: { all: 15, "m71p f71p": 20, "c4_8 m9_13 f9_13 m14_18 f14_18": 15 } }
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Vitamin D (Rg/d)", values: { all: 100, c4_8: 75, "m9_13 f9_13 m14_18 f14_18": 100 } }
   vit_e_mg:
     basis: RDA
     unit: mg alpha-tocopherol
-    min: { source: dga-a1, page: 147, values: { all: 15, "lact*": 19, c4_8: 7, "m9_13 f9_13": 11, "m14_18 f14_18": 15 } }
-    ul: { source: recalled, values: { all: 1000, c4_8: 300, "m9_13 f9_13": 600, "m14_18 f14_18": 800 }, appliesTo: "any form of supplemental alpha-tocopherol" }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Vitamin E (mg/d)", values: { all: 15, "lact*": 19, c4_8: 7, "m9_13 f9_13": 11, "m14_18 f14_18": 15 } }
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Vitamin E (mg/d)", values: { all: 1000, c4_8: 300, "m9_13 f9_13": 600, "m14_18 f14_18": 800 }, appliesTo: "any form of supplemental alpha-tocopherol (footnote b): synthetic forms from supplements, fortified foods, or a combination of the two (footnote c)" }
   vit_k_ug:
     basis: AI
     unit: µg
-    min: { source: dga-a1, page: 147, values: { "m*": 120, "f*": 90, "preg*": 90, "lact*": 90, c4_8: 55, "m9_13 f9_13": 60, "m14_18 f14_18": 75 } }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Vitamin K (μg/d)", values: { "m*": 120, "f*": 90, "preg*": 90, "lact*": 90, c4_8: 55, "m9_13 f9_13": 60, "m14_18 f14_18": 75 } }
   choline_mg:
     basis: AI
     unit: mg
-    min: { source: dga-a1, page: 147, values: { "m*": 550, "f*": 425, "preg*": 450, "lact*": 550, c4_8: 250, "m9_13 f9_13": 375, m14_18: 550, f14_18: 400 } }
-    ul: { source: recalled, values: { all: 3500, c4_8: 1000, "m9_13 f9_13": 2000, "m14_18 f14_18": 3000 } }
+    min: { source: nasem-appj, table: rda-vitamins, column: "Choline (mg/d)", values: { "m*": 550, "f*": 425, "preg*": 450, "lact*": 550, c4_8: 250, "m9_13 f9_13": 375, m14_18: 550, f14_18: 400 } }
+    ul: { source: nasem-appj, table: ul-vitamins, column: "Choline (g/d)", sourceUnit: g, factor: 1000, values: { all: 3.5, c4_8: 1.0, "m9_13 f9_13": 2.0, "m14_18 f14_18": 3.0 } }

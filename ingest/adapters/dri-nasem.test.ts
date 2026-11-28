@@ -6,6 +6,7 @@ import { CHILD_GROUPS, driAdapter, valueFor } from "./dri-nasem";
 import { runAdapter } from "../lib/run";
 
 const fixture = readFileSync(join(__dirname, "..", "__fixtures__", "dri", "dri.yaml"));
+const appjTables = { path: "data/raw/nasem-appj/2019/tables.json", data: readFileSync(join(__dirname, "..", "..", "data", "raw", "nasem-appj", "2019", "tables.json")) };
 const files = [{ path: "fixture/dri.yaml", data: fixture }];
 
 describe("DRI adapter", () => {
@@ -84,9 +85,64 @@ describe("DRI adapter", () => {
   });
 });
 
+describe("DRI adapter: parts checked against NASEM Appendix J (data/raw/nasem-appj/2019/tables.json)", () => {
+  const head = `sources:
+  nasem-appj:
+    citationIds: [nasem-appj]
+    status: verified
+    retrievedAt: "2026-11-28"
+    appendixJ: true
+nutrients:
+`;
+  const run = (body: string, withTables = true) =>
+    runAdapter(driAdapter, [{ path: "fixture/dri.yaml", data: Buffer.from(head + body) }, ...(withTables ? [appjTables] : [])]);
+  const phosphorus = (ul: string) => `  phosphorus_mg:
+    basis: RDA
+    unit: mg
+    min: { source: nasem-appj, table: rda-elements, column: "Phosphorus (mg/d)", values: { all: 700, c4_8: 500, "m9_13 f9_13 m14_18 f14_18": 1250 } }
+    ul: { source: nasem-appj, table: ul-elements, column: "Phosphorus (g/d)", sourceUnit: g, factor: 1000, values: ${ul} }
+`;
+  const goodUl = '{ all: 4, "m71p f71p": 3, "preg*": 3.5, c4_8: 3, "m9_13 f9_13 m14_18 f14_18": 4 }';
+
+  it("accepts values equal to the printed cells, converts units, and names table, column, row and page", () => {
+    const rows = run(phosphorus(goodUl));
+    const r = (g: string) => rows.find((x) => x.record.group === g)!;
+    expect(r("m71p").record).toMatchObject({ min: 700, ul: 3000, citationIds: ["nasem-appj"] });
+    expect(r("preg31_50").record.ul).toBe(3500);
+    expect(r("lact19_30").record.ul).toBe(4000);
+    expect(r("c4_8").record).toMatchObject({ min: 500, ul: 3000 });
+    // the g → mg conversion makes the UL part derived; the RDA part is verified as printed
+    expect(r("f9_13").provenance.status).toBe("derived");
+    expect(r("f9_13").provenance.locator).toContain('min [verified]: NASEM 2019 Appendix J, Table "Recommended Dietary Allowances and Adequate Intakes, Elements", column "Phosphorus (mg/d)", row "Females 9–13 y", p. 571');
+    expect(r("f9_13").provenance.locator).toContain('UL [derived]: NASEM 2019 Appendix J, Table "Tolerable Upper Intake Levels, Elements", column "Phosphorus (g/d)", row "Females 9–13 y", p. 577 [4 g × 1000]');
+  });
+
+  it("fails on a value that differs from the printed cell", () => {
+    expect(() => run(phosphorus('{ all: 4, "preg*": 3.5, c4_8: 3, "m9_13 f9_13 m14_18 f14_18": 4 }'))).toThrow(/phosphorus_mg UL m71p: dri\.yaml 4 but Appendix J prints "3"/);
+  });
+
+  it("fails when Appendix J prints a value for a group the part leaves out", () => {
+    expect(() => run(phosphorus('{ "m*": 4, "m71p": 3, c4_8: 3, "m9_13 f9_13 m14_18 f14_18": 4 }'))).toThrow(/phosphorus_mg UL f19_30: Appendix J prints "4" but dri\.yaml has no value/);
+  });
+
+  it("fails when the basis disagrees with the printed AI asterisk", () => {
+    const body = `  manganese_mg:
+    basis: RDA
+    min: { source: nasem-appj, table: rda-elements, column: "Manganese (mg/d)", values: { "m*": 2.3, "f*": 1.8, "preg*": 2.0, "lact*": 2.6, c4_8: 1.5, m9_13: 1.9, "f9_13 f14_18": 1.6, m14_18: 2.2 } }
+`;
+    expect(() => run(body)).toThrow(/manganese_mg min c4_8: basis RDA but Appendix J prints "1\.5\*" \(AI\)/);
+    expect(run(body.replace("basis: RDA", "basis: AI")).every((r) => r.provenance.status === "verified")).toBe(true);
+  });
+
+  it("fails without the tables file, or with a column that isn't printed", () => {
+    expect(() => run(phosphorus(goodUl), false)).toThrow(/tables\.json/);
+    expect(() => run(phosphorus(goodUl).replace('"Phosphorus (g/d)"', '"Phosphorus (mg/d)"'))).toThrow(/no column "Phosphorus \(mg\/d\)"/);
+  });
+});
+
 describe("DRI snapshot (data/raw/dri-nasem/summary/dri.yaml)", () => {
   const snap = readFileSync(join(__dirname, "..", "..", "data", "raw", "dri-nasem", "summary", "dri.yaml"));
-  const rows = runAdapter(driAdapter, [{ path: "data/raw/dri-nasem/summary/dri.yaml", data: snap }]);
+  const rows = runAdapter(driAdapter, [{ path: "data/raw/dri-nasem/summary/dri.yaml", data: snap }, appjTables]);
   const rec = (n: string, g: string) => rows.find((r) => r.record.nutrient === n && r.record.group === g)?.record;
 
   it("every nutrient with adult rows has a row for each child group with the same parts", () => {
@@ -101,6 +157,58 @@ describe("DRI snapshot (data/raw/dri-nasem/summary/dri.yaml)", () => {
         expect(c!.ulNote === undefined, `${n} ${g} ulNote`).toBe(adult.ulNote === undefined);
       }
     }
+  });
+
+  it("has no recalled values: every part is read from Appendix J (verified, or derived by a unit conversion)", () => {
+    for (const r of rows) expect(["verified", "derived"], `${r.record.nutrient} ${r.record.group}`).toContain(r.provenance.status);
+    for (const r of rows) expect(r.record.citationIds).toContain("nasem-appj");
+    expect(rows.length).toBe(25 * 17); // 22 nutrients before + retinol_ug, folic_acid_ug, iodine_ug
+  });
+
+  it("phosphorus, manganese and copper ULs (release blockers) are present and as printed", () => {
+    expect(rec("phosphorus_mg", "m51_70")?.ul).toBe(4000);
+    expect(rec("phosphorus_mg", "f71p")?.ul).toBe(3000);
+    expect(rec("phosphorus_mg", "preg19_30")?.ul).toBe(3500);
+    expect(rec("phosphorus_mg", "lact31_50")?.ul).toBe(4000);
+    expect(rec("manganese_mg", "f31_50")?.ul).toBe(11);
+    expect(rec("copper_mg", "m19_30")).toMatchObject({ min: 0.9, ul: 10 });
+    expect(rec("copper_mg", "m14_18")).toMatchObject({ min: 0.89, ul: 8 });
+  });
+
+  it("retinol_ug and folic_acid_ug carry the vitamin A and folate ULs as enforced maxima, with no minimum", () => {
+    const ra = { c4_8: 900, m9_13: 1700, f9_13: 1700, m14_18: 2800, f14_18: 2800, m19_30: 3000, f71p: 3000, preg19_30: 3000, lact31_50: 3000 };
+    for (const [g, ul] of Object.entries(ra)) expect(rec("retinol_ug", g), g).toMatchObject({ ul });
+    const fa = { c4_8: 400, m9_13: 600, f9_13: 600, m14_18: 800, f14_18: 800, m19_30: 1000, f51_70: 1000, preg31_50: 1000, lact19_30: 1000 };
+    for (const [g, ul] of Object.entries(fa)) expect(rec("folic_acid_ug", g), g).toMatchObject({ ul });
+    for (const n of ["retinol_ug", "folic_acid_ug"]) for (const g of DRI_GROUPS) expect(rec(n, g)?.min, `${n} ${g}`).toBeUndefined();
+  });
+
+  it("vit_a_ug and folate_ug keep their RDA; their UL is only a note (not applied) pointing at the enforced row", () => {
+    expect(rec("vit_a_ug", "f19_30")).toMatchObject({ min: 700 });
+    expect(rec("vit_a_ug", "f19_30")?.ul).toBeUndefined();
+    expect(rec("vit_a_ug", "f19_30")?.ulNote).toMatch(/^UL 3,000 µg RAE\/day applies to preformed vitamin A.*retinol_ug/);
+    expect(rec("folate_ug", "preg19_30")).toMatchObject({ min: 600 });
+    expect(rec("folate_ug", "preg19_30")?.ul).toBeUndefined();
+    expect(rec("folate_ug", "c4_8")?.ulNote).toMatch(/^UL 400 µg DFE\/day applies to .*folic acid.*folic_acid_ug/);
+  });
+
+  it("iodine_ug has the RDA and UL by group", () => {
+    expect(rec("iodine_ug", "c4_8")).toMatchObject({ min: 90, ul: 300, basis: "RDA" });
+    expect(rec("iodine_ug", "f9_13")).toMatchObject({ min: 120, ul: 600 });
+    expect(rec("iodine_ug", "m14_18")).toMatchObject({ min: 150, ul: 900 });
+    expect(rec("iodine_ug", "f51_70")).toMatchObject({ min: 150, ul: 1100 });
+    expect(rec("iodine_ug", "preg31_50")).toMatchObject({ min: 220, ul: 1100 });
+    expect(rec("iodine_ug", "lact19_30")).toMatchObject({ min: 290, ul: 1100 });
+  });
+
+  it("supplement/fortificant-only ULs stay notes with the Appendix J scope wording", () => {
+    expect(rec("magnesium_mg", "m19_30")?.ul).toBeUndefined();
+    expect(rec("magnesium_mg", "m19_30")?.ulNote).toMatch(/pharmacological agents? .*not .*food and water/);
+    expect(rec("niacin_mg", "m19_30")?.ulNote).toMatch(/synthetic .*supplements, fortified foods, or a combination/);
+    expect(rec("vit_e_mg", "m19_30")?.ulNote).toMatch(/supplemental alpha-tocopherol.*synthetic .*supplements, fortified foods, or a combination/);
+    expect(rec("vit_d_ug", "m71p")).toMatchObject({ min: 20, ul: 100 });
+    expect(rec("choline_mg", "m19_30")).toMatchObject({ min: 550, ul: 3500 });
+    expect(rec("sodium_mg", "c4_8")).toMatchObject({ basis: "CDRR", ul: 1500 });
   });
 
   it("transcribes DGA Table A1-2 child columns (spot checks)", () => {

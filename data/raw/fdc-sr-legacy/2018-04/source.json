@@ -11,13 +11,13 @@
     },
     {
       "name": "nutrient.csv",
-      "rows": 30,
-      "sha256": "sha256:1a4bdde6cb136bb029e92b50c3bda82c21c9c8e3f0eeb0e318e1141a49bcdac1"
+      "rows": 32,
+      "sha256": "sha256:27b5b351e175996d74cb2b4a1fc0ac4f8fa1fa9ae4d5218ffd2847ebc8de36c0"
     },
     {
       "name": "food_nutrient.csv",
-      "rows": 2715,
-      "sha256": "sha256:fe9ebc9eb52f719997936319f6f6b26e853e1877581f27b55d3036fee7c5690e"
+      "rows": 2894,
+      "sha256": "sha256:0af9c2724d83d0a1a6987b027a9798659a2f220f2e052eac0b07b0a8d746e843"
     },
     {
       "name": "food_portion.csv",
@@ -28,6 +28,11 @@
       "name": "measure_unit.csv",
       "rows": 122,
       "sha256": "sha256:c1396ffebbe6337260fe4de6276aa91847c7f41ff31a4f69080764a5b36ba155"
+    },
+    {
+      "name": "sr_legacy_food.csv",
+      "rows": 92,
+      "sha256": "sha256:39b33f7f1fc2f130e9f84b8d2c2d9b4cf19485671d44638c07e15b5c1914eadf"
     }
   ]
 }

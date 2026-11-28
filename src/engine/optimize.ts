@@ -30,6 +30,8 @@ export interface PlanRequest {
   templateTolerance?: number;
   /** Cost tolerance for stages ranked below "budget". */
   budgetTolerance?: number;
+  /** Stretch mode: total shortfall (sum of fractions) allowed above the best achievable, so cost can fall. */
+  stretchSlack?: number;
   /** Precomputed targets (avoids recomputation in the matrix builder). */
   targets?: Targets;
 }
@@ -297,7 +299,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   const stages: Stage[] = [{ name: "feasibility", terms: b.feasibilityTerms, relTol: 0.001, absTol: 1e-4 }];
   const budgetTol = req.budgetTolerance ?? 0.25;
   if (mode === "stretch" || mode === "balanced") {
-    if (mode === "stretch") stages.push({ name: "all_targets", terms: slack(() => true), relTol: 0.02, absTol: 0.02 });
+    if (mode === "stretch") stages.push({ name: "all_targets", terms: slack(() => true), relTol: 0.02, absTol: req.stretchSlack ?? 0.02 });
     else stages.push({ name: "balanced", terms: [], relTol: 0.01, absTol: 1e-4 }); // max-shortfall handled in solve()
   }
   let costDone = false;

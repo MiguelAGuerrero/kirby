@@ -11,6 +11,7 @@ import { HouseholdEditor, ShoppingFields } from "./Household";
 import { DEFAULT_SHOPPING } from "../engine/storage";
 import { FEATURES } from "../features";
 import { FormPrefsEditor } from "./FormPrefs";
+import { SupplementDoses } from "./SupplementDoses";
 
 /** Draft profile while onboarding. `activity` starts unset: it's a required tap (SPEC §2.1). */
 type Draft = Profile & { activitySet: boolean; heightFt: number; heightIn: number; weightLb: number };
@@ -373,6 +374,7 @@ function StepFoods({ d, set }: StepProps) {
         <div className="chips" role="group" aria-label="Supplements">
           {SUPPLEMENTS.map((s) => <button key={s.id} type="button" className="chip" aria-pressed={d.supplements.includes(s.id)} onClick={() => set({ supplements: d.supplements.includes(s.id) ? d.supplements.filter((x) => x !== s.id) : [...d.supplements, s.id] })}>{s.label}</button>)}
         </div>
+        <SupplementDoses supplements={d.supplements} doses={d.supplementDoses} onChange={(v) => set({ supplementDoses: v })} />
       </div>
     </>
   );

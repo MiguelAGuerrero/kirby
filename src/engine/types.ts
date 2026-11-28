@@ -27,6 +27,8 @@ export interface Profile {
   };
   kcalOutsideBasket?: number;
   supplements: SupplementKind[];
+  /** Edited supplement doses per kind (SPEC §5.13); missing values use typical label amounts. */
+  supplementDoses?: Partial<Record<SupplementKind, Partial<Record<NutrientId, number>>>>;
   proteinLevel: ProteinLevel;
   macro: { presetId: MacroPresetId; carbShareOfRemainder: number };
   eatingPattern: EatingPattern;
@@ -122,7 +124,12 @@ export interface NutrientTarget {
   counted: boolean;
   /** Which priority bucket a shortfall belongs to. */
   bucket: "protein" | "micros";
+  /** The supplement dose alone reaches the minimum. */
   coveredBySupplement?: boolean;
+  /** Daily amount from the user's supplements (SPEC §5.13): food must supply min − dose and stay under max − dose. */
+  supplementDose?: number;
+  /** The supplement alone is at or above the upper limit: no food limit is applied and the report flags it. */
+  supplementOverUl?: boolean;
   ruleIds: string[];
 }
 

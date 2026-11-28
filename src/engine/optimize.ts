@@ -199,8 +199,10 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   const stretch = mode === "stretch";
   for (const nt of t.nutrients) {
     const hasSource = foods.some((f) => f.per100g[nt.nutrient] > 0);
-    const ntMin = nt.min;
-    if (ntMin !== undefined && ntMin > 0 && nt.counted && !nt.coveredBySupplement && hasSource) {
+    // Supplement doses (SPEC §5.13): food supplies what the dose doesn't.
+    const dose = nt.supplementDose ?? 0;
+    const ntMin = nt.min !== undefined ? nt.min - dose : undefined;
+    if (ntMin !== undefined && ntMin > 0 && nt.counted && hasSource) {
       const s = lp.addCol(`s_${nt.nutrient}`, 0, 1);
       slackBy.set(nt.nutrient, s);
       lp.addRow(`min_${nt.nutrient}`, [...sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "low" : "mid")), [s, ntMin]], ntMin, Infinity);
@@ -221,8 +223,8 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
         }
       }
     }
-    if (nt.max !== undefined) {
-      lp.addRow(`max_${nt.nutrient}`, sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "high" : "mid")), -Infinity, nt.max);
+    if (nt.max !== undefined && !nt.supplementOverUl) {
+      lp.addRow(`max_${nt.nutrient}`, sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "high" : "mid")), -Infinity, nt.max - dose);
     }
   }
   void stretch;
@@ -570,11 +572,11 @@ function emptyBlueprint(req: PlanRequest, t: Targets, t0: number): Blueprint {
 
 export function coverageFor(t: Targets, foods: Food[], gramsPerDay: Map<string, number>): CoverageRow[] {
   return t.nutrients.map((nt) => {
-    let amount = 0;
+    // Amount = food + the user's supplement dose (SPEC §5.13).
+    let amount = nt.supplementDose ?? 0;
     for (const f of foods) amount += ((gramsPerDay.get(f.id) ?? 0) * f.per100g[nt.nutrient]) / 100;
     let status: CoverageRow["status"] = "met";
-    if (nt.coveredBySupplement) status = "covered_by_supplement";
-    else if (nt.max !== undefined && amount > nt.max * 1.001) status = "over";
+    if (nt.max !== undefined && amount > nt.max * 1.001) status = "over";
     else if (nt.min !== undefined && amount < nt.min * 0.995) status = nt.basis === "AI" ? "below_ai" : "short";
     const pct = nt.min ? amount / nt.min : nt.max ? amount / nt.max : 1;
     return { nutrient: nt.nutrient, amount, target: nt, status, pct };

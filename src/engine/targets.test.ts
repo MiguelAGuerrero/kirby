@@ -100,9 +100,22 @@ describe("micronutrients", () => {
     const loose = computeTargets({ ...lifter, overrides: { nutrients: { sodium_mg: { max: 5000 } } } }, dri);
     expect(loose.nutrients.find((n) => n.nutrient === "sodium_mg")!.max).toBe(2300);
   });
-  it("marks nutrients covered by a supplement and keeps them out of the shortfall", () => {
+  it("records a supplement's typical daily dose against its nutrients (SPEC §5.13)", () => {
     const t = computeTargets({ ...lifter, supplements: ["vit_d"] }, dri);
-    expect(t.nutrients.find((n) => n.nutrient === "vit_d_ug")!.coveredBySupplement).toBe(true);
+    const d = t.nutrients.find((n) => n.nutrient === "vit_d_ug")!;
+    expect(d.supplementDose).toBe(25);
+    expect(d.counted).toBe(true);
+    expect(d.min).toBe(15); // the target itself is unchanged; the optimizer asks food for min − dose
+  });
+  it("lets the user override a supplement's dose", () => {
+    const t = computeTargets({ ...lifter, supplements: ["vit_d"], supplementDoses: { vit_d: { vit_d_ug: 10 } } }, dri);
+    expect(t.nutrients.find((n) => n.nutrient === "vit_d_ug")!.supplementDose).toBe(10);
+  });
+  it("flags a supplement that alone exceeds the upper limit instead of squeezing food", () => {
+    const t = computeTargets({ ...lifter, supplements: ["iron"] }, dri);
+    const iron = t.nutrients.find((n) => n.nutrient === "iron_mg")!;
+    expect(iron.supplementDose).toBe(65);
+    expect(iron.supplementOverUl).toBe(true);
   });
   it("adds fiber (14 g / 1000 kcal) and EPA+DHA guideline targets", () => {
     const t = computeTargets(lifter, dri);
@@ -129,9 +142,12 @@ describe("micronutrients", () => {
     const p = defaultProfile({ ageYears: 30, sex: "female", weightKg: 70, lifeStage: "breastfeeding", proteinLevel: "standard" });
     expect(computeTargets(p, dri).proteinG).toBe(91);
   });
-  it("keeps supplement-covered nutrients out of the 'targets met' count", () => {
-    const t = computeTargets({ ...lifter, supplements: ["vit_d"] }, dri);
-    expect(t.nutrients.find((n) => n.nutrient === "vit_d_ug")!.counted).toBe(false);
+  it("keeps supplemented nutrients in the 'targets met' count, now that the dose is known", () => {
+    const t = computeTargets(defaultProfile({ ageYears: 25, sex: "female", supplements: ["b12"] }), dri);
+    const b12 = t.nutrients.find((n) => n.nutrient === "vit_b12_ug")!;
+    expect(b12.counted).toBe(true);
+    expect(b12.supplementDose).toBe(250);
+    expect(b12.coveredBySupplement).toBe(true); // 250 µg ≥ 2.4 µg: food needn't supply any
   });
   it("never sets a minimum above the upper limit (vegetarian pregnancy iron)", () => {
     const rows = [...dri, { nutrient: "iron_mg" as const, group: "preg31_50" as const, min: 27, basis: "RDA" as const, ul: 45, citationIds: ["dri"], provenance: prov }];

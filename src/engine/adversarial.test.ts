@@ -53,7 +53,7 @@ function randomProfile(r: () => number): Profile {
     macro: { presetId: "balanced", carbShareOfRemainder: 0.25 + r() * 0.6 },
     eatingPattern: pick(EATING_PATTERNS),
     allergens: ALLERGENS.filter(() => r() < 0.12),
-    supplements: r() < 0.3 ? ["b12"] : [],
+    supplements: r() < 0.3 ? ["b12"] : r() < 0.15 ? ["prenatal", "vit_d"] : r() < 0.1 ? ["iron"] : [],
     budget: { amount: Math.round(15 + r() * 150), period: pick(["weekly", "biweekly", "monthly"] as const) },
     priorities: r() < 0.5 ? ["protein", "micros", "budget", "variety"] : ["micros", "budget", "protein", "variety"],
     kcalOutsideBasket: r() < 0.2 ? Math.round(r() * 600) : 0,
@@ -108,7 +108,7 @@ function checkInvariants(p: Profile, bp: Awaited<ReturnType<typeof plan>>) {
     expect(i.gramsPeriod).toBeCloseTo(i.gramsPerDay * days, 0);
   }
   // upper limits hold (hard)
-  for (const c of bp.coverage) if (c.target.max !== undefined && bp.items.length) expect(c.amount, `${c.nutrient} over max`).toBeLessThanOrEqual(c.target.max * (p.conservativeMode ? 1.15 : 1.005));
+  for (const c of bp.coverage) if (c.target.max !== undefined && !c.target.supplementOverUl && bp.items.length) expect(c.amount, `${c.nutrient} over max`).toBeLessThanOrEqual(c.target.max * (p.conservativeMode ? 1.15 : 1.005));
   // budget holds unless the plan reports itself infeasible/approximate
   if (bp.status === "optimal" && !bp.overBudget) expect(bp.totals.cost).toBeLessThanOrEqual(p.budget.amount * 1.005 + 0.05);
   if (bp.totals.cost > p.budget.amount * 1.005 + 0.05 && bp.status !== "infeasible") expect(bp.overBudget, "over budget must be flagged").toBe(true);

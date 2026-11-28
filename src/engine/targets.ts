@@ -1,5 +1,6 @@
 import type { DriGroup, DriRow, NutrientId } from "../data/schema";
-import type { HouseholdMember, HouseholdTargets, NutrientTarget, PersonSummary, Profile, ProteinLevel, SupplementKind, Targets } from "./types";
+import type { HouseholdMember, HouseholdTargets, NutrientTarget, PersonSummary, Profile, ProteinLevel, Targets } from "./types";
+import { supplementTotals } from "./supplements";
 
 export const ACTIVITY_FACTOR: Record<Profile["activity"], number> = {
   sedentary: 1.2,
@@ -19,15 +20,6 @@ export const PROTEIN_G_PER_KG: Record<ProteinLevel, number> = {
 /** Approximate MET for endurance training sessions (Compendium of Physical Activities; verify edition). */
 const ENDURANCE_MET = 8;
 
-const SUPPLEMENT_COVERS: Record<SupplementKind, NutrientId[]> = {
-  b12: ["vit_b12_ug"],
-  vit_d: ["vit_d_ug"],
-  prenatal: ["folate_ug", "iron_mg", "vit_d_ug"],
-  calcium: ["calcium_mg"],
-  fish_oil: ["epa_dha_mg"],
-  multivitamin: ["vit_a_ug", "vit_c_mg", "vit_d_ug", "vit_e_mg", "vit_b6_mg", "vit_b12_ug", "thiamin_mg", "riboflavin_mg", "niacin_mg", "folate_ug", "zinc_mg"],
-  iron: ["iron_mg"],
-};
 
 export function defaultProfile(p: Partial<Profile> = {}): Profile {
   return {
@@ -183,7 +175,7 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
 
   const group = driGroupFor(p);
   const rows = dri.filter((r) => r.group === group);
-  const covered = new Set<NutrientId>(p.supplements.flatMap((s) => SUPPLEMENT_COVERS[s]));
+  const doses = supplementTotals(p);
 
   const plantBased = p.eatingPattern === "vegan" || p.eatingPattern === "vegetarian";
   const nutrients: NutrientTarget[] = [
@@ -223,16 +215,26 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
     t.ruleIds.push("override");
   }
   for (const t of nutrients) {
-    // Kirby doesn't know the dose, so a supplemented nutrient isn't counted as "met" (data audit P0).
-    if (covered.has(t.nutrient)) {
-      t.coveredBySupplement = true;
-      t.counted = false;
+    // Supplement doses (SPEC §5.13): food + dose must reach the minimum and stay under the upper limit.
+    const dose = doses[t.nutrient] ?? 0;
+    if (dose > 0) {
+      t.supplementDose = dose;
+      t.coveredBySupplement = t.min !== undefined && dose >= t.min;
+      if (t.nutrient === "epa_dha_mg" && !child) { t.min = 250; t.counted = true; } // algae or fish oil counts, even plant-based
+      if (t.max !== undefined && dose >= t.max) {
+        t.supplementOverUl = true; // the supplement alone is at or above the limit: flag it, don't squeeze food
+        t.ruleIds.push("supplement.over_ul");
+      }
     }
     if (scopeMode && t.nutrient === "potassium_mg") t.counted = false; // no potassium push in scope mode (§2.1)
-    // Upper limits cover the whole day: with calories eaten elsewhere, the basket gets its energy share of the UL
-    // (assumes outside food is about as dense; round 2 audit P1).
-    if (outside > 0 && t.max !== undefined) t.max = Math.floor(t.max * (kcalBasket / kcalTotal) * 10) / 10;
-    if (t.min !== undefined && t.max !== undefined && t.min > t.max) t.min = t.max;
+    // Upper limits cover the whole day: with calories eaten elsewhere, food in the basket gets its energy share of
+    // what the supplement leaves under the UL (assumes outside food is about as dense; round 2 audit P1).
+    if (outside > 0 && t.max !== undefined && !t.supplementOverUl) t.max = Math.floor(((t.max - dose) * (kcalBasket / kcalTotal) + dose) * 10) / 10;
+    if (t.min !== undefined && t.max !== undefined && t.min > t.max && !t.supplementOverUl) t.min = t.max;
+  }
+  // Supplement-only nutrients without a DRI row here (e.g. retinol, folic acid when the data lacks them) still show.
+  for (const [n, dose] of Object.entries(doses) as Array<[NutrientId, number]>) {
+    if (!nutrients.some((t) => t.nutrient === n)) nutrients.push({ nutrient: n, basis: "guideline", counted: false, bucket: "micros", ruleIds: ["supplement.only"], supplementDose: dose });
   }
 
   return {
@@ -298,7 +300,7 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
   const KEY: NutrientId[] = ["iron_mg", "folate_ug"];
   const persons: PersonSummary[] = per.map((x) => {
     const keyMins = x.profile.lifeStage !== "none" && !isChild(x.profile)
-      ? Object.fromEntries(KEY.flatMap((k) => { const n = x.t.nutrients.find((n2) => n2.nutrient === k); return n?.min && !n.coveredBySupplement ? [[k, n.min]] : []; }))
+      ? Object.fromEntries(KEY.flatMap((k) => { const n = x.t.nutrients.find((n2) => n2.nutrient === k); const need = (n?.min ?? 0) - (n?.supplementDose ?? 0); return need > 0 ? [[k, need]] : []; }))
       : undefined;
     return { id: x.id, label: x.label, child: isChild(x.profile), kcal: x.t.kcalBasket, proteinG: x.t.proteinG, pregnantLike: pregnantLikeOf(x.profile), ...(keyMins && Object.keys(keyMins).length ? { keyMins } : {}) };
   });
@@ -332,18 +334,21 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
   const nutrients: NutrientTarget[] = ids.map((id) => {
     const rows = per.map((x) => ({ k: x.t.kcalBasket, n: x.t.nutrients.find((n) => n.nutrient === id) }));
     const first = rows.find((r) => r.n)!.n!;
-    // A person counts toward the minimum only when their own target counts (not supplement-covered, not scope-mode
-    // potassium, not a child's EPA+DHA; round 2 audit P0).
-    const contributing = rows.filter((r) => r.n && r.n.min !== undefined && !r.n.coveredBySupplement && r.n.counted);
+    // A person counts toward the minimum only when their own target counts (not scope-mode potassium, not a child's
+    // EPA+DHA; round 2 audit P0). Doses add up; each person's food share must stay under (their UL − their dose).
+    const contributing = rows.filter((r) => r.n && r.n.min !== undefined && r.n.counted);
     const min = contributing.reduce((a, r) => a + (r.n!.min ?? 0), 0);
-    const maxes = rows.filter((r) => r.n?.max !== undefined).map((r) => (r.n!.max! * K) / Math.max(r.k, 1));
+    const dose = rows.reduce((a, r) => a + (r.n?.supplementDose ?? 0), 0);
+    const maxes = rows.filter((r) => r.n?.max !== undefined && !r.n.supplementOverUl).map((r) => ((r.n!.max! - (r.n!.supplementDose ?? 0)) * K) / Math.max(r.k, 1));
     const t: NutrientTarget = { nutrient: id, basis: first.basis, counted: rows.some((r) => r.n?.counted), bucket: first.bucket, ruleIds: [...new Set(rows.flatMap((r) => r.n?.ruleIds ?? []))] };
     if (min > 0) t.min = Math.round(min * 10) / 10;
+    if (dose > 0) t.supplementDose = dose;
+    if (rows.some((r) => r.n?.supplementOverUl)) t.supplementOverUl = true;
     if (maxes.length) {
-      t.max = Math.floor(Math.min(...maxes) * 10) / 10; // round down: never above anyone's limit
+      t.max = Math.floor((Math.min(...maxes) + dose) * 10) / 10; // round down: never above anyone's limit
       if (maxes.length > 1 || per.length > 1) t.ruleIds.push("household.ul_by_energy_share");
     }
-    if (rows.every((r) => !r.n || r.n.coveredBySupplement)) t.coveredBySupplement = true;
+    if (t.min !== undefined && dose >= t.min) t.coveredBySupplement = true;
     if (t.min !== undefined && t.max !== undefined && t.min > t.max) {
       t.min = t.max;
       t.ruleIds.push("min.capped_at_ul");

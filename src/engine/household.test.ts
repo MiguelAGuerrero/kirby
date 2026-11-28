@@ -86,11 +86,15 @@ describe("household targets (SPEC §5.10)", () => {
     expect(zinc.min).toBe(11 + 5);
     expect(zinc.min!).toBeLessThanOrEqual(zinc.max!);
   });
-  it("a supplement covers its nutrient only for the person who takes it", () => {
-    const t = computeTargets({ ...adult, supplements: ["iron"], members: [partner] }, dri);
-    const iron = t.nutrients.find((n) => n.nutrient === "iron_mg")!;
-    expect(iron.min).toBe(18);
-    expect(iron.counted).toBe(true);
+  it("a supplement's dose belongs to the person who takes it (SPEC §5.13)", () => {
+    const t = computeTargets({ ...adult, supplements: ["vit_d"], members: [partner] }, [...dri, row("vit_d_ug", "m31_50", 15, 100), row("vit_d_ug", "f31_50", 15, 100)]);
+    const d = t.nutrients.find((n) => n.nutrient === "vit_d_ug")!;
+    expect(d.min).toBe(30);
+    expect(d.supplementDose).toBe(25);
+    expect(d.counted).toBe(true);
+    // food may supply up to each person's (UL − own dose) share; the partner takes nothing
+    const K = t.kcalBasket, k1 = t.household!.persons[0]!.kcal, k2 = t.household!.persons[1]!.kcal;
+    expect(d.max! - d.supplementDose!).toBeLessThanOrEqual(Math.min(((100 - 25) * K) / k1, (100 * K) / k2) + 0.1);
   });
   it("caps seafood by a pregnant member's share and leaves out caution foods for everyone", () => {
     const preg: HouseholdMember = { ...partner, lifeStage: "pregnant", trimester: 2 };

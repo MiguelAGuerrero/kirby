@@ -116,3 +116,22 @@ describe("plan (fixed food set LP)", () => {
     expect(Math.abs(bp.totals.kcal - 2740)).toBeLessThan(2740 * 0.05);
   });
 });
+
+describe("supplement doses in the plan (SPEC §5.13)", () => {
+  it("counts the dose: coverage includes it and food isn't pushed for what the supplement covers", async () => {
+    const p = { ...lifter, supplements: ["vit_d" as const] };
+    const bp = await plan({ profile: p, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
+    const d = bp.coverage.find((c) => c.nutrient === "vit_d_ug")!;
+    expect(d.target.supplementDose).toBe(25);
+    expect(d.amount).toBeGreaterThanOrEqual(25);
+    expect(d.status).toBe("met");
+    if (d.target.max !== undefined) expect(d.amount).toBeLessThanOrEqual(d.target.max + 0.01);
+  });
+  it("an iron tablet over the UL is flagged, and food iron isn't forced to zero", async () => {
+    const bp = await plan({ profile: { ...lifter, supplements: ["iron"] }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
+    const iron = bp.coverage.find((c) => c.nutrient === "iron_mg")!;
+    expect(iron.target.supplementOverUl).toBe(true);
+    expect(bp.status).not.toBe("infeasible");
+    expect(iron.amount).toBeGreaterThan(65);
+  });
+});

@@ -10,6 +10,7 @@ import { PRESETS, PriorityList } from "./Stepper";
 import { personTargets } from "../engine/targets";
 import { ShoppingFields } from "./Household";
 import { FormPrefsEditor } from "./FormPrefs";
+import { SupplementDoses } from "./SupplementDoses";
 import { FORM_LABEL } from "../engine/forms";
 import { DEFAULT_SHOPPING } from "../engine/storage";
 
@@ -320,9 +321,11 @@ function NutrientRow({ c, limit }: { c: CoverageRow; limit?: boolean }) {
     : c.status === "covered_by_supplement"
       ? "covered by your supplement (not counted)"
       : `${formatAmount(c.nutrient, c.amount).replace(/ [^ ]+$/, "")} / ${formatAmount(c.nutrient, c.target.min ?? 0)}${c.status === "below_ai" ? " · below the AI" : ""}`;
+  const dose = c.target.supplementDose;
   return (
     <div className="stack" style={{ gap: 6 }}>
       <span className="between small"><span style={{ fontWeight: 500 }}>{label}</span><span className="num" style={{ color: "var(--text-2)" }}>{text}</span></span>
+      {dose ? <span className="xsmall muted num">Includes {formatAmount(c.nutrient, dose)} from your supplement{c.target.supplementOverUl ? " (on its own above the upper limit)" : ""}</span> : null}
       {c.status !== "covered_by_supplement" && (limit ? <RangeBar value={c.amount} max={c.target.max} label={`${label} ${text}`} /> : <RangeBar value={c.amount} target={c.target.min} short={short} label={`${label} ${text}`} />)}
     </div>
   );
@@ -347,6 +350,12 @@ function Adjust({ onClose }: { onClose: () => void }) {
       <Seg label="Period" value={p.budget.period} options={[{ value: "weekly", label: "Weekly" }, { value: "biweekly", label: "2 weeks" }, { value: "monthly", label: "Monthly" }]} onChange={(v) => { const w = v === "weekly" ? 1 : v === "biweekly" ? 2 : 4; upd({ budget: { period: v, amount: Math.round((p.budget.amount / weeks) * w) } }); }} />
       <ShoppingFields value={p.shopping ?? DEFAULT_SHOPPING} onChange={(v) => upd({ shopping: v })} />
       <FormPrefsEditor value={p.formPrefs} onChange={(v) => upd({ formPrefs: v })} />
+      {p.supplements.length > 0 && (
+        <details className="stack" style={{ gap: 8 }}>
+          <summary className="field" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Supplement doses</summary>
+          <SupplementDoses supplements={p.supplements} doses={p.supplementDoses} onChange={(v) => upd({ supplementDoses: v })} />
+        </details>
+      )}
       <div className="grid2">
         <OverrideField label={household ? "Your calories / day" : "Calories / day"} value={p.overrides?.kcal} computed={t.kcalTotal} min={1000} max={6000} onCommit={(v) => upd({ overrides: { ...p.overrides, kcal: v } })} />
         <OverrideField label={household ? "Your protein g / day" : "Protein g / day"} value={p.overrides?.proteinGPerDay} computed={t.proteinG} min={20} max={400} onCommit={(v) => upd({ overrides: { ...p.overrides, proteinGPerDay: v } })} />

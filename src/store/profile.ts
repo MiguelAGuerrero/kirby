@@ -3,7 +3,7 @@
  * defaults field by field; anything invalid falls back to the default instead of breaking the app.
  */
 import { z } from "zod";
-import { ALLERGENS, EATING_PATTERNS, FOOD_GROUPS } from "../data/schema";
+import { ALLERGENS, EATING_PATTERNS, FOOD_GROUPS, NUTRIENTS } from "../data/schema";
 import { defaultProfile } from "../engine/targets";
 import type { Profile } from "../engine/types";
 import { FEATURES } from "../features";
@@ -79,6 +79,7 @@ const ProfileFieldsZ = z.object({
   members: MembersZ,
   shopping: z.object({ tripsPerWeek: z.union([z.literal(1), z.literal(2)]), freezer: z.boolean() }),
   formPrefs: FormPrefsZ,
+  supplementDoses: z.partialRecord(z.enum(["b12", "vit_d", "prenatal", "calcium", "fish_oil", "multivitamin", "iron"]), z.partialRecord(z.enum(NUTRIENTS), z.number().finite().min(0).max(100_000))),
 });
 
 /** Returns a valid profile, or null when the input isn't recognisably a profile. Invalid fields take defaults. */

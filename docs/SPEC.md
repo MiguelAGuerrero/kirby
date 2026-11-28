@@ -15,6 +15,7 @@ Release plan: a personal tool first, then released free to the public once it's 
 - **"Change it up" (§5.11):** a fresh variation that avoids last week's foods with the same targets and within the budget, plus a diff.
 - **Unit prices:** $ per 100 g and $ per 10 g of protein on the food detail screen.
 - **v0.4.1:** food-form preferences (§5.12). Households are hidden for now (§5.10).
+- **v0.4.2:** supplement doses (§5.13); reproducible work-limited solves for builds and tests, and a cached plan for unchanged inputs (§5.2 notes); zod 4.
 
 **What changed in v0.3:**
 - Starting templates and a precomputed candidate matrix that caches food sets, recomputes amounts on the device, and uses budget bands as a filter (§5.7–5.8; from `reports/Healthy diet pattern templates.md`).
@@ -771,6 +772,28 @@ A food's form is read from its id and name in `src/engine/forms.ts`. A test chec
 **Report:** an avoided-form item that stays is labelled "Canned, though you'd rather avoid it: needed for a target or much cheaper". Locked foods are exempt.
 
 **Measured:** on real data, the default $60 strength profile went from 2 canned items (black beans, tomatoes) to 0 with "avoid canned", at the same cost and with 24/24 targets met.
+
+### 5.13 Supplement doses
+Kirby used to mark a supplemented nutrient "covered" and stop counting it, because it didn't know the dose. Now each supplement kind has a **typical label dose** (`src/engine/supplements.ts`). The user can edit any amount to match their label, in the stepper and under Adjust → Supplement doses.
+
+| Supplement | Typical daily dose assumed |
+|---|---|
+| B12 | 250 µg |
+| Vitamin D | 25 µg (1,000 IU) |
+| Prenatal | 800 µg folic acid (1,360 µg DFE), 27 mg iron, 10 µg vitamin D, 150 µg iodine |
+| Calcium | 500 mg |
+| Fish or algae oil | 300 mg EPA+DHA |
+| Multivitamin | ~100% DV, including 900 µg vitamin A RAE (450 µg preformed), 400 µg folic acid, 8 mg iron and 150 µg iodine |
+| Iron | 65 mg (325 mg ferrous sulfate) |
+
+**Rules:**
+- `target.supplementDose` holds the day's dose. The target itself is unchanged.
+- **Optimizer:** food must supply `min − dose` and stay under `max − dose`.
+- **Coverage:** amount = food + dose, checked against the full target. Supplemented nutrients count toward "targets met" again.
+- **Dose alone at or above the UL** (e.g. a 65 mg iron tablet): `supplementOverUl`. No food limit is applied, and a caution alert says prescribed doses can be higher for a reason.
+- **Calories eaten elsewhere:** food's share of the UL is (UL − dose) × basket kcal ÷ total kcal.
+- **Algae or fish oil** makes EPA+DHA a counted target even for plant-based patterns.
+- **Households:** doses add up, and each person's food share stays under (their UL − their dose).
 
 ## 6. Alerts: built-in nutrition knowledge
 

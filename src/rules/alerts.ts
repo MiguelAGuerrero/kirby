@@ -61,16 +61,11 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
     add({ id: "ul.near", category: "B", severity: "caution", title: `${NUTRIENT_LABEL[row.nutrient]} ${formatAmount(row.nutrient, row.amount)} of ${formatAmount(row.nutrient, max)}`, message: row.nutrient === "sodium_mg" ? "Close to the daily limit, mostly from canned and packaged foods. Rinsing canned beans lowers it." : "Close to the safe upper limit.", citationIds: row.nutrient === "sodium_mg" ? ["nasem-sodium-2019"] : ["nasem-dri"] });
   }
   if (p.supplements.length) {
-    const iron = c.blueprint.coverage.find((r) => r.nutrient === "iron_mg");
-    const ironSupp = p.supplements.includes("prenatal") || p.supplements.includes("iron");
-    // A typical prenatal has ~27 mg iron; food + supplement shouldn't pass the 45 mg UL (data audit P0).
-    const ironRisk = ironSupp && iron && iron.amount + 27 > 45;
-    add({
-      id: "ul.supplement", category: "B", severity: ironRisk ? "caution" : "info",
-      title: ironRisk ? `Food iron is ${Math.round(iron!.amount)} mg; check your supplement` : "Your supplements count toward upper limits",
-      message: ironRisk ? "Many prenatal and iron supplements add about 27 mg. Food plus supplement should stay under 45 mg a day; check the label or ask your clinician." : "Kirby doesn't know your dose, so supplemented nutrients aren't counted as met. Check the label so food plus supplement stays under the safe upper limit.",
-      citationIds: ["nasem-dri"],
-    });
+    // Supplement doses (SPEC §5.13): food + dose is checked against the upper limit; a dose that is itself above the
+    // limit is flagged rather than squeezed out of food (prescribed doses can be higher).
+    const over = c.blueprint.coverage.filter((r) => r.target.supplementOverUl);
+    for (const r of over) add({ id: `supplement.over_ul.${r.nutrient}`, category: "B", severity: "caution", title: `Your supplement alone gives ${formatAmount(r.nutrient, r.target.supplementDose ?? 0)} of ${NUTRIENT_LABEL[r.nutrient].toLowerCase()}`, message: `That's at or above the ${formatAmount(r.nutrient, r.target.max ?? 0)} upper limit for daily intake. Prescribed doses can be higher for a reason; if this one wasn't prescribed, check the label or ask a clinician.`, citationIds: ["nasem-dri"] });
+    add({ id: "ul.supplement", category: "B", severity: "info", title: "Your supplements are counted", message: "Kirby assumes a typical label dose (you can edit it under Adjust). Food is planned to make up the rest of each target and to stay under the upper limits with the supplement included.", citationIds: ["nasem-dri"] });
   }
 
   // B/C: fish, liver, Brazil nuts — enforced caps
@@ -108,7 +103,7 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
 
   // D/E: eating-pattern notes (aggregated into one row)
   const b12 = c.blueprint.coverage.find((r) => r.nutrient === "vit_b12_ug");
-  if (p.eatingPattern === "vegan" && !p.supplements.includes("b12") && b12 && b12.status !== "met" && b12.status !== "covered_by_supplement") add({ id: "vegan.b12", category: "D", severity: "warning", aggregate: agg, title: "B12 needs fortified foods or a supplement", message: "No plant food reliably supplies vitamin B12.", citationIds: ["nih-ods-b12", "and-vegetarian-position"], action: { label: "Show fortified options", op: "lockFood", arg: "fortified:vit_b12_ug" } });
+  if (p.eatingPattern === "vegan" && !p.supplements.includes("b12") && b12 && b12.status !== "met") add({ id: "vegan.b12", category: "D", severity: "warning", aggregate: agg, title: "B12 needs fortified foods or a supplement", message: "No plant food reliably supplies vitamin B12.", citationIds: ["nih-ods-b12", "and-vegetarian-position"], action: { label: "Show fortified options", op: "lockFood", arg: "fortified:vit_b12_ug" } });
   if (plantBased(p) && !p.supplements.includes("fish_oil")) add({ id: "vegan.epa_dha", category: "D", severity: "info", aggregate: agg, title: "Long-chain omega-3s", message: "Plant ALA converts poorly to EPA/DHA; algae oil is an option.", citationIds: ["nih-ods-omega3"] });
   if (plantBased(p)) add({ id: "plant.iron", category: "D", severity: "info", aggregate: agg, title: "Iron target raised 1.8×", message: "Pair beans and greens with vitamin C foods.", citationIds: ["nasem-dri", "nih-ods-iron"] });
   if (p.eatingPattern === "vegan") add({ id: "vegan.iodine", category: "D", severity: "info", aggregate: agg, title: "Iodine", message: "Few plant foods supply iodine; use iodized salt. Seaweed's iodine varies widely, so Kirby counts only foods with a measured value.", citationIds: ["nih-ods-iodine"] });

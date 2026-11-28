@@ -1,6 +1,6 @@
 # Health dimensions digest: every finding, by dimension
 
-This is the complete list of findings in [`data/health-dimensions.json`](../../data/health-dimensions.json), generated from that file. Nothing is summarized away: every graded claim, key nutrient, food category, population flag and caution is listed. For the explanation and study details, see [health-dimensions.md](health-dimensions.md). Numbers in brackets are entries in that report's source list.
+This is the complete list of findings in [`data/health-dimensions.json`](../../data/health-dimensions.json), generated from that file. Nothing is summarized away: every graded claim, key nutrient, food category, population flag and caution is listed. For the explanation and study details, see [health-dimensions.md](health-dimensions.md). For pairing, preparation, storage and food-safety tips, see [food-pairings.md](food-pairings.md). Numbers in brackets are entries in that report's source list.
 
 **Grades:** **A** means authoritative-body consensus or strong meta-analyses. **B** means consistent RCTs or large cohorts. **C** means emerging or weak evidence. ⚠ marks a contested finding.
 

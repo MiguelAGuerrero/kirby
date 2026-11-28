@@ -4,12 +4,17 @@ Written at the end of the v1 build, after the four audits (`docs/audits/`), the 
 
 ## 1. Before a public release (correctness and trust)
 
-1. **Verify the citations behind alerts.** `KIRBY_STRICT=1 npm run check:citations` currently fails on 8 unverified ids: `nasem-dri` and the NIH ODS fact sheets for vitamin A, selenium, folate, B12, omega-3, iron and iodine. `nasem-dri` backs every shortfall line, so it comes first. The research session has verified UL values; reconciling them against the 192 DRI rows still marked `recalled` clears most of the gap in one pass.
-2. **Track folic acid and preformed vitamin A (retinol) separately.** Today the folic-acid UL (1,000 µg, fortified foods and supplements) and the retinol UL (3,000 µg) are never checked. A cheap vegan basket built on fortified cereal, enriched pasta and rice reaches about 1,000 µg of folic acid. Add `folic_acid_ug` (FDC 431) and `retinol_ug` (FDC 319) to `NUTRIENTS`, apply the ULs, and read `maxGPerServing`: the schema defines it and no code uses it yet. This is data-calculations audit P1-4 and P1-5.
-3. **Add an iodine nutrient.** Iodine is not in FoodData Central SR Legacy, so the iodine alert is generic today. Use the USDA/FDA/ODS Iodine Database as a second `SourceAdapter`. That also proves the adapter design with a real second source.
-4. **Supplement doses.** v1 marks a supplement's nutrients as covered and stops there. The v1.5 supplement database should store doses, so a dose counts toward the UL (a prenatal adds about 27 mg iron and 400–800 µg folic acid) and "covered" can become "met".
-5. **Deterministic matrix builds.** The time limits make cell results depend on the machine (backend audit P0-4). For the build, use iteration or node limits instead of seconds, and diff the cells against the previous build in CI. The same issue shows at runtime: the "same input, same plan" adversarial test can drop to 74% food overlap on a loaded CPU, when stages hit their time limits. It passes reliably when run alone. Node-count limits would fix both.
-
+1. ~~**Verify the citations behind alerts.**~~ **Done.**
+   - All 425 DRI rows are read from NASEM 2019 Appendix J; the snapshot is in `data/raw/nasem-appj`, and the adapter re-checks every value.
+   - Alerts cite verified NAP/USDA sources instead of NIH ODS, and `KIRBY_STRICT=1 npm run check:citations` passes.
+   - **Still open:** the strict *data* build fails only on `fsis-foodkeeper`, because the official FSIS file returns 403 here; diff the mirror once it's reachable.
+2. ~~**Track folic acid and preformed vitamin A (retinol).**~~ **Done.** They come from FDC 431 and 319, and the 1,000 µg and 3,000 µg ULs are applied, with child values.
+3. ~~**Add an iodine nutrient.**~~ **Done.** The values come from the USDA/FDA/ODS-NIH Iodine Database Release 4.0. 49 foods are mapped, 42 of them nonzero; the other 43 are unmapped with a reason (mostly because the database only has the cooked form).
+4. ~~**Supplement doses.**~~ **Done** (SPEC §5.13): typical label doses that the user can edit.
+5. **Reproducible results: partly done.**
+   - The matrix build and tests use work-limited solves (MIP node caps), and a test shows they're exactly repeatable.
+   - The app shows the saved plan when inputs haven't changed.
+   - Interactive solves still use time limits, because a work-limited solve takes 13–19 s against 3–4 s. HiGHS has no option to cap the root's cut generation. Revisit if a later HiGHS adds one.
 6. **Vegan precomputed baskets.** In the rebuilt matrix, 59 of the 108 vegan "full" variants still miss at least one target, against 2 each for omnivore and pescatarian; 145 of 864 variants score under 80 on HEI-2020. These are only first results, and the on-device refine step re-solves with the user's real prices. Even so, find which nutrients the vegan variants miss (most likely vitamin D, calcium or iodine) and add fortified staples to the food set before tightening the build gate to require `driMet` on full variants.
 
 ## 2. Biggest product wins
@@ -57,7 +62,7 @@ Written at the end of the v1 build, after the four audits (`docs/audits/`), the 
   - pin actions by SHA and add Dependabot;
   - make the data-diff step fail the build;
   - add a matrix job that rebuilds when `data/**` or `src/engine/**` changes.
-- **`npm audit`.** The one production advisory is zod < 4.6.6 (GHSA-mrhx-c7xc-m3w5, high: memory exhaustion on oversized collections). The only untrusted input Kirby validates is an imported backup, which is now capped at 1 MB and 2,000 prices. Upgrade to zod 4 (a breaking API change across the schemas), then make the CI audit step blocking. The dev toolchain has 21 more advisories (vitest 2, playwright < 1.55.1, esbuild); none of them ship to users, but upgrade vitest and playwright together.
+- **`npm audit`.** ~~zod upgrade~~ done (4.6.7; production audit clean, CI step blocking). The one production advisory was zod < 4.6.6 (GHSA-mrhx-c7xc-m3w5, high: memory exhaustion on oversized collections). The only untrusted input Kirby validates is an imported backup, which is now capped at 1 MB and 2,000 prices. Upgrade to zod 4 (a breaking API change across the schemas), then make the CI audit step blocking. The dev toolchain has 21 more advisories (vitest 2, playwright < 1.55.1, esbuild); none of them ship to users, but upgrade vitest and playwright together.
 - **Model size guard.** Fail the engine tests if the model's non-zero count goes above a budget. The share-rule helper columns cut the non-zeros a lot, and a guard keeps a future change from undoing that.
 - **Worker pool.** The plan worker is now terminated and respawned when it's superseded. Keeping one warm spare worker would hide the HiGHS start-up cost on rapid slider moves (measure it first).
 

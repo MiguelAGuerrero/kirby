@@ -123,6 +123,7 @@ The report shows information as visuals first, with text second. It uses the vis
      - Under it: the budget bar, "$X under your $60 budget", and the price-source label (for example "est. · USDA 2023 + Kirby US averages").
      - **"First trip ≈ $X at checkout"** comes next with the amount in bold, because it is the receipt total.
      - **"Biggest cost driver: {target} (≈ +$X/week)"** opens the Nutrients tab.
+     - Under "More usual basket", when the plan spends at least $2 more than the minimum: **"The cheapest week with the same targets is about $Y. Switch to Cheapest week"**. The figure is the cost stage's optimum. For the default $60 lifter it is about $28, against about $45 for the usual basket.
      - A plan spending well under its budget is the product working, so "left" became "under your budget".
    - **[v0.5] Plants ring:** shows the plant count with no goal and no incomplete arc. It shows "of 30" only when the user opted in (§5.1).
    - **A budget bar:** "$59.94 of $60", with the budget marked as a tick and "est. · 2023 avg prices" when national averages are in use. Underneath, **"≈ $X at checkout · $Y carries over to next week"**: whole packages bought this week versus this week's share (oil, peanut butter and spices last longer than a week).
@@ -552,7 +553,7 @@ All targets are calculated per day and multiplied by the number of weeks × 7 fo
   - added oils are capped at 1.5 × the pattern's allowance;
   - fruit and vegetables have soft floors at half the pattern's amounts, pursued with micronutrients;
   - pregnant and breastfeeding omnivores and pescatarians have a soft floor of 8 oz seafood a week, inside the 12 oz cap.
-- **Budget slack:** unless "Staying under budget" is ranked first, stages after cost may spend up to the lower of 75% of the budget and 1.6 × the minimum cost, for a more usual basket. Ranking budget first keeps the strict cheapest week.
+- **Budget slack [v0.5]:** "Cheapest week" (`budgetMode: "cheapest"`) disables the slack and tightens the cost lock to 2%, so later stages can't spend back up to +25%. Before v0.5: unless "Staying under budget" is ranked first, stages after cost may spend up to the lower of 75% of the budget and 1.6 × the minimum cost, for a more usual basket. Ranking budget first keeps the strict cheapest week.
 - **No freezer:** foods sold frozen are left out.
 - **Honest budget copy:** "$X can't cover N targets" appears only when the plan spends at least 95% of the budget. If another option meets more targets within the budget, the worker uses it as the plan.
 

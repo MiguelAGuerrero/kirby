@@ -477,7 +477,9 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   const slack = (pred: (n: NutrientTarget) => boolean) =>
     t.nutrients.filter((n) => pred(n) && b.slackBy.has(n.nutrient)).map((n) => [b.slackBy.get(n.nutrient)!, 1] as [number, number]);
   const stages: Stage[] = [{ name: "feasibility", terms: b.feasibilityTerms, relTol: 0.001, absTol: 1e-4 }];
-  const budgetTol = req.budgetTolerance ?? 0.25;
+  // "Cheapest week" (SPEC v0.5) keeps the cost lock tight (2%, about the MIP gap), so later stages such as the template
+  // can't spend back up to +25%. Explicit tolerances (matrix builds, trade-off modes) keep their exact meaning.
+  const budgetTol = req.budgetTolerance ?? (req.profile.budgetMode === "cheapest" && mode === "default" ? 0.02 : 0.25);
   // When "Staying under budget" isn't the top priority, later stages (template, variety) may spend up to the lower of
   // 75% of the budget and 1.6× the minimum cost, for a more usual basket: fruit, vegetables, varied protein (persona
   // audit P1). Ranking budget first keeps the strict cheapest week. Explicit tolerances (matrix builds, trade-off

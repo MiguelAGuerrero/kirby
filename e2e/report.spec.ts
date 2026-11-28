@@ -18,13 +18,31 @@ test.describe("report", () => {
     // What each target costs arrives with the worker's last message.
     await expect(page.getByText("What your targets cost · per week")).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: /targets met/ }).click();
-    await expect(page.getByRole("tabpanel", { name: "Nutrients" }).getByText("Vitamin C", { exact: true })).toBeVisible();
+    // "Vitamin C" can also appear under "What your targets cost"; the met list comes last.
+    await expect(page.getByRole("tabpanel", { name: "Nutrients" }).getByText("Vitamin C", { exact: true }).last()).toBeVisible();
   });
 
   test("a tight budget surfaces trade-offs with costs", async ({ page }) => {
     await onboard(page, { budget: 25, weightLb: 200, training: "Strength" });
     await expect(page.getByRole("radiogroup", { name: "Trade-off" })).toBeVisible({ timeout: 90_000 });
     await expect(page.getByText("Stretch budget")).toBeVisible();
+  });
+
+  test("'More usual basket' names the cheapest week, and switching to it costs less (SPEC v0.5)", async ({ page }) => {
+    await onboard(page, { budget: 90 });
+    const glance = page.getByRole("region", { name: "At a glance" });
+    const amount = async () => Number(((await glance.getByText(/targets for \$/).textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
+    const before = await amount();
+    const hint = glance.getByText(/The cheapest week with the same targets is about \$[\d.]+/);
+    await expect(hint).toBeVisible();
+    const promised = Number(((await hint.textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
+    expect(promised).toBeLessThan(before);
+    await glance.getByRole("button", { name: "Switch to Cheapest week" }).click();
+    await waitForPlan(page);
+    const after = await amount();
+    expect(after).toBeLessThan(before);
+    expect(after).toBeLessThanOrEqual(promised * 1.05 + 0.5); // the minimum is found to the solver's gap
+    await expect(hint).toHaveCount(0);
   });
 
   test("adjusting the budget re-plans and offers undo", async ({ page }) => {
@@ -52,7 +70,9 @@ test.describe("report", () => {
     await onboard(page, { sex: "Female", lifeStage: "Pregnant", pattern: "Pescatarian", training: "None", weightLb: 150, budget: 80 });
     const names = (await groceryNames(page)).join(" | ").toLowerCase();
     expect(names).not.toContain("liver");
-    expect(names).not.toContain("albacore");
+    // Albacore is allowed in pregnancy at most one serving a week (FDA/EPA "good choice", SPEC §6): when the plan
+    // includes it, the enforced cap must be shown.
+    if (names.includes("albacore")) await expect(page.getByRole("button", { name: /Albacore kept to 1 serving a week/ })).toBeVisible();
     await expect(page.getByText(/Foods to avoid in pregnancy are left out/)).toBeVisible();
   });
 

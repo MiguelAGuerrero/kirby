@@ -31,6 +31,7 @@ test("capture screens", async ({ page }, info) => {
   await waitForPlan(page);
   await shot("10-report-groceries");
   await page.getByRole("tab", { name: "Nutrients" }).click();
+  await page.getByText("What your targets cost · per week").waitFor({ timeout: 60_000 });
   await shot("11-report-nutrients");
   await page.getByRole("button", { name: "Adjust" }).click();
   await shot("12-adjust", false);

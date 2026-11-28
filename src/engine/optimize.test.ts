@@ -149,6 +149,7 @@ describe("budget mode and the opt-in plants target (SPEC v0.5)", () => {
     const usual = await plan({ profile: { ...p, budgetMode: "usual" }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
     const cheapest = await plan({ profile: { ...p, budgetMode: "cheapest" }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
     expect(cheapest.targetsMet).toBe(usual.targetsMet);
-    expect(cheapest.totals.cost).toBeLessThanOrEqual(usual.totals.cost + 0.01);
+    // Within the cost stage's 3% MIP gap: both find the minimum only to that precision.
+    expect(cheapest.totals.cost).toBeLessThanOrEqual(usual.totals.cost * 1.03 + 0.01);
   });
 });

@@ -1,0 +1,423 @@
+# Kirby curated food set (SPEC §8). One entry per food; scripts/build-data.ts joins each entry with its FDC record
+# (data/canonical/nutrients.json, from the SR Legacy snapshot) and writes public/data/foods.v1.json.
+#
+# Field shorthands (expanded by scripts/lib/curated.ts):
+#   units:     [[label, grams as purchased, kind], ...]       kind: weight | item | package | volume
+#   refuse:    % of the purchased weight not eaten (peel, core, bone, can liquid). Curated estimate: FDC's SR Legacy CSV
+#              does not carry the SR28 refuse field. Edible grams = units.grams × (1 − refuse/100).
+#   caps:      [minServingG, maxGPerDay] (+ optional week: / serving: keys under capsExtra)
+#   shelf:     shelf days as stored (fridge / pantry / freezer); frozenAlt / cannedAlt name another food id
+#   pat:       eating patterns: all | veg (omnivore, pescatarian, vegetarian) | pesc (omnivore, pescatarian) | omni
+#   allergens / cross: FALCPA major allergens contained / commonly on "may contain" labels
+#   eq:        grams of this food (edible, as bought: raw, dry or canned) per 1 DGA cup-eq or oz-eq of a template group.
+#              Build converts to equivalents per 100 g. Oils are in grams (eq 1 → 100 g oils per 100 g).
+#              Definitions: DGA 2020-2025 Table A3-2 footnote c (1 cup veg/fruit = 1 cup raw or cooked, 2 cups leafy
+#              greens, ½ cup dried fruit; 1 oz-eq grain = 1 oz dry rice/pasta/cereal or 1 oz slice bread; dairy 1 cup milk/
+#              yogurt/fortified soymilk or 1½ oz natural cheese; protein 1 oz-eq = 1 oz cooked lean meat/poultry/seafood,
+#              1 egg, ¼ cup cooked beans or tofu, 1 tbsp nut/seed butter, ½ oz nuts/seeds). Cup weights come from the FDC
+#              portion table of the same record unless eqNote says otherwise.
+#              eqStatus: derived (DGA definition × FDC portion weight) | estimate (a curated factor such as a cooking yield).
+#              Beans, peas, lentils count ONLY in "legumes" (cup-eq, vegetable subgroup), never also as protein oz-eq.
+#              red_processed_meat is a tracking subset of meat_poultry (no DGA target of its own): red and processed meats
+#              carry the same oz-eq in both. Eggs carry "eggs"; templates without an eggs row (US-style, Mediterranean-style
+#              Table A3-2/A3-5 combine "Meats, Poultry, Eggs") should credit eggs to meat_poultry.
+#   sugar:     added sugars g/100 g (curated estimate; SR Legacy has no added-sugar field). Default 0.
+#   price:     [amount USD, unit label] — curated US national estimate, observed 2026-11 (ERS/BLS not reachable from the
+#              build environment). Always shown as "national average estimate".
+#   pq:        protein quality: complete (animal, soy) | plant
+foods:
+  # ---------------- poultry, meat, eggs ----------------
+  - { id: chicken-breast, name: "Chicken breast, boneless skinless, raw", fdcId: 171077, group: protein,
+      units: [[lb, 453.6, weight], ["family pack (3 lb)", 1361, package]], refuse: 0, caps: [85, 450], shelf: 3,
+      pat: omni, allergens: [], eq: { meat_poultry: 37.8 }, eqStatus: estimate, eqNote: "1 oz cooked = 1 oz-eq; raw-to-cooked yield 0.75",
+      price: [4.29, lb], pq: complete }
+  - { id: chicken-thigh, name: "Chicken thighs, boneless skinless, raw", fdcId: 173627, group: protein,
+      units: [[lb, 453.6, weight], ["family pack (3 lb)", 1361, package]], refuse: 0, caps: [85, 450], shelf: 3,
+      pat: omni, allergens: [], eq: { meat_poultry: 39.4 }, eqStatus: estimate, eqNote: "1 oz cooked = 1 oz-eq; raw-to-cooked yield 0.72",
+      price: [3.49, lb], pq: complete }
+  - { id: ground-turkey-93, name: "Ground turkey, 93% lean, raw", fdcId: 172850, group: protein,
+      units: [["1-lb package", 453.6, package]], refuse: 0, caps: [85, 450], shelf: 2,
+      pat: omni, allergens: [], eq: { meat_poultry: 37.6 }, eqNote: "FDC portion: 4 oz raw cooks to 85 g (yield 0.75)",
+      price: [4.99, "1-lb package"], pq: complete }
+  - { id: ground-beef-90, name: "Ground beef, 90% lean, raw", fdcId: 174030, group: protein,
+      units: [[lb, 453.6, weight]], refuse: 0, caps: [85, 340], shelf: 2,
+      pat: omni, allergens: [], redMeat: true, eq: { meat_poultry: 37.8, red_processed_meat: 37.8 }, eqStatus: estimate, eqNote: "raw-to-cooked yield 0.75",
+      price: [6.49, lb], pq: complete }
+  - { id: pork-loin-chops, name: "Pork loin chops, boneless, raw", fdcId: 168286, group: protein,
+      units: [[lb, 453.6, weight]], refuse: 3, caps: [85, 340], shelf: 3,
+      pat: omni, allergens: [], redMeat: true, eq: { meat_poultry: 35.4, red_processed_meat: 35.4 }, eqStatus: estimate, eqNote: "raw-to-cooked yield 0.80",
+      price: [4.29, lb], pq: complete }
+  - { id: ham-deli, name: "Ham, sliced deli meat", fdcId: 173863, group: protein,
+      units: [["9-oz package", 255, package]], refuse: 0, caps: [28, 113], shelf: 5,
+      pat: omni, allergens: [], redMeat: true, processedMeat: true, pregnancyCaution: true,
+      eq: { meat_poultry: 28.35, red_processed_meat: 28.35 }, eqNote: "ready to eat: 1 oz = 1 oz-eq", sugar: 1.0,
+      price: [4.49, "9-oz package"], pq: complete }
+  - { id: beef-liver, name: "Beef liver, raw", fdcId: 169451, group: protein,
+      units: [[lb, 453.6, weight]], refuse: 0, caps: [56, 85], capsExtra: { serving: 85, week: 170 }, shelf: 2,
+      pat: omni, allergens: [], redMeat: true, liver: true, pregnancyCaution: true,
+      eq: { meat_poultry: 35.4, red_processed_meat: 35.4 }, eqStatus: estimate, eqNote: "organ meats count as meat; raw-to-cooked yield 0.80",
+      price: [3.99, lb], pq: complete }
+  - { id: eggs, name: "Eggs, large", fdcId: 171287, group: protein,
+      units: [["dozen large", 680, package], ["large egg", 57, item]], refuse: 12, caps: [50, 200], shelf: 35,
+      pat: veg, allergens: [egg], eq: { eggs: 50 }, eqNote: "1 egg = 1 oz-eq; FDC portion 1 large = 50 g edible; refuse = shell",
+      price: [3.49, "dozen large"], pq: complete }
+
+  # ---------------- seafood (FDA/EPA Advice about Eating Fish categories) ----------------
+  - { id: tuna-light-canned, name: "Tuna, canned light, in water", fdcId: 173709, group: protein,
+      units: [["5-oz can", 142, package]], refuse: 20, caps: [56, 170], shelf: 730,
+      pat: pesc, allergens: [fish], fishMercury: best, eq: { seafood: 28.35 }, eqNote: "canned, drained: 1 oz = 1 oz-eq; refuse = packing water",
+      price: [1.29, "5-oz can"], pq: complete }
+  - { id: tuna-albacore-canned, name: "Tuna, canned albacore (white), in water", fdcId: 175158, group: protein,
+      units: [["5-oz can", 142, package]], refuse: 20, caps: [56, 113], capsExtra: { week: 113 }, shelf: 730,
+      pat: pesc, allergens: [fish], fishMercury: good, eq: { seafood: 28.35 }, eqNote: "canned, drained: 1 oz = 1 oz-eq",
+      price: [2.29, "5-oz can"], pq: complete }
+  - { id: salmon-canned, name: "Salmon, canned pink (with bones)", fdcId: 175175, group: protein,
+      units: [["14.75-oz can", 418, package]], refuse: 15, caps: [56, 225], shelf: 730,
+      pat: pesc, allergens: [fish], fishMercury: best, eq: { seafood: 28.35 }, eqNote: "canned, drained: 1 oz = 1 oz-eq",
+      price: [4.99, "14.75-oz can"], pq: complete }
+  - { id: sardines-canned, name: "Sardines, canned in oil (with bones)", fdcId: 175139, group: protein,
+      units: [["3.75-oz can", 106, package]], refuse: 13, caps: [46, 184], shelf: 730,
+      pat: pesc, allergens: [fish], fishMercury: best, eq: { seafood: 28.35 }, eqNote: "FDC portion: 1 can (3.75 oz) = 92 g drained",
+      price: [1.99, "3.75-oz can"], pq: complete }
+  - { id: tilapia-frozen, name: "Tilapia fillets, frozen, raw", fdcId: 175176, group: protein,
+      units: [["2-lb bag", 907, package]], refuse: 0, caps: [85, 340], shelf: 180,
+      pat: pesc, allergens: [fish], fishMercury: best, eq: { seafood: 35.4 }, eqStatus: estimate, eqNote: "raw-to-cooked yield 0.80",
+      price: [8.99, "2-lb bag"], pq: complete }
+  - { id: cod-frozen, name: "Cod fillets, frozen, raw", fdcId: 171955, group: protein,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [85, 340], shelf: 180,
+      pat: pesc, allergens: [fish], fishMercury: best, eq: { seafood: 35.4 }, eqStatus: estimate, eqNote: "raw-to-cooked yield 0.80",
+      price: [7.99, "1-lb bag"], pq: complete }
+  - { id: shrimp-frozen, name: "Shrimp, frozen, peeled, raw", fdcId: 174210, group: protein,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [85, 340], shelf: 180,
+      pat: pesc, allergens: [shellfish], fishMercury: best, eq: { seafood: 33.4 }, eqStatus: estimate, eqNote: "raw-to-cooked yield 0.85",
+      price: [8.99, "1-lb bag"], pq: complete }
+
+  # ---------------- dairy and fortified soy beverage ----------------
+  - { id: milk-1pct, name: "Milk, low-fat (1%), vitamins A and D added", fdcId: 170872, group: dairy,
+      units: [[gallon, 3904, volume], ["half gallon", 1952, volume]], refuse: 0, caps: [120, 1000], shelf: 10,
+      pat: veg, allergens: [milk], fortified: [vit_d_ug, vit_a_ug], eq: { dairy: 244 }, eqNote: "FDC portion 1 cup = 244 g",
+      price: [3.99, gallon], pq: complete }
+  - { id: greek-yogurt-nonfat, name: "Greek yogurt, plain, nonfat", fdcId: 170894, group: dairy,
+      units: [["32-oz tub", 907, package]], refuse: 0, caps: [100, 500], shelf: 21,
+      pat: veg, allergens: [milk], eq: { dairy: 227 }, eqStatus: estimate, eqNote: "1 cup strained yogurt ≈ 227 g (FDC: 6-oz container = 170 g ≈ ¾ cup)",
+      price: [5.49, "32-oz tub"], pq: complete }
+  - { id: yogurt-plain-lowfat, name: "Yogurt, plain, low-fat", fdcId: 170886, group: dairy,
+      units: [["32-oz tub", 907, package]], refuse: 0, caps: [100, 500], shelf: 21,
+      pat: veg, allergens: [milk], eq: { dairy: 245 }, eqNote: "FDC portion 1 cup = 245 g",
+      price: [3.49, "32-oz tub"], pq: complete }
+  - { id: cheddar, name: "Cheese, cheddar, pasteurized", fdcId: 173414, group: dairy,
+      units: [["8-oz block", 227, package]], refuse: 0, caps: [14, 85], shelf: 42,
+      pat: veg, allergens: [milk], eq: { dairy: 42.5 }, eqNote: "1½ oz natural cheese = 1 cup-eq",
+      price: [2.99, "8-oz block"], pq: complete }
+  - { id: mozzarella-part-skim, name: "Cheese, mozzarella, part-skim, pasteurized", fdcId: 170847, group: dairy,
+      units: [["8-oz package", 227, package]], refuse: 0, caps: [14, 85], shelf: 21,
+      pat: veg, allergens: [milk], eq: { dairy: 42.5 }, eqNote: "1½ oz natural cheese = 1 cup-eq",
+      price: [2.79, "8-oz package"], pq: complete }
+  - { id: cottage-cheese-1pct, name: "Cottage cheese, low-fat (1%), pasteurized", fdcId: 173417, group: dairy,
+      units: [["16-oz tub", 454, package]], refuse: 0, caps: [100, 450], shelf: 10,
+      pat: veg, allergens: [milk], eq: { dairy: 452 }, eqStatus: estimate, eqNote: "FPED-style: 2 cups cottage cheese = 1 cup-eq (lower calcium); FDC 1 cup = 226 g",
+      price: [2.99, "16-oz tub"], pq: complete }
+  - { id: soy-milk-fortified, name: "Soy milk, fortified (calcium, vitamins A, D, B12)", fdcId: 172456, group: legume,
+      units: [["half gallon", 1944, volume], ["32-oz carton", 972, volume]], refuse: 0, caps: [120, 1000], shelf: 10,
+      pat: all, allergens: [soy], plantKey: soy, fortified: [calcium_mg, vit_d_ug, vit_b12_ug, vit_a_ug],
+      eq: { dairy: 243 }, eqNote: "DGA counts fortified soy beverage as dairy; FDC portion 1 cup = 243 g", sugar: 2.5,
+      price: [3.29, "half gallon"], pq: complete }
+
+  # ---------------- legumes and soy ----------------
+  - { id: lentils-dry, name: "Lentils, dry", fdcId: 172420, group: legume,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      pat: all, allergens: [], plantKey: lentil, eq: { legumes: 77 }, eqStatus: estimate, eqNote: "1 cup dry (192 g) yields ~2.5 cups cooked",
+      price: [1.69, "1-lb bag"], pq: plant }
+  - { id: black-beans-dry, name: "Black beans, dry", fdcId: 173734, group: legume,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      pat: all, allergens: [], plantKey: black-bean, eq: { legumes: 70.5 }, eqStatus: estimate, eqNote: "1 cup dry (194 g) yields ~2.75 cups cooked",
+      price: [1.79, "1-lb bag"], pq: plant }
+  - { id: black-beans-canned, name: "Black beans, canned", fdcId: 175188, group: legume,
+      units: [["15-oz can", 425, package]], refuse: 0, caps: [120, 500], shelf: 730,
+      pat: all, allergens: [], plantKey: black-bean, eq: { legumes: 240 }, eqStatus: estimate, eqNote: "record is solids and liquid; FDC 1 cup = 240 g counted as 1 cup-eq",
+      price: [1.09, "15-oz can"], pq: plant }
+  - { id: chickpeas-dry, name: "Chickpeas (garbanzo beans), dry", fdcId: 173756, group: legume,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      pat: all, allergens: [], plantKey: chickpea, eq: { legumes: 72.7 }, eqStatus: estimate, eqNote: "1 cup dry (200 g) yields ~2.75 cups cooked",
+      price: [1.99, "1-lb bag"], pq: plant }
+  - { id: chickpeas-canned, name: "Chickpeas (garbanzo beans), canned, drained", fdcId: 173800, group: legume,
+      units: [["15.5-oz can", 439, package]], refuse: 42, caps: [80, 400], shelf: 730,
+      pat: all, allergens: [], plantKey: chickpea, eq: { legumes: 164 }, eqStatus: estimate, eqNote: "FDC: 1 can drained = 253 g (~1.5 cups); refuse = can liquid",
+      price: [1.19, "15.5-oz can"], pq: plant }
+  - { id: kidney-beans-canned, name: "Kidney beans, canned, drained", fdcId: 174285, group: legume,
+      units: [["15.5-oz can", 439, package]], refuse: 39, caps: [80, 400], shelf: 730,
+      pat: all, allergens: [], plantKey: kidney-bean, eq: { legumes: 177 }, eqStatus: estimate, eqNote: "FDC: 1 can drained = 266 g (~1.5 cups); refuse = can liquid",
+      price: [1.09, "15.5-oz can"], pq: plant }
+  - { id: pinto-beans-dry, name: "Pinto beans, dry", fdcId: 175199, group: legume,
+      units: [["2-lb bag", 907, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      pat: all, allergens: [], plantKey: pinto-bean, eq: { legumes: 70.2 }, eqStatus: estimate, eqNote: "1 cup dry (193 g) yields ~2.75 cups cooked",
+      price: [2.99, "2-lb bag"], pq: plant }
+  - { id: split-peas-dry, name: "Split peas, dry", fdcId: 172428, group: legume,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      pat: all, allergens: [], plantKey: pea, eq: { legumes: 81.7 }, eqStatus: estimate, eqNote: "1 cup dry (196 g) yields ~2.4 cups cooked",
+      price: [1.49, "1-lb bag"], pq: plant }
+  - { id: tofu-firm, name: "Tofu, firm (calcium-set)", fdcId: 172475, group: legume,
+      units: [["14-oz block", 397, package]], refuse: 0, caps: [80, 400], shelf: 7,
+      pat: all, allergens: [soy], plantKey: soy, eq: { soy: 63 }, eqNote: "¼ cup tofu = 1 oz-eq; FDC ½ cup = 126 g",
+      price: [2.29, "14-oz block"], pq: complete }
+  - { id: tempeh, name: "Tempeh", fdcId: 174272, group: legume,
+      units: [["8-oz package", 227, package]], refuse: 0, caps: [50, 250], shelf: 14,
+      pat: all, allergens: [soy], cross: [wheat], plantKey: soy, eq: { soy: 28.35 }, eqStatus: estimate, eqNote: "FPED-style: 1 oz tempeh = 1 oz-eq",
+      price: [3.49, "8-oz package"], pq: complete }
+  - { id: edamame-frozen, name: "Edamame, shelled, frozen", fdcId: 168410, group: legume,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 300], shelf: 240,
+      pat: all, allergens: [soy], plantKey: soy, eq: { legumes: 118 }, eqNote: "DGA lists edamame under beans, peas, lentils; FDC 1 cup = 118 g",
+      price: [2.99, "12-oz bag"], pq: complete }
+
+  # ---------------- nuts and seeds ----------------
+  - { id: peanut-butter, name: "Peanut butter, smooth, salted", fdcId: 174266, group: nut-seed,
+      units: [["16-oz jar", 454, package]], refuse: 0, caps: [16, 64], shelf: 180,
+      pat: all, allergens: [peanut], cross: [tree_nut], plantKey: peanut, eq: { nuts_seeds: 16 }, eqNote: "1 tbsp = 1 oz-eq; FDC 2 tbsp = 32 g", sugar: 3.0,
+      price: [2.79, "16-oz jar"], pq: plant }
+  - { id: peanuts-dry-roasted, name: "Peanuts, dry-roasted, unsalted", fdcId: 173806, group: nut-seed,
+      units: [["16-oz jar", 454, package]], refuse: 0, caps: [14, 60], shelf: 180,
+      pat: all, allergens: [peanut], cross: [tree_nut], plantKey: peanut, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
+      price: [3.49, "16-oz jar"], pq: plant }
+  - { id: almonds, name: "Almonds, raw, unsalted", fdcId: 170567, group: nut-seed,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [14, 60], shelf: 180,
+      pat: all, allergens: [tree_nut], cross: [peanut], plantKey: almond, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
+      price: [6.99, "16-oz bag"], pq: plant }
+  - { id: walnuts, name: "Walnuts, English, unsalted", fdcId: 170187, group: nut-seed,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [14, 60], shelf: 180,
+      pat: all, allergens: [tree_nut], cross: [peanut], plantKey: walnut, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
+      price: [7.49, "16-oz bag"], pq: plant }
+  - { id: sunflower-seeds, name: "Sunflower seed kernels, dry-roasted, unsalted", fdcId: 170563, group: nut-seed,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [14, 60], shelf: 180,
+      pat: all, allergens: [], cross: [peanut, tree_nut], plantKey: sunflower, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
+      price: [3.99, "16-oz bag"], pq: plant }
+  - { id: pumpkin-seeds, name: "Pumpkin seed kernels (pepitas), unsalted", fdcId: 170556, group: nut-seed,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [14, 60], shelf: 180,
+      pat: all, allergens: [], cross: [peanut, tree_nut], plantKey: pumpkin-seed, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
+      price: [5.99, "12-oz bag"], pq: plant }
+  - { id: chia-seeds, name: "Chia seeds", fdcId: 170554, group: nut-seed,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [7, 30], shelf: 365,
+      pat: all, allergens: [], plantKey: chia, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
+      price: [4.99, "12-oz bag"], pq: plant }
+  - { id: flaxseed-ground, name: "Flaxseed, ground", fdcId: 169414, group: nut-seed,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [7, 30], shelf: 90,
+      pat: all, allergens: [], plantKey: flax, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
+      price: [3.99, "16-oz bag"], pq: plant }
+  - { id: brazil-nuts, name: "Brazil nuts (1-2 a day covers selenium)", fdcId: 170569, group: nut-seed,
+      units: [["8-oz bag", 227, package]], refuse: 0, caps: [5, 10], shelf: 180,
+      pat: all, allergens: [tree_nut], cross: [peanut], plantKey: brazil-nut, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
+      price: [5.99, "8-oz bag"], pq: plant }
+  - { id: tahini, name: "Tahini (sesame seed butter)", fdcId: 170189, group: nut-seed,
+      units: [["16-oz jar", 454, package]], refuse: 0, caps: [15, 45], shelf: 180,
+      pat: all, allergens: [sesame], cross: [peanut, tree_nut], plantKey: sesame, eq: { nuts_seeds: 15 }, eqNote: "1 tbsp seed butter = 1 oz-eq; FDC 1 tbsp = 15 g",
+      price: [6.99, "16-oz jar"], pq: plant }
+
+  # ---------------- grains ----------------
+  - { id: oats-rolled, name: "Oats, rolled or quick (check gluten-free label if needed)", fdcId: 173904, group: grain,
+      units: [["42-oz canister", 1191, package], ["18-oz canister", 510, package]], refuse: 0, caps: [40, 160], shelf: 365,
+      pat: all, allergens: [], cross: [wheat], plantKey: oat, eq: { grain_whole: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
+      price: [4.79, "42-oz canister"], pq: plant }
+  - { id: brown-rice, name: "Brown rice, long-grain, dry", fdcId: 169703, group: grain,
+      units: [["2-lb bag", 907, package]], refuse: 0, caps: [45, 250], shelf: 180,
+      pat: all, allergens: [], plantKey: rice, eq: { grain_whole: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
+      price: [2.99, "2-lb bag"], pq: plant }
+  - { id: white-rice-enriched, name: "White rice, long-grain, enriched, dry", fdcId: 168877, group: grain,
+      units: [["5-lb bag", 2268, package], ["2-lb bag", 907, package]], refuse: 0, caps: [45, 250], shelf: 730,
+      pat: all, allergens: [], plantKey: rice, fortified: [iron_mg, thiamin_mg, niacin_mg, folate_ug], eq: { grain_refined: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
+      price: [4.99, "5-lb bag"], pq: plant }
+  - { id: whole-wheat-bread, name: "Bread, 100% whole-wheat", fdcId: 172688, group: grain,
+      units: [["20-oz loaf", 567, package], [slice, 32, item]], refuse: 0, caps: [32, 200], shelf: 7,
+      pat: all, allergens: [wheat], cross: [soy, sesame, milk], plantKey: wheat, eq: { grain_whole: 28.35 }, eqNote: "1 oz slice = 1 oz-eq", sugar: 4.0,
+      price: [3.49, "20-oz loaf"], pq: plant }
+  - { id: white-bread-enriched, name: "Bread, white, enriched", fdcId: 174924, group: grain,
+      units: [["20-oz loaf", 567, package], [slice, 29, item]], refuse: 0, caps: [29, 200], shelf: 7,
+      pat: all, allergens: [wheat], cross: [soy, sesame, milk], plantKey: wheat, fortified: [iron_mg, thiamin_mg, riboflavin_mg, niacin_mg, folate_ug],
+      eq: { grain_refined: 28.35 }, eqNote: "1 oz slice = 1 oz-eq", sugar: 5.0,
+      price: [1.99, "20-oz loaf"], pq: plant }
+  - { id: whole-wheat-pasta, name: "Pasta, whole-wheat, dry", fdcId: 169738, group: grain,
+      units: [["16-oz box", 454, package]], refuse: 0, caps: [56, 200], shelf: 730,
+      pat: all, allergens: [wheat], cross: [egg], plantKey: wheat, eq: { grain_whole: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
+      price: [1.79, "16-oz box"], pq: plant }
+  - { id: pasta-enriched, name: "Pasta, enriched, dry", fdcId: 169736, group: grain,
+      units: [["16-oz box", 454, package]], refuse: 0, caps: [56, 200], shelf: 730,
+      pat: all, allergens: [wheat], cross: [egg], plantKey: wheat, fortified: [iron_mg, thiamin_mg, riboflavin_mg, niacin_mg, folate_ug],
+      eq: { grain_refined: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
+      price: [1.39, "16-oz box"], pq: plant }
+  - { id: fortified-cereal, name: "Breakfast cereal, whole-grain oat O's, fortified (check gluten-free label if needed)", fdcId: 173884, group: grain,
+      units: [["12-oz box", 340, package]], refuse: 0, caps: [28, 112], shelf: 180,
+      pat: all, allergens: [], cross: [wheat], plantKey: oat,
+      fortified: [iron_mg, zinc_mg, calcium_mg, folate_ug, vit_b12_ug, vit_d_ug, vit_a_ug, vit_c_mg, thiamin_mg, riboflavin_mg, niacin_mg, vit_b6_mg],
+      eq: { grain_whole: 28 }, eqNote: "1 oz (about 1 cup) ready-to-eat cereal = 1 oz-eq; FDC 1 cup = 28 g", sugar: 3.6,
+      price: [4.29, "12-oz box"], pq: plant }
+  - { id: corn-tortillas, name: "Tortillas, corn", fdcId: 175036, group: grain,
+      units: [["30-count package", 720, package], [tortilla, 24, item]], refuse: 0, caps: [24, 200], shelf: 14,
+      pat: all, allergens: [], cross: [wheat], plantKey: corn, eq: { grain_refined: 28.35 }, eqNote: "DGA lists masa among refined grains; 1 oz = 1 oz-eq",
+      price: [2.99, "30-count package"], pq: plant }
+  - { id: quinoa, name: "Quinoa, dry", fdcId: 168874, group: grain,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [45, 200], shelf: 365,
+      pat: all, allergens: [], plantKey: quinoa, eq: { grain_whole: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
+      price: [4.49, "12-oz bag"], pq: plant }
+  - { id: bulgur, name: "Bulgur (cracked wheat), dry", fdcId: 170688, group: grain,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [45, 200], shelf: 365,
+      pat: all, allergens: [wheat], plantKey: wheat, eq: { grain_whole: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
+      price: [3.49, "16-oz bag"], pq: plant }
+
+  # ---------------- vegetables ----------------
+  - { id: potatoes, name: "Potatoes, russet", fdcId: 170027, group: vegetable,
+      units: [["5-lb bag", 2268, package], [lb, 453.6, weight]], refuse: 2, caps: [100, 600], shelf: 30,
+      pat: all, allergens: [], plantKey: potato, eq: { veg_starchy: 150 }, eqNote: "FDC ½ cup diced = 75 g",
+      price: [4.49, "5-lb bag"] }
+  - { id: sweet-potatoes, name: "Sweet potatoes", fdcId: 168482, group: vegetable,
+      units: [[lb, 453.6, weight], [medium, 150, item]], refuse: 20, caps: [100, 500], shelf: 21,
+      pat: all, allergens: [], plantKey: sweet-potato, eq: { veg_red_orange: 133 }, eqNote: "FDC 1 cup cubes = 133 g",
+      price: [1.29, lb] }
+  - { id: cabbage, name: "Cabbage, green", fdcId: 169975, group: vegetable,
+      units: [[head, 908, item], [lb, 453.6, weight]], refuse: 20, caps: [50, 400], shelf: 30,
+      pat: all, allergens: [], plantKey: cabbage, eq: { veg_other: 89 }, eqNote: "FDC 1 cup chopped = 89 g",
+      price: [1.79, head] }
+  - { id: carrots, name: "Carrots", fdcId: 170393, group: vegetable,
+      units: [["2-lb bag", 907, package]], refuse: 11, caps: [50, 400], shelf: 28,
+      pat: all, allergens: [], plantKey: carrot, eq: { veg_red_orange: 128 }, eqNote: "FDC 1 cup chopped = 128 g",
+      price: [1.99, "2-lb bag"] }
+  - { id: onions, name: "Onions, yellow", fdcId: 170000, group: vegetable,
+      units: [["3-lb bag", 1361, package], [medium, 123, item]], refuse: 10, caps: [30, 300], shelf: 30,
+      pat: all, allergens: [], plantKey: onion, eq: { veg_other: 160 }, eqNote: "FDC 1 cup chopped = 160 g",
+      price: [3.49, "3-lb bag"] }
+  - { id: garlic, name: "Garlic", fdcId: 169230, group: vegetable,
+      units: [[head, 50, item]], refuse: 13, caps: [3, 6], shelf: 60,
+      pat: all, allergens: [], plantKey: garlic, eq: { veg_other: 136 }, eqNote: "FDC 1 cup = 136 g",
+      price: [0.59, head] }
+  - { id: broccoli-frozen, name: "Broccoli, frozen, chopped", fdcId: 169968, group: vegetable,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 400], shelf: 240,
+      pat: all, allergens: [], plantKey: broccoli, eq: { veg_dark_green: 156 }, eqNote: "FDC 1 cup = 156 g",
+      price: [1.79, "12-oz bag"] }
+  - { id: spinach-fresh, name: "Spinach, fresh (bagged)", fdcId: 168462, group: vegetable,
+      units: [["10-oz bag", 284, package]], refuse: 0, caps: [30, 300], shelf: 5, frozenAlt: spinach-frozen,
+      pat: all, allergens: [], plantKey: spinach, eq: { veg_dark_green: 60 }, eqNote: "2 cups leafy greens = 1 cup-eq; FDC 1 cup = 30 g",
+      price: [3.49, "10-oz bag"] }
+  - { id: spinach-frozen, name: "Spinach, frozen, chopped", fdcId: 169287, group: vegetable,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 300], shelf: 240,
+      pat: all, allergens: [], plantKey: spinach, eq: { veg_dark_green: 156 }, eqNote: "FDC 1 cup = 156 g",
+      price: [1.79, "12-oz bag"] }
+  - { id: kale, name: "Kale, fresh", fdcId: 168421, group: vegetable,
+      units: [[bunch, 250, item]], refuse: 30, caps: [40, 200], shelf: 5, frozenAlt: collards-frozen,
+      pat: all, allergens: [], plantKey: kale, eq: { veg_dark_green: 42 }, eqNote: "2 cups leafy greens = 1 cup-eq; FDC 1 cup = 21 g",
+      price: [1.99, bunch] }
+  - { id: collards-frozen, name: "Collard greens, frozen, chopped", fdcId: 170408, group: vegetable,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [75, 300], shelf: 240,
+      pat: all, allergens: [], plantKey: collards, eq: { veg_dark_green: 170 }, eqStatus: estimate, eqNote: "1 cup cooked from frozen ≈ 170 g",
+      price: [1.99, "16-oz bag"] }
+  - { id: romaine, name: "Romaine lettuce", fdcId: 169247, group: vegetable,
+      units: [["3-pack hearts", 567, package], [head, 626, item]], refuse: 6, caps: [47, 300], shelf: 7,
+      pat: all, allergens: [], plantKey: lettuce, eq: { veg_dark_green: 94 }, eqNote: "2 cups leafy greens = 1 cup-eq; FDC 1 cup shredded = 47 g",
+      price: [3.49, "3-pack hearts"] }
+  - { id: bell-pepper-red, name: "Bell pepper, red", fdcId: 170108, group: vegetable,
+      units: [[large, 164, item]], refuse: 18, caps: [50, 300], shelf: 7,
+      pat: all, allergens: [], plantKey: bell-pepper, eq: { veg_red_orange: 149 }, eqNote: "FDC 1 cup chopped = 149 g",
+      price: [1.29, large] }
+  - { id: bell-pepper-green, name: "Bell pepper, green", fdcId: 170427, group: vegetable,
+      units: [[large, 164, item]], refuse: 18, caps: [50, 300], shelf: 7,
+      pat: all, allergens: [], plantKey: bell-pepper, eq: { veg_other: 149 }, eqNote: "FDC 1 cup chopped = 149 g",
+      price: [0.89, large] }
+  - { id: tomatoes-canned, name: "Tomatoes, canned, in juice", fdcId: 170051, group: vegetable,
+      units: [["28-oz can", 794, package], ["14.5-oz can", 411, package]], refuse: 0, caps: [60, 480], shelf: 730,
+      pat: all, allergens: [], plantKey: tomato, eq: { veg_red_orange: 240 }, eqNote: "FDC 1 cup = 240 g",
+      price: [1.99, "28-oz can"] }
+  - { id: tomatoes-fresh, name: "Tomatoes, fresh", fdcId: 170457, group: vegetable,
+      units: [[lb, 453.6, weight], [medium, 123, item]], refuse: 5, caps: [60, 400], shelf: 5, cannedAlt: tomatoes-canned,
+      pat: all, allergens: [], plantKey: tomato, eq: { veg_red_orange: 180 }, eqNote: "FDC 1 cup chopped = 180 g",
+      price: [1.99, lb] }
+  - { id: pumpkin-canned, name: "Pumpkin puree, canned", fdcId: 168450, group: vegetable,
+      units: [["15-oz can", 425, package]], refuse: 0, caps: [60, 400], shelf: 730,
+      pat: all, allergens: [], plantKey: pumpkin, eq: { veg_red_orange: 245 }, eqNote: "FDC 1 cup = 245 g",
+      price: [2.29, "15-oz can"] }
+  - { id: mixed-vegetables-frozen, name: "Mixed vegetables, frozen (carrots, corn, peas, green beans)", fdcId: 170471, group: vegetable,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 400], shelf: 240,
+      pat: all, allergens: [], plantKey: mixed-vegetables, eq: { veg_red_orange: 450, veg_starchy: 300, veg_other: 540 }, eqStatus: estimate,
+      eqNote: "1 cup ≈ 135 g split ~30% carrots, ~45% corn/peas/limas, ~25% green beans",
+      price: [1.49, "12-oz bag"] }
+  - { id: peas-frozen, name: "Green peas, frozen", fdcId: 170016, group: vegetable,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 300], shelf: 240,
+      pat: all, allergens: [], plantKey: green-pea, eq: { veg_starchy: 134 }, eqNote: "FDC 1 cup = 134 g",
+      price: [1.49, "12-oz bag"], pq: plant }
+  - { id: corn-frozen, name: "Sweet corn, frozen", fdcId: 168398, group: vegetable,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 300], shelf: 240,
+      pat: all, allergens: [], plantKey: corn, eq: { veg_starchy: 136 }, eqNote: "FDC 1 cup = 136 g",
+      price: [1.49, "12-oz bag"] }
+  - { id: green-beans-frozen, name: "Green beans, frozen", fdcId: 169962, group: vegetable,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 400], shelf: 240,
+      pat: all, allergens: [], plantKey: green-bean, eq: { veg_other: 121 }, eqNote: "FDC 1 cup = 121 g",
+      price: [1.49, "12-oz bag"] }
+  - { id: zucchini, name: "Zucchini", fdcId: 169291, group: vegetable,
+      units: [[lb, 453.6, weight], [medium, 196, item]], refuse: 5, caps: [60, 400], shelf: 5,
+      pat: all, allergens: [], plantKey: zucchini, eq: { veg_other: 124 }, eqNote: "FDC 1 cup chopped = 124 g",
+      price: [1.49, lb] }
+  - { id: cucumber, name: "Cucumber", fdcId: 168409, group: vegetable,
+      units: [[cucumber, 301, item]], refuse: 3, caps: [50, 400], shelf: 7,
+      pat: all, allergens: [], plantKey: cucumber, eq: { veg_other: 104 }, eqNote: "FDC ½ cup slices = 52 g",
+      price: [0.79, cucumber] }
+  - { id: mushrooms-white, name: "Mushrooms, white button", fdcId: 169251, group: vegetable,
+      units: [["8-oz package", 227, package]], refuse: 3, caps: [35, 300], shelf: 5,
+      pat: all, allergens: [], plantKey: mushroom, eq: { veg_other: 70 }, eqNote: "FDC 1 cup pieces = 70 g",
+      price: [2.29, "8-oz package"] }
+  - { id: avocado, name: "Avocado, Hass", fdcId: 171706, group: vegetable,
+      units: [[avocado, 200, item]], refuse: 32, caps: [50, 200], shelf: 4,
+      pat: all, allergens: [], plantKey: avocado, eq: { veg_other: 150 }, eqStatus: estimate, eqNote: "1 cup cubed ≈ 150 g (FDC: fruit without skin and seed = 136 g)",
+      price: [1.29, avocado] }
+
+  # ---------------- fruit ----------------
+  - { id: bananas, name: "Bananas", fdcId: 173944, group: fruit,
+      units: [[lb, 453.6, weight], [medium, 185, item]], refuse: 36, caps: [100, 400], shelf: 5,
+      pat: all, allergens: [], plantKey: banana, eq: { fruit: 150 }, eqNote: "FDC 1 cup sliced = 150 g; medium = 118 g edible",
+      price: [0.62, lb] }
+  - { id: apples, name: "Apples", fdcId: 171688, group: fruit,
+      units: [["3-lb bag", 1361, package], [medium, 200, item]], refuse: 10, caps: [100, 450], shelf: 30,
+      pat: all, allergens: [], plantKey: apple, eq: { fruit: 125 }, eqNote: "FDC 1 cup chopped = 125 g",
+      price: [4.49, "3-lb bag"] }
+  - { id: oranges, name: "Oranges, navel", fdcId: 169097, group: fruit,
+      units: [[lb, 453.6, weight], [medium, 180, item]], refuse: 27, caps: [100, 450], shelf: 21,
+      pat: all, allergens: [], plantKey: orange, eq: { fruit: 180 }, eqNote: "FDC 1 cup sections = 180 g",
+      price: [1.49, lb] }
+  - { id: blueberries-frozen, name: "Blueberries, frozen, unsweetened", fdcId: 173950, group: fruit,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [75, 300], shelf: 240,
+      pat: all, allergens: [], plantKey: blueberry, eq: { fruit: 155 }, eqNote: "FDC 1 cup unthawed = 155 g",
+      price: [3.99, "16-oz bag"] }
+  - { id: strawberries-frozen, name: "Strawberries, frozen, unsweetened", fdcId: 168173, group: fruit,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [75, 300], shelf: 240,
+      pat: all, allergens: [], plantKey: strawberry, eq: { fruit: 149 }, eqNote: "FDC 1 cup unthawed = 149 g",
+      price: [3.49, "16-oz bag"] }
+  - { id: raisins, name: "Raisins", fdcId: 168165, group: fruit,
+      units: [["12-oz box", 340, package]], refuse: 0, caps: [14, 60], shelf: 180,
+      pat: all, allergens: [], plantKey: grape, eq: { fruit: 72.5 }, eqNote: "½ cup dried fruit = 1 cup-eq; FDC 1 cup = 145 g",
+      price: [3.49, "12-oz box"] }
+  - { id: grapes, name: "Grapes, seedless", fdcId: 174683, group: fruit,
+      units: [[lb, 453.6, weight]], refuse: 4, caps: [75, 300], shelf: 7,
+      pat: all, allergens: [], plantKey: grape, eq: { fruit: 151 }, eqNote: "FDC 1 cup = 151 g",
+      price: [2.49, lb] }
+  - { id: peaches-canned, name: "Peaches, canned in 100% juice", fdcId: 169930, group: fruit,
+      units: [["15-oz can", 425, package]], refuse: 0, caps: [100, 400], shelf: 730,
+      pat: all, allergens: [], plantKey: peach, eq: { fruit: 250 }, eqNote: "FDC 1 cup = 250 g (fruit and juice)",
+      price: [1.49, "15-oz can"] }
+
+  # ---------------- fats and oils ----------------
+  - { id: olive-oil, name: "Olive oil", fdcId: 171413, group: fat-oil,
+      units: [["16.9-oz bottle", 458, package]], refuse: 0, caps: [5, 45], shelf: 365,
+      pat: all, allergens: [], eq: { oils: 1 }, eqNote: "oils counted in grams",
+      price: [7.49, "16.9-oz bottle"] }
+  - { id: canola-oil, name: "Canola oil", fdcId: 172336, group: fat-oil,
+      units: [["48-oz bottle", 1306, package]], refuse: 0, caps: [5, 45], shelf: 365,
+      pat: all, allergens: [], eq: { oils: 1 }, eqNote: "oils counted in grams",
+      price: [4.49, "48-oz bottle"] }
+  - { id: butter, name: "Butter, salted", fdcId: 173410, group: fat-oil,
+      units: [["1-lb package", 454, package]], refuse: 0, caps: [5, 28], shelf: 60,
+      pat: veg, allergens: [milk], eq: {}, eqNote: "solid fat: not a DGA oil and not dairy",
+      price: [4.49, "1-lb package"] }
+
+  # ---------------- other ----------------
+  - { id: salt-iodized, name: "Salt, iodized", fdcId: 173468, group: other,
+      units: [["26-oz canister", 737, package]], refuse: 0, caps: [0.5, 6], shelf: 1825,
+      pat: all, allergens: [], eq: {}, eqNote: "sodium only; iodine is not a tracked nutrient (see README schema notes)",
+      price: [1.29, "26-oz canister"] }
+  - { id: whey-protein, name: "Whey protein powder, isolate, unflavored (generic)", fdcId: 173177, group: protein,
+      units: [["2-lb tub", 907, package]], refuse: 0, caps: [20, 60], shelf: 365,
+      pat: veg, allergens: [milk], cross: [soy], eq: {}, eqNote: "not credited to a DGA food group",
+      price: [24.99, "2-lb tub"], pq: complete }

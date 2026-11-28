@@ -1,0 +1,93 @@
+# Hand transcription of DGA 2020-2025 Appendix 3 (USDA Dietary Patterns), adult/age-2+ tables.
+# Every cell is copied exactly as printed (fractions, ranges). Interpretation lives in
+# ingest/adapters/dga-2020-2025-patterns.ts, not here. Transcribed 2026-11-27 from the PDF below
+# (pdftotext -layout of PDF pages 157, 161, 162, cross-checked against subgroup totals in the adapter test).
+#
+# Notes as printed:
+# - Vegetable and protein-foods subgroup amounts are per WEEK; all other rows per day.
+# - Table A3-2 seafood at 1,000 kcal is printed "2-3" with footnote f (children: Best Choices only).
+# - Table A3-4 footnote d: "About half of beans, peas, lentils are shown as vegetables, in cup eq, and half as
+#   protein foods, in ounce eq. Beans, peas, lentils in the patterns, in cup eq, is the amount in the vegetable
+#   group plus the amount in protein foods group (in ounce eq) divided by four." The protein-subgroup row header
+#   prints "(cup eq/wk)", but its values sum with the other protein subgroups to the protein total only as ounce-eq.
+# - 1,000-1,400 kcal patterns are designed for children 2-8 (Table A3-2 footnote a); kept for interpolation.
+source:
+  title: Dietary Guidelines for Americans, 2020-2025 (9th edition), Appendix 3. USDA Dietary Patterns
+  url: https://www.dietaryguidelines.gov/sites/default/files/2020-12/Dietary_Guidelines_for_Americans_2020-2025.pdf
+  pdfSha256: sha256:ceea04ce1a7c13a95a170f3548ed3926ad6dd49599bd730fb58bc9c02711d16e
+  retrievedAt: "2026-11-27"
+kcalLevels: [1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600, 2800, 3000, 3200]
+tables:
+  - patternId: us_style
+    table: Table A3-2
+    title: Healthy U.S.-Style Dietary Pattern for Ages 2 and Older, With Daily or Weekly Amounts From Food Groups, Subgroups, and Components
+    page: 144
+    pdfPage: 157
+    rows:
+      vegetables:         { label: "Vegetables (cup eq/day)",              values: ["1", "1½", "1½", "2", "2½", "2½", "3", "3", "3½", "3½", "4", "4"] }
+      dark_green:         { label: "Dark-Green Vegetables (cup eq/wk)",    values: ["½", "1", "1", "1½", "1½", "1½", "2", "2", "2½", "2½", "2½", "2½"] }
+      red_orange:         { label: "Red and Orange Vegetables (cup eq/wk)", values: ["2½", "3", "3", "4", "5½", "5½", "6", "6", "7", "7", "7½", "7½"] }
+      beans_peas_lentils: { label: "Beans, Peas, Lentils (cup eq/wk)",     values: ["½", "½", "½", "1", "1½", "1½", "2", "2", "2½", "2½", "3", "3"] }
+      starchy:            { label: "Starchy Vegetables (cup eq/wk)",       values: ["2", "3½", "3½", "4", "5", "5", "6", "6", "7", "7", "8", "8"] }
+      other_veg:          { label: "Other Vegetables (cup eq/wk)",         values: ["1½", "2½", "2½", "3½", "4", "4", "5", "5", "5½", "5½", "7", "7"] }
+      fruits:             { label: "Fruits (cup eq/day)",                  values: ["1", "1", "1½", "1½", "1½", "2", "2", "2", "2", "2½", "2½", "2½"] }
+      grains:             { label: "Grains (ounce eq/day)",                values: ["3", "4", "5", "5", "6", "6", "7", "8", "9", "10", "10", "10"] }
+      whole_grains:       { label: "Whole Grains (ounce eq/day)",          values: ["1½", "2", "2½", "3", "3", "3", "3½", "4", "4½", "5", "5", "5"] }
+      refined_grains:     { label: "Refined Grains (ounce eq/day)",        values: ["1½", "2", "2½", "2", "3", "3", "3½", "4", "4½", "5", "5", "5"] }
+      dairy:              { label: "Dairy (cup eq/day)",                   values: ["2", "2½", "2½", "3", "3", "3", "3", "3", "3", "3", "3", "3"] }
+      protein_foods:      { label: "Protein Foods (ounce eq/day)",         values: ["2", "3", "4", "5", "5", "5½", "6", "6½", "6½", "7", "7", "7"] }
+      meats_poultry_eggs: { label: "Meats, Poultry, Eggs (ounce eq/wk)",   values: ["10", "14", "19", "23", "23", "26", "28", "31", "31", "33", "33", "33"] }
+      seafood:            { label: "Seafood (ounce eq/wk)",                values: ["2-3", "4", "6", "8", "8", "8", "9", "10", "10", "10", "10", "10"] }
+      nuts_seeds_soy:     { label: "Nuts, Seeds, Soy Products (ounce eq/wk)", values: ["2", "2", "3", "4", "4", "5", "5", "5", "5", "6", "6", "6"] }
+      oils:               { label: "Oils (grams/day)",                     values: ["15", "17", "17", "22", "24", "27", "29", "31", "34", "36", "44", "51"] }
+      other_uses_kcal:    { label: "Limit on Calories for Other Uses (kcal/day)", values: ["130", "80", "90", "100", "140", "240", "250", "320", "350", "370", "440", "580"] }
+      other_uses_pct:     { label: "Limit on Calories for Other Uses (%/day)",    values: ["13%", "7%", "6%", "6%", "8%", "12%", "11%", "13%", "13%", "13%", "15%", "18%"] }
+  - patternId: vegetarian
+    table: Table A3-4
+    title: Healthy Vegetarian Dietary Pattern for Ages 2 and Older, With Daily or Weekly Amounts From Food Groups, Subgroups, and Components
+    page: 148
+    pdfPage: 161
+    rows:
+      vegetables:         { label: "Vegetables (cup eq/day)",              values: ["1", "1½", "1½", "2", "2½", "2½", "3", "3", "3½", "3½", "4", "4"] }
+      dark_green:         { label: "Dark-Green Vegetables (cup eq/wk)",    values: ["½", "1", "1", "1½", "1½", "1½", "2", "2", "2½", "2½", "2½", "2½"] }
+      red_orange:         { label: "Red and Orange Vegetables (cup eq/wk)", values: ["2½", "3", "3", "4", "5½", "5½", "6", "6", "7", "7", "7½", "7½"] }
+      beans_peas_lentils: { label: "Beans, Peas, Lentils (cup eq/wk)",     values: ["½", "½", "½", "1", "1½", "1½", "2", "2", "2½", "2½", "3", "3"] }
+      starchy:            { label: "Starchy Vegetables (cup eq/wk)",       values: ["2", "3½", "3½", "4", "5", "5", "6", "6", "7", "7", "8", "8"] }
+      other_veg:          { label: "Other Vegetables (cup eq/wk)",         values: ["1½", "2½", "2½", "3½", "4", "4", "5", "5", "5½", "5½", "7", "7"] }
+      fruits:             { label: "Fruits (cup eq/day)",                  values: ["1", "1", "1½", "1½", "1½", "2", "2", "2", "2", "2½", "2½", "2½"] }
+      grains:             { label: "Grains (ounce eq/day)",                values: ["3", "4", "5", "5½", "6½", "6½", "7½", "8½", "9½", "10 ½", "10 ½", "10 ½"] }
+      whole_grains:       { label: "Whole Grains (ounce eq/day)",          values: ["1½", "2", "2½", "3", "3½", "3½", "4", "4½", "5", "5½", "5½", "5½"] }
+      refined_grains:     { label: "Refined Grains (ounce eq/day)",        values: ["1½", "2", "2½", "2½", "3", "3", "3½", "4", "4½", "5", "5", "5"] }
+      dairy:              { label: "Dairy (cup eq/day)",                   values: ["2", "2½", "2½", "3", "3", "3", "3", "3", "3", "3", "3", "3"] }
+      protein_foods:      { label: "Protein Foods (ounce eq/day)",         values: ["1", "1½", "2", "2½", "3", "3½", "3½", "4", "4½", "5", "5½", "6"] }
+      eggs:               { label: "Eggs (ounce eq/wk)",                   values: ["2", "3", "3", "3", "3", "3", "3", "3", "3", "4", "4", "4"] }
+      beans_peas_lentils_protein: { label: "Beans, Peas, Lentils (cup eq/wk) [protein foods subgroup; ounce-eq per footnote d]", values: ["1", "2", "4", "4", "6", "6", "6", "8", "9", "10", "11", "12"] }
+      soy_products:       { label: "Soy Products (ounce eq/wk)",           values: ["2", "3", "4", "6", "6", "8", "8", "9", "10", "11", "12", "13"] }
+      nuts_seeds:         { label: "Nuts, Seeds (ounce eq/wk)",            values: ["2", "2", "3", "5", "6", "7", "7", "8", "9", "10", "12", "13"] }
+      oils:               { label: "Oils (grams/day)",                     values: ["15", "17", "17", "22", "24", "27", "29", "31", "34", "36", "44", "51"] }
+      other_uses_kcal:    { label: "Limit on Calories for Other Uses (kcal/day)", values: ["170", "140", "160", "150", "150", "250", "290", "350", "350", "350", "390", "500"] }
+      other_uses_pct:     { label: "Limit on Calories for Other Uses (%/day)",    values: ["17%", "12%", "11%", "9%", "8%", "13%", "13%", "15%", "13%", "13%", "13%", "16%"] }
+  - patternId: mediterranean_style
+    table: Table A3-5
+    title: Healthy Mediterranean-Style Dietary Pattern for Ages 2 and Older, With Daily or Weekly Amounts From Food Groups, Subgroups, and Components
+    page: 149
+    pdfPage: 162
+    rows:
+      vegetables:         { label: "Vegetables (cup eq/day)",              values: ["1", "1½", "1½", "2", "2½", "2½", "3", "3", "3½", "3½", "4", "4"] }
+      dark_green:         { label: "Dark-Green Vegetables (cup eq/wk)",    values: ["½", "1", "1", "1½", "1½", "1½", "2", "2", "2½", "2½", "2½", "2½"] }
+      red_orange:         { label: "Red and Orange Vegetables (cup eq/wk)", values: ["2½", "3", "3", "4", "5½", "5½", "6", "6", "7", "7", "7½", "7½"] }
+      beans_peas_lentils: { label: "Beans, Peas, Lentils (cup eq/wk)",     values: ["½", "½", "½", "1", "1½", "1½", "2", "2", "2½", "2½", "3", "3"] }
+      starchy:            { label: "Starchy Vegetables (cup eq/wk)",       values: ["2", "3½", "3½", "4", "5", "5", "6", "6", "7", "7", "8", "8"] }
+      other_veg:          { label: "Other Vegetables (cup eq/wk)",         values: ["1½", "2½", "2½", "3½", "4", "4", "5", "5", "5½", "5½", "7", "7"] }
+      fruits:             { label: "Fruits (cup eq/day)",                  values: ["1", "1", "1½", "2", "2", "2½", "2½", "2½", "2½", "3", "3", "3"] }
+      grains:             { label: "Grains (ounce eq/day)",                values: ["3", "4", "5", "5", "6", "6", "7", "8", "9", "10", "10", "10"] }
+      whole_grains:       { label: "Whole Grains (ounce eq/day)",          values: ["1½", "2", "2½", "3", "3", "3", "3½", "4", "4½", "5", "5", "5"] }
+      refined_grains:     { label: "Refined Grains (ounce eq/day)",        values: ["1½", "2", "2½", "2", "3", "3", "3½", "4", "4½", "5", "5", "5"] }
+      dairy:              { label: "Dairy (cup eq/day)",                   values: ["2", "2½", "2½", "2", "2", "2", "2", "2½", "2½", "2½", "2½", "2½"] }
+      protein_foods:      { label: "Protein Foods (ounce eq/day)",         values: ["2", "3", "4", "5½", "6", "6½", "7", "7½", "7½", "8", "8", "8"] }
+      meats_poultry_eggs: { label: "Meats, Poultry, Eggs (ounce eq/wk)",   values: ["10", "14", "19", "23", "23", "26", "28", "31", "31", "33", "33", "33"] }
+      seafood:            { label: "Seafood (ounce eq/wk)",                values: ["3", "4", "6", "11", "15", "15", "16", "16", "17", "17", "17", "17"] }
+      nuts_seeds_soy:     { label: "Nuts, Seeds, Soy Products (ounce eq/wk)", values: ["2", "2", "3", "4", "4", "5", "5", "5", "5", "6", "6", "6"] }
+      oils:               { label: "Oils (grams/day)",                     values: ["15", "17", "17", "22", "24", "27", "29", "31", "34", "36", "44", "51"] }
+      other_uses_kcal:    { label: "Limit on Calories for Other Uses (kcal/day)", values: ["130", "80", "90", "120", "140", "240", "250", "280", "300", "330", "400", "540"] }
+      other_uses_pct:     { label: "Limit on Calories for Other Uses (%/day)",    values: ["13%", "7%", "6%", "8%", "8%", "12%", "11%", "12%", "12%", "12%", "13%", "17%"] }

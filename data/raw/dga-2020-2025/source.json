@@ -1,0 +1,8 @@
+{
+  "url": "https://www.dietaryguidelines.gov/sites/default/files/2020-12/Dietary_Guidelines_for_Americans_2020-2025.pdf",
+  "pdfSha256": "sha256:ceea04ce1a7c13a95a170f3548ed3926ad6dd49599bd730fb58bc9c02711d16e",
+  "pdfBytes": 32157287,
+  "retrievedAt": "2026-11-27",
+  "transcribed": ["appendix3.yaml (Tables A3-2, A3-4, A3-5; PDF pages 157, 161, 162)", "appendix1 tables used by data/raw/dri-nasem (Tables A1-2, A1-3, A1-4; PDF pages 146-151)"],
+  "note": "The 32 MB PDF itself is not committed; scripts/ingest.ts --refresh usda.dga.2020-2025.food-patterns re-downloads it to data/.download/ and checks this sha256."
+}

@@ -1,0 +1,280 @@
+# Citations (SPEC §7.3). verified: true ONLY where the source was opened in the ingest session (2026-11-27/28) and the
+# claim (and any numbers in it) was confirmed there; "verifiedVia" in the caveat says what was opened. Everything else
+# is verified: false and must be opened and confirmed by a person/agent before a KIRBY_STRICT=1 build can pass.
+# evidence grades the CLAIM, not the document; omitted for method citations.
+citations:
+  # ---------------- guidelines and datasets ----------------
+  - id: usda-dga-2020-2025
+    title: Dietary Guidelines for Americans, 2020-2025
+    org: U.S. Department of Agriculture and U.S. Department of Health and Human Services
+    year: 2020
+    edition: "2020-2025"
+    url: https://www.dietaryguidelines.gov/sites/default/files/2020-12/Dietary_Guidelines_for_Americans_2020-2025.pdf
+    type: gov-guideline
+    evidence: moderate
+    claimType: dietary-guidance
+    verified: true
+    claim: "Appendix 3 (Tables A3-2, A3-4, A3-5) gives daily and weekly food-group and subgroup amounts for the Healthy U.S.-Style, Healthy Vegetarian and Healthy Mediterranean-Style Dietary Patterns at 12 calorie levels from 1,000 to 3,200 kcal, and Appendix 1 (Tables A1-2 to A1-4) lists the RDA/AI/CDRR nutritional goals used to assess them."
+    caveat: "Verified by opening the PDF (sha256 ceea04ce…711d16e) and transcribing PDF pages 146-151 and 157-162. Superseded as the current edition by 2025-2030; used for templates under the documented exception in SPEC §3."
+  - id: usda-dga-2025-2030
+    title: Dietary Guidelines for Americans, 2025-2030
+    org: U.S. Department of Agriculture and U.S. Department of Health and Human Services
+    year: 2026
+    edition: "2025-2030"
+    url: https://cdn.realfood.gov/DGA.pdf
+    type: gov-guideline
+    claimType: dietary-guidance
+    verified: false
+    claim: "The 2025-2030 edition is the current Dietary Guidelines for Americans and is published at RealFood.gov."
+    caveat: "dietaryguidelines.gov (opened) links to this edition at RealFood.gov, but realfood.gov / cdn.realfood.gov were not reachable from the build environment, so no content of the edition has been checked."
+  - id: fdc-sr-legacy
+    title: "FoodData Central: SR Legacy"
+    org: USDA Agricultural Research Service
+    year: 2018
+    edition: "2018-04"
+    url: https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip
+    type: dataset
+    claimType: method
+    verified: true
+    claim: "SR Legacy (April 2018 release) provides nutrient values per 100 g of edible portion and household portion weights for the foods Kirby curates."
+    caveat: "Bulk CSV downloaded and parsed (zip sha256 b8081729…43e6fd0); some records lack some nutrients (recorded per food as missing → 0)."
+
+  # ---------------- DRIs ----------------
+  - id: nasem-dri
+    title: "Dietary Reference Intakes: summary tables (RDA, AI, UL)"
+    org: National Academies of Sciences, Engineering, and Medicine (Institute of Medicine)
+    year: 2019
+    url: https://www.ncbi.nlm.nih.gov/books/NBK545442/
+    type: dri
+    evidence: strong
+    claimType: dri
+    verified: false
+    claim: "The DRI summary tables give the RDA or AI and the Tolerable Upper Intake Level for each vitamin and mineral by life-stage group (adults 19-30, 31-50, 51-70, >70, pregnancy and lactation)."
+    caveat: "Not opened: NCBI Bookshelf returned a browser challenge and NIH ODS returned HTTP 403 from the build environment. RDA/AI values for most nutrients were confirmed against DGA 2020-2025 Appendix 1, which reproduces them; ULs and copper/manganese/selenium RDAs/AIs are recalled."
+  - id: nasem-sodium-2019
+    title: Dietary Reference Intakes for Sodium and Potassium
+    org: National Academies of Sciences, Engineering, and Medicine
+    year: 2019
+    doi: 10.17226/25353
+    url: https://www.ncbi.nlm.nih.gov/books/NBK538102/
+    type: dri
+    evidence: moderate
+    claimType: dri
+    verified: false
+    claim: "For adults the sodium Chronic Disease Risk Reduction intake (CDRR) is 2,300 mg/day, and the potassium AI is 3,400 mg/day for men and 2,600 mg/day for women."
+    caveat: "The report itself was not opened (bibliographic record and abstract seen via Europe PMC, PMID 30844154). The numbers were confirmed in DGA 2020-2025 Table A1-2, which cites this report."
+
+  # ---------------- energy and protein ----------------
+  - id: mifflin-1990
+    title: A new predictive equation for resting energy expenditure in healthy individuals
+    authors: Mifflin MD, St Jeor ST, Hill LA, Scott BJ, Daugherty SA, Koh YO
+    year: 1990
+    doi: 10.1093/ajcn/51.2.241
+    url: https://pubmed.ncbi.nlm.nih.gov/2305711/
+    type: method
+    claimType: method
+    verified: true
+    claim: "Resting energy expenditure (kcal/day) = 10 × weight (kg) + 6.25 × height (cm) − 5 × age (y) + 5 for men and − 161 for women, derived from 498 healthy adults aged 19-78."
+    caveat: "Verified against the abstract (Am J Clin Nutr 51(2):241-247) via Europe PMC."
+  - id: jager-issn-2017
+    title: "International Society of Sports Nutrition Position Stand: protein and exercise"
+    authors: Jäger R, Kerksick CM, Campbell BI, et al.
+    year: 2017
+    doi: 10.1186/s12970-017-0177-8
+    url: https://jissn.biomedcentral.com/articles/10.1186/s12970-017-0177-8
+    type: position-stand
+    evidence: strong
+    claimType: dietary-guidance
+    verified: true
+    claim: "An overall daily protein intake of 1.4-2.0 g/kg body weight is sufficient for most exercising individuals to build and maintain muscle mass."
+    caveat: "Verified against the abstract (J Int Soc Sports Nutr 14:20; PMC5477153). Higher intakes (2.3-3.1 g/kg) are discussed for resistance-trained people in energy deficit."
+  - id: morton-2018
+    title: A systematic review, meta-analysis and meta-regression of the effect of protein supplementation on resistance training-induced gains in muscle mass and strength in healthy adults
+    authors: Morton RW, Murphy KT, McKellar SR, et al.
+    year: 2018
+    doi: 10.1136/bjsports-2017-097608
+    url: https://bjsm.bmj.com/content/52/6/376
+    type: meta-analysis
+    evidence: moderate
+    claimType: dietary-guidance
+    verified: true
+    claim: "Across 49 RCTs (1,863 participants), protein supplementation enhanced resistance-training gains in muscle size and strength, with no further gains in fat-free mass beyond a total protein intake of about 1.6 g/kg/day."
+    caveat: "Verified against the abstract (Br J Sports Med 52(6):376-384; PMC5867436). The breakpoint's 95% CI extends to ~2.2 g/kg/day per the paper."
+
+  # ---------------- variety ----------------
+  - id: mcdonald-2018
+    title: "American Gut: an Open Platform for Citizen Science Microbiome Research"
+    authors: McDonald D, Hyde E, Debelius JW, et al.
+    year: 2018
+    doi: 10.1128/mSystems.00031-18
+    url: https://journals.asm.org/doi/10.1128/mSystems.00031-18
+    type: observational
+    evidence: emerging
+    claimType: dietary-guidance
+    verified: true
+    claim: "In the American Gut Project, people who reported eating more than 30 types of plants per week had higher gut-microbiome (16S) alpha-diversity than people who reported 10 or fewer."
+    caveat: "Verified in the open-access full text (PMC5954204). Self-selected citizen-science cohort; the comparison used ~42 vs ~43 people at the extremes; an association, not evidence that eating more plant types changes health outcomes."
+
+  # ---------------- safety ----------------
+  - id: fda-epa-fish
+    title: Advice about Eating Fish
+    org: U.S. Food and Drug Administration and U.S. Environmental Protection Agency
+    year: 2024
+    url: https://www.fda.gov/food/consumers/advice-about-eating-fish
+    type: gov-guideline
+    evidence: moderate
+    claimType: safety
+    verified: true
+    claim: "People who might become or are pregnant or breastfeeding should eat 8-12 oz of a variety of lower-mercury seafood a week: 2-3 servings (4 oz each) from the Best Choices list or 1 serving from the Good Choices list; canned light tuna is a Best Choice, albacore (white) tuna a Good Choice, and king mackerel, marlin, orange roughy, shark, swordfish, Gulf tilefish and bigeye tuna are Choices to Avoid."
+    caveat: "Opened 2026-11-27 (page content current as of 03/05/2024)."
+  - id: cdc-listeria-pregnancy
+    title: "Listeria (Food Safety for Moms-to-Be)"
+    org: U.S. Food and Drug Administration
+    year: 2025
+    url: https://www.fda.gov/food/health-educators/listeria-food-safety-moms-be
+    type: gov-guideline
+    evidence: strong
+    claimType: safety
+    verified: true
+    claim: "Pregnant women are about 10 times more likely than other healthy adults to get listeriosis and should avoid unpasteurized (raw) milk and foods made from it, and hot dogs, deli and luncheon meats unless reheated until steaming hot."
+    caveat: "Kept under the id the app references. The CDC Listeria pages returned HTTP 403 from the build environment, so the equivalent FDA page (content current as of 01/16/2025) was opened and is cited instead."
+  - id: fda-falcpa
+    title: Food Allergen Labeling and Consumer Protection Act of 2004 (FALCPA)
+    org: U.S. Food and Drug Administration
+    year: 2004
+    url: https://www.fda.gov/food/food-allergensgluten-free-guidance-documents-regulatory-information/food-allergen-labeling-and-consumer-protection-act-2004-falcpa
+    type: gov-guideline
+    evidence: strong
+    claimType: safety
+    verified: true
+    claim: "FALCPA requires packaged foods to declare major food allergens on the label; it addresses cross-contact and advisory 'may contain' statements only by directing FDA to study and report on them, so such statements are not required."
+    caveat: "Opened 2026-11-27 (content current as of 11/29/2022). Sesame became the ninth major allergen under the FASTER Act of 2021, not FALCPA."
+
+  # ---------------- vegetarian / vegan ----------------
+  - id: and-vegetarian-position
+    title: "Vegetarian Dietary Patterns for Adults: A Position Paper of the Academy of Nutrition and Dietetics"
+    authors: Raj S, Guest NS, Landry MJ, Mangels AR, Pawlak R, Rozga M
+    org: Academy of Nutrition and Dietetics
+    year: 2025
+    doi: 10.1016/j.jand.2025.02.002
+    type: position-stand
+    evidence: moderate
+    claimType: dietary-guidance
+    verified: true
+    claim: "In nonpregnant, nonlactating adults, appropriately planned vegetarian and vegan dietary patterns can be nutritionally adequate."
+    caveat: "Verified against the abstract (J Acad Nutr Diet 125(6):831-846, PMID 39923894). The paper's scope excludes pregnancy and lactation. Specific statements on B12 or protein complementarity were not checked (full text not accessible)."
+  - id: and-vegetarian-2016
+    title: "Position of the Academy of Nutrition and Dietetics: Vegetarian Diets"
+    authors: Melina V, Craig W, Levin S
+    org: Academy of Nutrition and Dietetics
+    year: 2016
+    doi: 10.1016/j.jand.2016.09.025
+    type: position-stand
+    evidence: strong
+    claimType: dietary-guidance
+    verified: true
+    claim: "Vegans need reliable sources of vitamin B-12, such as fortified foods or supplements."
+    caveat: "Verified against the abstract (J Acad Nutr Diet 116(12):1970-1980). Superseded for adults by the 2025 position paper (and-vegetarian-position)."
+
+  # ---------------- NIH ODS fact sheets (not reachable: HTTP 403) ----------------
+  - id: nih-ods-b12
+    title: "Vitamin B12: Fact Sheet for Health Professionals"
+    org: NIH Office of Dietary Supplements
+    year: 2024
+    url: https://ods.od.nih.gov/factsheets/VitaminB12-HealthProfessional/
+    type: fact-sheet
+    evidence: strong
+    claimType: dri
+    verified: false
+    claim: "Vitamin B12 is found naturally only in animal foods; people who eat no animal foods need fortified foods or supplements to get enough."
+    caveat: "Not opened (ods.od.nih.gov returned HTTP 403 from the build environment)."
+  - id: nih-ods-vitamin-d
+    title: "Vitamin D: Fact Sheet for Health Professionals"
+    org: NIH Office of Dietary Supplements
+    year: 2024
+    url: https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/
+    type: fact-sheet
+    evidence: strong
+    claimType: dri
+    verified: false
+    claim: "Few foods naturally contain vitamin D; fatty fish are among the best sources and fortified foods provide most of the vitamin D in American diets."
+    caveat: "Not opened (HTTP 403)."
+  - id: nih-ods-iron
+    title: "Iron: Fact Sheet for Health Professionals"
+    org: NIH Office of Dietary Supplements
+    year: 2024
+    url: https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/
+    type: fact-sheet
+    evidence: strong
+    claimType: dri
+    verified: false
+    claim: "The iron RDA for vegetarians is 1.8 times higher than for people who eat meat because nonheme iron from plant foods is less bioavailable; vitamin C enhances and calcium can reduce nonheme iron absorption."
+    caveat: "Not opened (HTTP 403)."
+  - id: nih-ods-iodine
+    title: "Iodine: Fact Sheet for Health Professionals"
+    org: NIH Office of Dietary Supplements
+    year: 2024
+    url: https://ods.od.nih.gov/factsheets/Iodine-HealthProfessional/
+    type: fact-sheet
+    evidence: strong
+    claimType: dri
+    verified: false
+    claim: "Iodized salt is a main source of iodine in the United States; plant foods generally provide little iodine, and the iodine content of seaweed varies widely."
+    caveat: "Not opened (HTTP 403)."
+  - id: nih-ods-selenium
+    title: "Selenium: Fact Sheet for Health Professionals"
+    org: NIH Office of Dietary Supplements
+    year: 2024
+    url: https://ods.od.nih.gov/factsheets/Selenium-HealthProfessional/
+    type: fact-sheet
+    evidence: strong
+    claimType: safety
+    verified: false
+    claim: "Brazil nuts contain very high and variable amounts of selenium (one ounce can exceed the adult UL of 400 µg), so they should be eaten only occasionally or in small amounts."
+    caveat: "Not opened (HTTP 403)."
+  - id: nih-ods-vitamin-a
+    title: "Vitamin A and Carotenoids: Fact Sheet for Health Professionals"
+    org: NIH Office of Dietary Supplements
+    year: 2024
+    url: https://ods.od.nih.gov/factsheets/VitaminA-HealthProfessional/
+    type: fact-sheet
+    evidence: strong
+    claimType: safety
+    verified: false
+    claim: "The UL for vitamin A (3,000 µg RAE/day for adults) applies to preformed vitamin A only; beef liver is one of the richest sources, and excess preformed vitamin A during pregnancy can cause birth defects."
+    caveat: "Not opened (HTTP 403)."
+  - id: nih-ods-omega3
+    title: "Omega-3 Fatty Acids: Fact Sheet for Health Professionals"
+    org: NIH Office of Dietary Supplements
+    year: 2024
+    url: https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/
+    type: fact-sheet
+    evidence: strong
+    claimType: dietary-guidance
+    verified: false
+    claim: "The body converts plant ALA to EPA and DHA only in small amounts, so fish and other seafood (or algal oil) are the practical sources of EPA and DHA."
+    caveat: "Not opened (HTTP 403)."
+  - id: nih-ods-folate
+    title: "Folate: Fact Sheet for Health Professionals"
+    org: NIH Office of Dietary Supplements
+    year: 2024
+    url: https://ods.od.nih.gov/factsheets/Folate-HealthProfessional/
+    type: fact-sheet
+    evidence: strong
+    claimType: dri
+    verified: false
+    claim: "The folate RDA rises to 600 µg DFE/day in pregnancy, and the UL of 1,000 µg/day applies only to folic acid from supplements and fortified foods."
+    caveat: "Not opened (HTTP 403). The 600 µg DFE pregnancy RDA itself is confirmed in DGA 2020-2025 Table A1-3."
+
+  # ---------------- behavioral (defaults) ----------------
+  - id: steffel-2016
+    title: "Ethically Deployed Defaults: Transparency and Consumer Protection Through Disclosure and Preference Articulation"
+    authors: Steffel M, Williams EF, Pogacar R
+    year: 2016
+    doi: 10.1509/jmr.14.0421
+    type: rct
+    evidence: moderate
+    claimType: method
+    verified: false
+    claim: "Disclosing that an option is a default did not reduce the default's effect on choices in the reported experiments."
+    caveat: "Not opened (Journal of Marketing Research 53(5); not indexed in PubMed/Europe PMC and the publisher site was not reachable)."

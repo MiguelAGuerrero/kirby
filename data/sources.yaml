@@ -1,0 +1,26 @@
+# Active ingest adapter per SourceKind (SPEC §3.4). scripts/ingest.ts runs exactly these, from the committed
+# snapshots under data/raw/, and writes data/canonical/<kind>.json. To swap a source, add an adapter in
+# ingest/adapters/, register it in ingest/registry.ts, and change the id here. Nothing downstream changes.
+#
+# precedence: when several adapters feed the same kind, the first one that has a record for an entity wins
+# (reconciliation writes data/canonical/<kind>.diff.json). Only one adapter per kind is active in v1.
+#
+# citationId: the data/citations.yaml entry that covers values from this source. In KIRBY_STRICT=1 builds every
+# provenance sourceId reaching public/data must map to a citation with verified: true.
+active:
+  nutrients:
+    adapters: [usda.fdc.sr-legacy.2018-04]
+  pattern-table:
+    adapters: [usda.dga.2020-2025.food-patterns]
+  dri:
+    adapters: [nasem.dri.summary]
+  # portions: carried inside the nutrients records (FDC food_portion), no separate adapter yet
+  # food-equivalents: derived in data/foods.curated.yaml from DGA definitions (FPED adapter: future)
+  # prices: curated estimates in data/foods.curated.yaml (ERS / BLS adapters: future; hosts unreachable)
+
+sourceCitations:
+  usda.fdc.sr-legacy: fdc-sr-legacy
+  usda.dga: usda-dga-2020-2025
+  nasem.dri: nasem-dri
+  kirby.curation: null # curated estimates (refuse, caps, added sugar, equivalents factors); not a citation
+  kirby.price-estimate: null

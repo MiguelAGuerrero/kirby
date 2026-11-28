@@ -1,0 +1,211 @@
+/**
+ * Build step: canonical adapter outputs + curated YAML → public/data/foods.v1.json and public/data/reference.v1.json.
+ *
+ * Inputs:  data/canonical/{nutrients,pattern-table,dri}.json (scripts/ingest.ts), data/foods.curated.yaml,
+ *          data/citations.yaml, data/sources.yaml.
+ * Checks:  every output validates against src/data/schema.ts (FoodsFileZ, ReferenceFileZ) or the build fails.
+ *          KIRBY_STRICT=1 additionally fails on any provenance status "recalled" and on any referenced citation
+ *          (citationIds, or a provenance sourceId mapped in data/sources.yaml) with verified: false.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parse as parseYaml } from "yaml";
+import { z } from "zod";
+import {
+  CitationZ,
+  FoodsFileZ,
+  NUTRIENTS,
+  ReferenceFileZ,
+  type Citation,
+  type DriRow,
+  type Food,
+  type FoodsFile,
+  type PatternTableRow,
+  type Provenance,
+  type ReferenceFile,
+  type TemplateGroupId,
+} from "../src/data/schema";
+import type { Canonical } from "../ingest/types";
+import type { NutrientProfile } from "../ingest/canonical";
+import { sha256 } from "../ingest/lib/run";
+import { parseCurated, patternsFor, type CuratedFood } from "./lib/curated";
+
+export const DATA_VERSION = 1;
+export const PRICE_OBSERVED = "2026-11";
+export const CURATED_RETRIEVED = "2026-11-27";
+
+/** 3 significant figures, which is finer than the analytical uncertainty of any SR Legacy value. */
+export function round(x: number, sig = 3): number {
+  if (!Number.isFinite(x) || x === 0) return 0;
+  return Number(x.toPrecision(sig));
+}
+
+export interface BuildOptions {
+  curatedChecksum?: string;
+}
+
+export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>, opts: BuildOptions = {}): Food {
+  if (nutrients.record.fdcId !== c.fdcId) throw new Error(`${c.id}: nutrient profile fdcId ${nutrients.record.fdcId} != curated fdcId ${c.fdcId}`);
+  const checksum = opts.curatedChecksum ?? "sha256:" + "0".repeat(64);
+  const per100g = {} as Food["per100g"];
+  for (const n of NUTRIENTS) per100g[n] = round(n === "added_sugar_g" ? c.sugar : nutrients.record.per100g[n] ?? 0);
+
+  const equiv: Food["equiv"] = {};
+  for (const [g, gramsPerEq] of Object.entries(c.eq) as [TemplateGroupId, number][]) {
+    equiv[g] = round(100 / gramsPerEq, 4); // oils: grams of oil per 100 g
+  }
+
+  const caps: Food["caps"] = { minServingG: c.caps[0], maxGPerDay: c.caps[1] };
+  if (c.capsExtra?.week) caps.maxGPerWeek = c.capsExtra.week;
+  if (c.capsExtra?.serving) caps.maxGPerServing = c.capsExtra.serving;
+
+  const tags: Food["tags"] = { allergens: c.allergens, patternOk: patternsFor(c.pat) };
+  if (c.cross?.length) tags.crossContactCommon = c.cross;
+  if (c.plantKey) tags.plantKey = c.plantKey;
+  if (c.pregnancyCaution) tags.pregnancyCaution = true;
+  if (c.fortified?.length) tags.fortified = c.fortified;
+  if (c.fishMercury) tags.fishMercury = c.fishMercury;
+  if (c.redMeat) tags.redMeat = true;
+  if (c.processedMeat) tags.processedMeat = true;
+  if (c.liver) tags.liver = true;
+
+  const perishability: Food["perishability"] = { shelfDays: c.shelf };
+  if (c.frozenAlt) perishability.frozenAltId = c.frozenAlt;
+  if (c.cannedAlt) perishability.cannedAltId = c.cannedAlt;
+
+  const curatedProv = (sourceId: string, status: Provenance["status"], locator: string): Provenance => ({
+    sourceId,
+    edition: "kirby-curated-v1",
+    locator,
+    retrievedAt: CURATED_RETRIEVED,
+    rawChecksum: checksum,
+    status,
+  });
+  const eqGroups = Object.keys(c.eq);
+  const provenance: Provenance[] = [nutrients.provenance];
+  if (eqGroups.length)
+    provenance.push(
+      curatedProv("kirby.equivalents", c.eqStatus, `equiv ${eqGroups.join(", ")} from DGA 2020-2025 Table A3-2 footnote c quantity equivalents; ${c.eqNote}`),
+    );
+  provenance.push(curatedProv("kirby.curation", "estimate", `data/foods.curated.yaml ${c.id}: refusePct, caps, purchase units${c.sugar ? ", added_sugar_g" : ""}`));
+  provenance.push(curatedProv("kirby.price-estimate", "estimate", `curated US national price estimate, ${PRICE_OBSERVED}, per ${c.price[1]}`));
+
+  const food: Food = {
+    id: c.id,
+    name: c.name,
+    group: c.group,
+    fdcId: c.fdcId,
+    per100g,
+    equiv,
+    purchaseUnits: c.units.map(([label, grams, kind]) => ({ label, grams, kind })),
+    refusePct: c.refuse,
+    caps,
+    perishability,
+    tags,
+    defaultPrice: { amount: c.price[0], unitLabel: c.price[1], source: "estimate", observedDate: PRICE_OBSERVED, region: "US national" },
+    provenance,
+  };
+  if (c.pq) food.proteinQuality = c.pq;
+  return food;
+}
+
+export function buildReference(dri: Canonical<DriRow>[], patterns: Canonical<Omit<PatternTableRow, "provenance">>[], citations: Citation[], generatedAt = new Date().toISOString()): ReferenceFile {
+  return {
+    version: DATA_VERSION,
+    generatedAt,
+    dri: dri.map((c) => ({ ...c.record, provenance: c.provenance })),
+    patterns: patterns.map((c) => ({ ...c.record, amount: round(c.record.amount, 4), provenance: c.provenance })),
+    citations,
+  };
+}
+
+/**
+ * Production checks (SPEC §3.4, §7.3). Returns problems; the caller fails in strict mode or warns otherwise.
+ * Throws immediately on dangling citation ids (a broken reference is never acceptable).
+ */
+export function strictCheck(foods: Food[], ref: ReferenceFile, sourceCitations: Record<string, string | null>): { errors: string[]; counts: Record<string, number> } {
+  const byId = new Map(ref.citations.map((c) => [c.id, c]));
+  const errors: string[] = [];
+  const counts: Record<string, number> = {};
+  const seenUnverified = new Set<string>();
+  const needCitation = (id: string, where: string) => {
+    const c = byId.get(id);
+    if (!c) throw new Error(`${where}: unknown citation "${id}"`);
+    if (!c.verified && !seenUnverified.has(id)) {
+      seenUnverified.add(id);
+      errors.push(`${where}: references unverified citation "${id}"`);
+    }
+  };
+  const checkProv = (p: Provenance, where: string) => {
+    counts[p.status] = (counts[p.status] ?? 0) + 1;
+    if (p.status === "recalled") errors.push(`${where}: provenance status recalled (${p.locator.slice(0, 120)})`);
+    if (!(p.sourceId in sourceCitations)) errors.push(`${where}: sourceId "${p.sourceId}" has no entry in data/sources.yaml sourceCitations`);
+    const cid = sourceCitations[p.sourceId];
+    if (cid) needCitation(cid, `source ${p.sourceId}`);
+  };
+  for (const f of foods) f.provenance.forEach((p) => checkProv(p, `food ${f.id}`));
+  for (const r of ref.dri) {
+    checkProv(r.provenance, `dri ${r.nutrient} ${r.group}`);
+    r.citationIds.forEach((id) => needCitation(id, `dri ${r.nutrient} ${r.group}`));
+  }
+  for (const r of ref.patterns) checkProv(r.provenance, `pattern ${r.patternId} ${r.kcalLevel} ${r.group}`);
+  return { errors, counts };
+}
+
+// ---------------------------------------------------------------- CLI
+
+const CitationsFileZ = z.object({ citations: z.array(CitationZ) });
+const SourcesFileZ = z.object({ sourceCitations: z.record(z.string().nullable()) }).passthrough();
+
+function readJson<T>(path: string): T {
+  return JSON.parse(readFileSync(path, "utf8")) as T;
+}
+
+export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "1", log = console.log } = {}): { foods: FoodsFile; reference: ReferenceFile } {
+  const curatedText = readFileSync(join(root, "data/foods.curated.yaml"), "utf8");
+  const curated = parseCurated(curatedText);
+  const nutrients = readJson<{ records: Canonical<NutrientProfile>[] }>(join(root, "data/canonical/nutrients.json")).records;
+  const patterns = readJson<{ records: Canonical<Omit<PatternTableRow, "provenance">>[] }>(join(root, "data/canonical/pattern-table.json")).records;
+  const dri = readJson<{ records: Canonical<DriRow>[] }>(join(root, "data/canonical/dri.json")).records;
+  const citations = CitationsFileZ.parse(parseYaml(readFileSync(join(root, "data/citations.yaml"), "utf8"))).citations;
+  const sources = SourcesFileZ.parse(parseYaml(readFileSync(join(root, "data/sources.yaml"), "utf8")));
+  const generatedAt = new Date().toISOString();
+
+  const byFdc = new Map(nutrients.map((n) => [n.record.fdcId, n]));
+  const curatedChecksum = sha256(curatedText);
+  const foods = curated.map((c) => {
+    const n = byFdc.get(c.fdcId);
+    if (!n) throw new Error(`${c.id}: fdcId ${c.fdcId} not in data/canonical/nutrients.json — run \`npm run data:ingest -- --refresh usda.fdc.sr-legacy.2018-04\``);
+    return buildFood(c, n, { curatedChecksum });
+  });
+
+  const foodsFile = FoodsFileZ.parse({ version: DATA_VERSION, generatedAt, foods });
+  const reference = ReferenceFileZ.parse(buildReference(dri, patterns, citations, generatedAt));
+  const dupIds = citations.map((c) => c.id).filter((id, i, a) => a.indexOf(id) !== i);
+  if (dupIds.length) throw new Error(`duplicate citation ids: ${dupIds.join(", ")}`);
+
+  const { errors, counts } = strictCheck(foodsFile.foods, reference, sources.sourceCitations);
+  const unverifiedCitations = citations.filter((c) => !c.verified).length;
+  log(`provenance: ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ")}; citations: ${citations.length - unverifiedCitations} verified, ${unverifiedCitations} unverified`);
+  if (errors.length) {
+    if (strict) throw new Error(`KIRBY_STRICT=1: ${errors.length} problem(s):\n  ` + errors.slice(0, 40).join("\n  ") + (errors.length > 40 ? `\n  … and ${errors.length - 40} more` : ""));
+    log(`WARNING: ${errors.length} strict-mode problem(s) (recalled values or unverified citations). A KIRBY_STRICT=1 build would fail. First few:\n  ` + errors.slice(0, 5).join("\n  "));
+  }
+
+  const out = join(root, "public/data");
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, `foods.v${DATA_VERSION}.json`), JSON.stringify(foodsFile));
+  writeFileSync(join(out, `reference.v${DATA_VERSION}.json`), JSON.stringify(reference));
+  log(`wrote public/data/foods.v${DATA_VERSION}.json (${foodsFile.foods.length} foods) and reference.v${DATA_VERSION}.json (${reference.dri.length} DRI rows, ${reference.patterns.length} pattern rows, ${reference.citations.length} citations)`);
+  return { foods: foodsFile, reference };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  try {
+    buildAll(process.cwd());
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(1);
+  }
+}

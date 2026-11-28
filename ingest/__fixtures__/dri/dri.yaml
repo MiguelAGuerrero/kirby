@@ -1,0 +1,33 @@
+sources:
+  dga-a1:
+    citationIds: [usda-dga-2020-2025, nasem-dri]
+    status: verified
+    retrievedAt: "2026-11-27"
+    tables:
+      adult: "DGA 2020-2025 Appendix 1, Table A1-2, pp. 133-134"
+      preg: "DGA 2020-2025 Appendix 1, Table A1-3, pp. 135-136"
+      lact: "DGA 2020-2025 Appendix 1, Table A1-4, pp. 137-138"
+  recalled:
+    citationIds: [nasem-dri]
+    status: recalled
+    retrievedAt: "2026-11-27"
+    locator: "NASEM DRI summary tables (transcribed from memory; not opened)"
+nutrients:
+  calcium_mg:
+    basis: RDA
+    min: { source: dga-a1, values: { all: 1000, f51_70: 1200, f71p: 1200, m71p: 1200 }, notes: { m71p: "footnote b" } }
+    ul: { source: recalled, values: { all: 2500, "m51_70 m71p f51_70 f71p": 2000 } }
+  vit_d_ug:
+    basis: RDA
+    min: { source: dga-a1, sourceUnit: IU, factor: 0.025, values: { all: 600, "m71p f71p": 800 } }
+    ul: { source: recalled, values: { all: 100 } }
+  folate_ug:
+    basis: RDA
+    min: { source: dga-a1, values: { all: 400, "preg*": 600, "lact*": 500 } }
+    ul: { source: recalled, values: { all: 1000 }, appliesTo: "folic acid from supplements and fortified foods" }
+  sodium_mg:
+    basis: CDRR
+    ul: { source: dga-a1, values: { all: 2300 } }
+  copper_mg:
+    basis: RDA
+    min: { source: recalled, values: { all: 0.9, "preg*": 1.0, "lact*": 1.3 } }

@@ -1,0 +1,33 @@
+source:
+  title: Dietary Guidelines for Americans, 2020-2025
+  url: https://example.test/dga.pdf
+  pdfSha256: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  retrievedAt: "2026-11-27"
+kcalLevels: [1000, 2000]
+tables:
+  - patternId: us_style
+    table: Table A3-2
+    page: 144
+    pdfPage: 157
+    rows:
+      dark_green: { label: "Dark-Green Vegetables (cup eq/wk)", values: ["½", "1½"] }
+      beans_peas_lentils: { label: "Beans, Peas, Lentils (cup eq/wk)", values: ["½", "1½"] }
+      fruits: { label: "Fruits (cup eq/day)", values: ["1", "2"] }
+      meats_poultry_eggs: { label: "Meats, Poultry, Eggs (ounce eq/wk)", values: ["10", "26"] }
+      seafood: { label: "Seafood (ounce eq/wk)", values: ["2-3", "8"] }
+      nuts_seeds_soy: { label: "Nuts, Seeds, Soy Products (ounce eq/wk)", values: ["2", "5"] }
+      oils: { label: "Oils (grams/day)", values: ["15", "27"] }
+      other_uses_kcal: { label: "Limit on Calories for Other Uses (kcal/day)", values: ["130", "240"] }
+      other_uses_pct: { label: "Limit on Calories for Other Uses (%/day)", values: ["13%", "12%"] }
+  - patternId: vegetarian
+    table: Table A3-4
+    page: 148
+    pdfPage: 161
+    rows:
+      beans_peas_lentils: { label: "Beans, Peas, Lentils (cup eq/wk)", values: ["½", "1½"] }
+      grains: { label: "Grains (ounce eq/day)", values: ["3", "6½"] }
+      whole_grains: { label: "Whole Grains (ounce eq/day)", values: ["1½", "3½"] }
+      eggs: { label: "Eggs (ounce eq/wk)", values: ["2", "3"] }
+      beans_peas_lentils_protein: { label: "Beans, Peas, Lentils (cup eq/wk) [protein foods subgroup]", values: ["1", "6"] }
+      soy_products: { label: "Soy Products (ounce eq/wk)", values: ["2", "8"] }
+      nuts_seeds: { label: "Nuts, Seeds (ounce eq/wk)", values: ["2", "7"] }

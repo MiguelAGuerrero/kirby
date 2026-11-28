@@ -15,8 +15,8 @@ export const DEFAULT_DOSES: Record<SupplementKind, Dose> = {
   prenatal: { folic_acid_ug: 800, folate_ug: 1360, iron_mg: 27, vit_d_ug: 10, iodine_ug: 150 },
   calcium: { calcium_mg: 500 },
   fish_oil: { epa_dha_mg: 300 }, // one 1,000 mg fish-oil capsule
-  // Adult multivitamin (about 100% DV): vitamin A 900 µg RAE of which half preformed; folic acid 400 µg (665 µg DFE).
-  multivitamin: { vit_a_ug: 900, retinol_ug: 450, vit_c_mg: 90, vit_d_ug: 20, vit_e_mg: 13.5, vit_b6_mg: 1.7, vit_b12_ug: 6, thiamin_mg: 1.2, riboflavin_mg: 1.3, niacin_mg: 16, folate_ug: 665, folic_acid_ug: 400, zinc_mg: 11, iron_mg: 8, iodine_ug: 150, selenium_ug: 55 },
+  // Adult multivitamin (about 100% DV; iron 18 mg = the DV): vitamin A 900 µg RAE of which half preformed; folic acid 400 µg (665 µg DFE).
+  multivitamin: { vit_a_ug: 900, retinol_ug: 450, vit_c_mg: 90, vit_d_ug: 20, vit_e_mg: 13.5, vit_b6_mg: 1.7, vit_b12_ug: 6, thiamin_mg: 1.2, riboflavin_mg: 1.3, niacin_mg: 16, folate_ug: 665, folic_acid_ug: 400, zinc_mg: 11, iron_mg: 18, iodine_ug: 150, selenium_ug: 55 },
   iron: { iron_mg: 65 }, // 325 mg ferrous sulfate tablet
 };
 

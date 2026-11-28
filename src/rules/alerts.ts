@@ -49,16 +49,26 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
     const title = row.status === "below_ai" ? `${label} below the Adequate Intake (${pct}%)` : `${label} at ${pct}% of target`;
     const cause = c.causes?.[row.nutrient];
     add({
-      id: "infeasible.nutrient", category: "A", severity: "warning", title,
+      // Scope mode: anything suggesting more of a nutrient is information, not an action (SPEC §2.1; audit round 3).
+      id: "infeasible.nutrient", category: "A", severity: p.managesCondition ? "info" : "warning", title,
       message: cause ?? `${formatAmount(row.nutrient, row.amount)} of ${formatAmount(row.nutrient, row.target.min ?? 0)} a day.`,
-      citationIds: ["nasem-dri"], action: { label: "See trade-offs", op: "showTradeoffs" },
+      // EPA+DHA has no DRI; its target comes from the Dietary Guidelines.
+      citationIds: row.nutrient === "epa_dha_mg" ? ["usda-dga-2020-2025-epa-dha"] : ["nasem-dri"], ...(p.managesCondition ? {} : { action: { label: "See trade-offs", op: "showTradeoffs" as const } }),
     });
   }
   // B: near upper limits
   for (const row of c.blueprint.coverage) {
     const max = row.target.max;
     if (max === undefined || row.amount <= 0.9 * max) continue;
-    add({ id: "ul.near", category: "B", severity: "caution", title: `${NUTRIENT_LABEL[row.nutrient]} ${formatAmount(row.nutrient, row.amount)} of ${formatAmount(row.nutrient, max)}`, message: row.nutrient === "sodium_mg" ? "Close to the daily limit, mostly from canned and packaged foods. Rinsing canned beans lowers it." : "Close to the safe upper limit.", citationIds: row.nutrient === "sodium_mg" ? ["nasem-sodium-2019"] : ["nasem-dri"] });
+    // A supplement that alone is over the limit has its own caution below; don't call it "near" (journey audit P0).
+    if (row.target.supplementOverUl) continue;
+    if (row.amount > max * 1.001) {
+      add({ id: "ul.over", category: "B", severity: "warning", title: `${NUTRIENT_LABEL[row.nutrient]} ${formatAmount(row.nutrient, row.amount)}, over the ${formatAmount(row.nutrient, max)} limit`, message: row.target.supplementDose ? "Food plus your supplement goes over the safe upper limit. Check the dose under Adjust → Supplement doses." : "Over the safe upper limit for daily intake.", citationIds: ["nasem-dri"] });
+      continue;
+    }
+    // The solver enforces every upper limit, so being near one is information, not a caution (SPEC §6.1).
+    const cannedBeans = c.blueprint.items.some((i) => i.foodId.includes("canned") && c.foods.get(i.foodId)?.group === "legume");
+    add({ id: "ul.near", category: "B", severity: "info", enforced: true, title: `${NUTRIENT_LABEL[row.nutrient]} ${formatAmount(row.nutrient, row.amount)} of ${formatAmount(row.nutrient, max)}`, message: row.nutrient === "sodium_mg" ? `Close to the daily limit, mostly from bread, canned and packaged foods.${cannedBeans ? " Rinsing canned beans lowers it." : ""}` : "Close to the safe upper limit.", citationIds: row.nutrient === "sodium_mg" ? ["nasem-sodium-2019"] : ["nasem-dri"] });
   }
   if (p.supplements.length) {
     // Supplement doses (SPEC §5.13): food + dose is checked against the upper limit; a dose that is itself above the
@@ -95,6 +105,8 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
       if (share < min * 0.95) add({ id: `household.share.${n}`, category: "C", severity: "caution", title: `${person.label}: ${NUTRIENT_LABEL[n]} depends on who eats what`, message: `Split by appetite, ${person.label} would get about ${Math.round((share / min) * 100)}% of her ${NUTRIENT_LABEL[n].toLowerCase()} target. Give her more of the ${n === "iron_mg" ? "iron-rich foods (beans, fortified cereal, meat)" : "folate-rich foods (beans, greens, fortified grains)"}, and ask a clinician about a prenatal.`, citationIds: n === "iron_mg" ? ["iom-iron-2001"] : ["iom-folate-1998"] });
     }
   }
+  if ((p.training === "endurance" || p.training === "mixed") && (p.trainingHoursPerWeek ?? 0) >= 7)
+    add({ id: "endurance.sodium", category: "D", severity: "info", title: "Long training sessions and sodium", message: "Heavy sweaters can lose a lot of sodium in long sessions. Kirby keeps the general 2,300 mg daily limit for food; sports drinks during training aren't counted.", citationIds: ["nasem-sodium-2019"] });
   if (p.lifeStage === "pregnant") {
     add({ id: "pregnancy.foodsafety", category: "C", severity: "info", title: "Foods to avoid in pregnancy are left out", message: "At home: choose pasteurized dairy, and cook fish, eggs and meat through.", citationIds: ["cdc-listeria-pregnancy"] });
     if (!p.supplements.includes("prenatal")) add({ id: "pregnancy.folate", category: "C", severity: "info", title: "Folate needs rise in pregnancy", message: "A prenatal supplement is commonly recommended. Ask your clinician.", citationIds: ["iom-folate-1998"] });
@@ -123,7 +135,7 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
   const kcal = c.blueprint.totals.kcal || 1;
   const carb = (4 * c.blueprint.totals.carbG) / kcal;
   const fat = (9 * c.blueprint.totals.fatG) / kcal;
-  if (c.blueprint.items.length && (carb < 0.45 || carb > 0.65 || fat < 0.2 || fat > 0.35)) add({ id: "macro.outside_amdr", category: "B", severity: "info", title: "Outside the typical carb/fat range", message: "This split is outside the typical range (AMDR). Here's what that means.", citationIds: ["nasem-dri"] });
+  if (c.blueprint.items.length && (carb < 0.45 || carb > 0.65 || fat < 0.2 || fat > 0.35)) add({ id: "macro.outside_amdr", category: "B", severity: "info", title: "Outside the typical carb/fat range", message: "This split is outside the range linked to the lowest long-term risk (AMDR: 45–65% carbs, 20–35% fat). It's allowed, and Kirby still meets your other targets.", citationIds: ["nasem-dri"] });
 
   // Allergen cross-contact, scope, perishables
   if (p.allergens.length) add({ id: "allergen.crosscontact", category: "C", severity: "info", title: "Check labels for 'may contain'", message: "Kirby can't see cross-contact on packaging.", citationIds: ["fda-falcpa"] });

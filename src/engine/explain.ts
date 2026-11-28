@@ -62,12 +62,18 @@ export interface CompromiseOption {
   blueprint: Blueprint;
 }
 
+/** What the plan actually costs this period: eaten share plus likely spoilage. */
+export const spendOf = (bp: Blueprint) => bp.totals.cost + (bp.totals.spoilageCost ?? 0);
+/** The budget is the binding limit only when the plan already spends (nearly) all of it (audit round 3, X1). */
+export const budgetBound = (bp: Blueprint) => spendOf(bp) >= 0.95 * bp.budget;
+
 function summarize(mode: CompromiseOption["mode"], bp: Blueprint, base: Blueprint): CompromiseOption {
   const short = bp.coverage.filter((c) => c.target.counted && (c.status === "short" || c.status === "below_ai")).map((c) => c.nutrient);
   const minPct = Math.min(1, ...bp.coverage.filter((c) => c.target.counted && c.target.min).map((c) => c.pct));
-  const label = mode === "default" ? "Protect priorities" : mode === "balanced" ? "Even out" : "Stretch budget";
+  // "Stretch budget" only when it really goes over; otherwise it's using more of the budget you set.
+  const label = mode === "default" ? "Protect priorities" : mode === "balanced" ? "Even out" : spendOf(bp) > bp.budget + 0.005 ? "Stretch budget" : "Use more of your budget";
   const baseIds = new Set(base.items.map((i) => i.foodId));
-  return { mode, label, cost: bp.totals.cost, targetsMet: bp.targetsMet, targetsCounted: bp.targetsCounted, minPct, short, addedFoods: bp.items.filter((i) => !baseIds.has(i.foodId)).map((i) => i.foodId), blueprint: bp };
+  return { mode, label, cost: spendOf(bp), targetsMet: bp.targetsMet, targetsCounted: bp.targetsCounted, minPct, short, addedFoods: bp.items.filter((i) => !baseIds.has(i.foodId)).map((i) => i.foodId), blueprint: bp };
 }
 
 /** The three trade-off options shown when the budget can't cover every target (SPEC §5.5). */
@@ -92,8 +98,12 @@ export function diagnoseShortfalls(req: PlanRequest, bp: Blueprint, stretch: Blu
     const label = NUTRIENT_LABEL[row.nutrient];
     const s = stretch.coverage.find((c) => c.nutrient === row.nutrient);
     if (s && (s.status === "met" || s.pct >= 0.995)) {
-      const extra = Math.max(0, stretch.totals.cost - bp.totals.cost);
-      out[row.nutrient] = { kind: "budget", extraCost: extra, message: `The budget is the limit: about +$${(extra / (days / 7)).toFixed(2)}/week covers ${label.toLowerCase()} and the other gaps.` };
+      const extra = Math.max(0, spendOf(stretch) - spendOf(bp));
+      const perWeek = `+$${(extra / (days / 7)).toFixed(2)}/week`;
+      // Only call it the budget when the money is actually used up (audit round 3, X1/P2).
+      out[row.nutrient] = spendOf(stretch) > bp.budget + 0.005 && budgetBound(bp)
+        ? { kind: "budget", extraCost: extra, message: `The budget is the limit: about ${perWeek} covers ${label} and the other gaps.` }
+        : { kind: "conflict", extraCost: extra, message: `This fits your budget: "Use more of your budget" covers ${label} for about ${perWeek}.` };
       continue;
     }
     const potential = allowed.reduce((sum, f) => sum + (Math.min(f.caps.maxGPerDay, f.caps.maxGPerWeek ? f.caps.maxGPerWeek / 7 : Infinity) * f.per100g[row.nutrient]) / 100, 0);
@@ -105,7 +115,7 @@ export function diagnoseShortfalls(req: PlanRequest, bp: Blueprint, stretch: Blu
         .map((f) => f.name.split(",")[0]!.toLowerCase());
       out[row.nutrient] = { kind: "restrictions", message: `Your eating pattern or exclusions leave out the best sources${best.length ? ` (${best.join(", ")})` : ""}. Fortified foods or a supplement can cover it.` };
     } else {
-      out[row.nutrient] = { kind: "conflict", message: `Meeting ${label.toLowerCase()} would push past another limit, such as calories or sodium.` };
+      out[row.nutrient] = { kind: "conflict", message: `Meeting ${label} would push past another limit, such as calories or an upper limit.` };
     }
   }
   return out;

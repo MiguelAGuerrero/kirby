@@ -109,6 +109,8 @@ export interface UserPriceSource {
   observedDate: string;
   available: boolean;
   temporary?: boolean;
+  /** Last day (YYYY-MM-DD) a sale or temporary price counts; after it the price is ignored. */
+  validUntil?: string;
 }
 
 export type TargetBasis = "RDA" | "AI" | "UL" | "CDRR" | "AMDR" | "guideline" | "override";
@@ -178,6 +180,8 @@ export interface BlueprintItem {
   trips?: Array<{ trip: 1 | 2; displayQty: string }>;
   /** Weekly cost of package grams that can't be eaten before they spoil. */
   spoilageCost?: number;
+  /** What to buy for the period (or per week for short-lived foods in longer periods), matching checkout. */
+  buyQty?: string;
   /** Whole packages bought per trip, by size (trip-bound packaged foods). */
   packs?: Array<{ count: number; label: string }>;
   /** This item's share of the first trip's spend when shopping twice a week. */

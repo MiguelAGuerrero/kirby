@@ -6,7 +6,7 @@ import type { DriRow, Food, FoodGroup, NutrientId, TemplateGroupId } from "../da
 import { loadHighs } from "./highs";
 import { LpBuilder } from "./lp";
 import { computeTargets } from "./targets";
-import { displayQuantity, checkoutCost } from "./rounding";
+import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
 import { formPrefFor, formWeight, formOf } from "./forms";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
 import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
@@ -64,6 +64,8 @@ export function allowedFoods(p: Profile, foods: Food[]): Food[] {
   const youngChild = (p.members ?? []).some((m) => m.ageYears < 14);
   return foods.filter((f) => {
     if (!f.tags.patternOk.includes(p.eatingPattern)) return false;
+    // No freezer: foods sold frozen can't be stored (persona audit P1).
+    if (p.shopping?.freezer === false && storageOf(f) === "freezer") return false;
     if (f.tags.allergens.some((a) => p.allergens.includes(a))) return false;
     if (p.excludeFoodIds.includes(f.id) || p.bannedFoodIds.includes(f.id)) return false;
     if (p.excludeGroups.includes(f.group)) return false;
@@ -129,6 +131,8 @@ interface Built {
   x: Map<string, number>;
   y: Map<string, number>;
   slackBy: Map<NutrientId, number>;
+  /** Soft floors pursued with micronutrients: fruit and vegetables vs the template, pregnancy seafood (audit round 3). */
+  extraSlack: Array<[number, number]>;
   costTerms: Array<[number, number]>;
   /** Cost objective with form-preference weights (SPEC §5.12); budget rows use the real costTerms. */
   costObjTerms: Array<[number, number]>;
@@ -260,6 +264,16 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   // Households: each pregnant-like adult's and child's energy share of the seafood stays within their limit (§5.10).
   const seafoodCap = t.household?.seafoodMaxGPerDay ?? (p.lifeStage !== "none" || p.couldBecomePregnant ? 340 / 7 : undefined);
   if (fish.length && seafoodCap !== undefined) lp.addRow("seafood_lifestage", fish.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, seafoodCap);
+  // FDA/EPA advise at least 8 oz seafood a week in pregnancy and breastfeeding: a soft floor, pursued like a
+  // micronutrient, inside the cap above (persona audit P1).
+  const extraSlack: Array<[number, number]> = [];
+  const pregnantLikeAdult = p.lifeStage !== "none" || p.couldBecomePregnant === true;
+  if (fish.length && pregnantLikeAdult && (p.eatingPattern === "omnivore" || p.eatingPattern === "pescatarian")) {
+    const floor = Math.min(227 / 7, seafoodCap ?? Infinity);
+    const sf = lp.addCol("s_seafood", 0, 1);
+    lp.addRow("seafood_floor", [...fish.map((f) => [x.get(f.id)!, 1] as [number, number]), [sf, floor]], floor, Infinity);
+    extraSlack.push([sf, 1]);
+  }
   const good = foods.filter((f) => f.tags.fishMercury === "good");
   if (good.length && t.household?.goodFishMaxGPerDay !== undefined) lp.addRow("good_fish", good.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, t.household.goodFishMaxGPerDay);
 
@@ -376,6 +390,46 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
 
   // First trip: each included food means buying at least one package. Among equally good plans, prefer
   // fewer and cheaper packages so the checkout total stays close to the week's share (UI audit P0).
+  if (req.template) {
+    const d = req.template.daily;
+    const sumEq = (groups: TemplateGroupId[]) => foods.map((f) => [x.get(f.id)!, groups.reduce((a, g) => a + (f.equiv[g] ?? 0), 0) / 100] as [number, number]).filter(([, v]) => v > 0);
+    // Added oils capped at 1.5× the pattern's allowance: least-cost plans used canola oil for 13–20% of kcal.
+    if ((d.oils ?? 0) > 0) {
+      const oils = sumEq(["oils"]);
+      if (oils.length) lp.addRow("oils_cap", oils, -Infinity, 1.5 * d.oils! * scale);
+    }
+    // Fruit and vegetables: soft floors at half the pattern's amounts, pursued with micronutrients.
+    const VEG: TemplateGroupId[] = ["veg_dark_green", "veg_red_orange", "veg_starchy", "veg_other"];
+    for (const [name, groups] of [["fruit", ["fruit"]], ["veg", VEG]] as Array<[string, TemplateGroupId[]]>) {
+      const target = groups.reduce((a, g) => a + (d[g] ?? 0), 0) * 0.5;
+      const row = sumEq(groups);
+      if (!(target > 0) || !row.length) continue;
+      const sl = lp.addCol(`s_${name}`, 0, 1);
+      lp.addRow(`${name}_floor`, [...row, [sl, target]], target, Infinity);
+      extraSlack.push([sl, 1]);
+    }
+  }
+
+  // First trip within the weekly budget (audit round 3, X2): whole packages of everything included plus one trip's
+  // worth of what's sold by weight or item. Elastic with the same weight as the budget row, so a plan always exists.
+  if (integer && mode !== "stretch") {
+    const trip: Array<[number, number]> = [];
+    for (const f of foods) {
+      const pr = prices.get(f.id)!;
+      const cols = packs.get(f.id);
+      if (cols) { for (const c of cols) trip.push([c.col, c.opt.packagePrice]); continue; }
+      const ft = lp.addCol(`ft_${f.id}`, 0, Infinity);
+      if (pr.kind === "package" || pr.kind === "volume") lp.addRow(`ftp_${f.id}`, [[ft, 1], [y.get(f.id)!, -pr.packagePrice]], 0, Infinity);
+      // Split items are bought per trip; everything else is bought whole on the first trip (a full week).
+      const split = shop.tripsPerWeek === 2 && (eatFirst(f, shop).useWithinDays !== undefined || isTripBound(f, shop));
+      lp.addRow(`ftw_${f.id}`, [[ft, 1], [x.get(f.id)!, -pr.perGram * (split ? W : 7)]], 0, Infinity);
+      trip.push([ft, 1]);
+    }
+    const el = elastic("first_trip", 200 / Math.max(budgetDay * 7, 3.5));
+    // 92% leaves room for rounding up to whole packages at checkout, which this linear model can't see.
+    lp.addRow("first_trip", [...trip, [el, -1]], -Infinity, 0.92 * budgetDay * 7);
+  }
+
   const tripTerms: Array<[number, number]> = integer ? foods.map((f) => [y.get(f.id)!, prices.get(f.id)!.packagePrice / Math.max(budgetDay * 7, 1)] as [number, number]) : [];
 
   // Preferences: keep unlocked liked foods; discourage very large amounts
@@ -397,7 +451,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
 
   const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
 
-  return { lp, x, y, slackBy, costTerms, costObjTerms, avoidFormTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, packs, budgetDay, foods, integer };
+  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, packs, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -405,6 +459,8 @@ interface Stage {
   terms: Array<[number, number]>;
   relTol: number;
   absTol: number;
+  /** The lock is at least min(abs, opt × maxMult): later stages may use some budget slack for a better basket. */
+  lockFloor?: { abs: number; maxMult: number };
 }
 
 function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
@@ -414,8 +470,13 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     t.nutrients.filter((n) => pred(n) && b.slackBy.has(n.nutrient)).map((n) => [b.slackBy.get(n.nutrient)!, 1] as [number, number]);
   const stages: Stage[] = [{ name: "feasibility", terms: b.feasibilityTerms, relTol: 0.001, absTol: 1e-4 }];
   const budgetTol = req.budgetTolerance ?? 0.25;
+  // When "Staying under budget" isn't the top priority, later stages (template, variety) may spend up to the lower of
+  // 75% of the budget and 1.6× the minimum cost, for a more usual basket: fruit, vegetables, varied protein (persona
+  // audit P1). Ranking budget first keeps the strict cheapest week. Explicit tolerances (matrix builds, trade-off
+  // modes) keep their exact meaning.
+  const slackFloor = req.budgetTolerance === undefined && mode === "default" && pri[0] !== "budget" ? { lockFloor: { abs: 0.75 * b.budgetDay, maxMult: 1.6 } } : {};
   if (mode === "stretch" || mode === "balanced") {
-    if (mode === "stretch") stages.push({ name: "all_targets", terms: slack(() => true), relTol: req.stretchSlack !== undefined ? 0.02 : 0.001, absTol: req.stretchSlack ?? 1e-3 });
+    if (mode === "stretch") stages.push({ name: "all_targets", terms: [...slack(() => true), ...b.extraSlack], relTol: req.stretchSlack !== undefined ? 0.02 : 0.001, absTol: req.stretchSlack ?? 1e-3 });
     else stages.push({ name: "balanced", terms: [], relTol: 0.01, absTol: 1e-4 }); // max-shortfall handled in solve()
   }
   let costDone = false;
@@ -431,10 +492,10 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
       continue;
     }
     if (pr === "protein") stages.push({ name: "protein", terms: slack((n) => n.bucket === "protein"), relTol: 0.01, absTol: 1e-4 });
-    else if (pr === "micros") stages.push({ name: "micros", terms: slack((n) => n.bucket === "micros"), relTol: 0.01, absTol: 1e-3 });
+    else if (pr === "micros") stages.push({ name: "micros", terms: [...slack((n) => n.bucket === "micros"), ...b.extraSlack], relTol: 0.01, absTol: 1e-3 });
     else if (pr === "variety" && b.varietyCol !== undefined) stages.push({ name: "variety", terms: [[b.varietyCol, 1 / 30]], relTol: 0.0, absTol: 0.5 / 30 });
     else if (pr === "budget") {
-      stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01 });
+      stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01, ...slackFloor });
       // Settle the first-trip (package) spend with the budget, before lower-ranked variety (UI audit P0).
       if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
       costDone = true;
@@ -445,7 +506,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     }
   }
   if (!costDone) {
-    stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01 });
+    stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01, ...slackFloor });
     if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
   }
   // "Change it up" runs right after nutrition (and diversity) and cost/trip are all settled, whatever the ranking
@@ -521,7 +582,11 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
         model.setSolution({ indices: order.map((o) => o[0]), values: order.map((o) => o[1]) });
       }
     }
+    // Adequacy stages get the most time and one retry: a timed-out micronutrient stage used to surface as a real
+    // shortfall on a busy phone (persona audit P0). Refinement stages split what's left.
+    const ADEQUACY = ["feasibility", "protein", "micros", "all_targets", "balanced"];
     const perStage = Math.max(0.5, limit / stages.length);
+    const adequacyTime = Math.max(1.5, perStage * 2);
     let ok = false;
     for (const st of stages) {
       const s0 = performance.now();
@@ -542,10 +607,18 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       // Work-limited mode (reproducible: same input, same plan on any machine) caps search nodes per stage, with time
       // only as a backstop. It's 4–6× slower than the interactive time limits, so builds and tests use it, not the UI.
       if (req.workLimit) model.options.set({ time_limit: req.workLimit.backstopSec ?? 120, mip_max_nodes: req.workLimit.nodes, mip_rel_gap: gap });
-      else model.options.set({ time_limit: st.name === "cost" ? perStage * 2 : perStage, mip_rel_gap: gap });
+      // The user-requested stages ("Change it up", avoided forms) get adequacy time too: they're the point of the request.
+      else model.options.set({ time_limit: ADEQUACY.includes(st.name) || st.name === "variation" || st.name === "forms" ? adequacyTime : st.name === "cost" ? Math.max(1.5, perStage * 3) : perStage, mip_rel_gap: gap });
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });
-      const r = model.run();
-      const statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);
+      let r = model.run();
+      let statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);
+      if (!req.workLimit && statusName === "timeLimit" && ADEQUACY.includes(st.name) && !(model.getObjectiveValue() <= 1e-6)) {
+        // One retry with 3× the time, warm-started from where the first try stopped.
+        if (model.info.get("primal_solution_status") === 2) model.setSolution({ colValue: model.getSolution().colValue });
+        model.options.set({ time_limit: adequacyTime * 3 });
+        r = model.run();
+        statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);
+      }
       const hasSol = model.info.get("primal_solution_status") === 2;
       const sol = hasSol ? model.getSolution() : null;
       stagesOut.push({ name: st.name, objective: hasSol ? model.getObjectiveValue() : NaN, ms: Math.round(performance.now() - s0), status: statusName });
@@ -561,7 +634,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
         const entries = new Map<number, number>();
         for (const [c, w] of terms) entries.set(c, (entries.get(c) ?? 0) + w);
         const sorted = [...entries.entries()].sort((a, b2) => a[0] - b2[0]);
-        model.addRow(-highs.infinity, opt + Math.max(st.absTol, Math.abs(opt) * st.relTol), { indices: sorted.map((e) => e[0]), values: sorted.map((e) => e[1]) });
+        model.addRow(-highs.infinity, Math.max(opt + Math.max(st.absTol, Math.abs(opt) * st.relTol), st.lockFloor ? Math.min(st.lockFloor.abs, opt * st.lockFloor.maxMult) : -Infinity), { indices: sorted.map((e) => e[0]), values: sorted.map((e) => e[1]) });
       }
     }
     const amounts: Array<[string, number]> = last ? b.foods.map((f) => [f.id, Math.max(0, last![b.x.get(f.id)!]!)]) : [];
@@ -653,6 +726,13 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       item.checkoutCost = spend; // what's actually paid for these packages over the period
       item.packs = chosen.map((c) => ({ count: c.n, label: c.opt.label }));
     }
+    // What goes in the cart, rounded exactly like checkout (audit round 3, X3). Short-lived foods in a 2- or 4-week
+    // plan are bought weekly, so their line and first-trip cost are per week (R7).
+    const weeklyPerishable = t.weeks > 1 && item.useWithinDays !== undefined && !item.packs;
+    item.buyQty = item.packs
+      ? `${item.packs.map((k) => `${k.count} × ${k.label}`).join(" + ")}${shop.tripsPerWeek === 2 ? " each trip" : t.weeks > 1 ? " a week" : ""}`
+      : weeklyPerishable ? `${purchaseQuantity(f, g * 7, pr)} a week` : purchaseQuantity(f, gramsPeriod, pr);
+    if (weeklyPerishable) item.firstTripCost = checkoutCost(f, g * 7, pr);
     // Two trips: short-lived and trip-bound foods are split evenly; everything else is bought on trip 1.
     if (shop.tripsPerWeek === 2 && storageOf(f) !== "freezer" && (item.useWithinDays !== undefined || isTripBound(f, shop))) {
       const qty = item.packs ? item.packs.map((k) => `${k.count} × ${k.label}`).join(" + ") : displayQuantity(f, (g * W) / edible);
@@ -674,9 +754,10 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       drift[g] = { actual, target, ratio: actual / target };
     }
   }
-  // Only a time-out before the adequacy stages finished makes a plan approximate; later stages are refinements.
-  // A time-out before the adequacy and cost stages finished makes a plan approximate (backend audit P0: cost varied 54%).
-  const approx = r.stages.some((s) => s.status === "timeLimit" && ["feasibility", "protein", "micros", "all_targets", "cost"].includes(s.name));
+  // "Approximate" means the targets may not be as good as they could be: only adequacy-stage time-outs count. A cost
+  // time-out only means the week might be a little cheaper, and the adequacy stages now get more time and a retry
+  // (audit round 3, X1), so labelling those plans approximate overstated the problem.
+  const approx = r.stages.some((s) => s.status === "timeLimit" && ["feasibility", "protein", "micros", "all_targets"].includes(s.name));
   const spoilage = items.reduce((s2, i) => s2 + (i.spoilageCost ?? 0), 0);
   return {
     status: req.fixedSet || approx ? "approximate" : "optimal",

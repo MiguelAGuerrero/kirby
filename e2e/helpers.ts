@@ -21,8 +21,7 @@ export interface Onboard {
 export async function onboard(page: Page, o: Onboard = {}) {
   await page.goto("/");
   await page.getByRole("link", { name: "Get started" }).click();
-  if (o.age) await page.getByLabel("Age", { exact: true }).fill(String(o.age));
-  if (o.weightLb) await page.getByLabel("Weight in pounds").fill(String(o.weightLb));
+  await fillBody(page, o);
   await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: o.sex ?? "Male", exact: true }).click();
   await page.getByLabel("Activity").selectOption({ label: o.activity ?? "Moderate (training 3–5 days a week)" });
   if (o.lifeStage) await page.getByRole("group", { name: "Life stage" }).getByRole("button", { name: o.lifeStage }).click();
@@ -66,4 +65,12 @@ export async function waitForPlan(page: Page) {
 export async function groceryNames(page: Page): Promise<string[]> {
   await page.getByRole("tab", { name: "Groceries" }).click();
   return page.getByRole("tabpanel", { name: "Groceries" }).locator("a.list-row > span:first-child").allTextContents();
+}
+
+/** Step 1 body stats start empty (journey audit P1), so every onboarding fills them. */
+export async function fillBody(page: Page, o: Pick<Onboard, "age" | "weightLb"> = {}) {
+  await page.getByLabel("Age", { exact: true }).fill(String(o.age ?? 30));
+  await page.getByLabel("Weight in pounds").fill(String(o.weightLb ?? 154));
+  await page.getByLabel("Height, feet").fill("5");
+  await page.getByLabel("Height, inches").fill("6");
 }

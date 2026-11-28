@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { FIXTURE_DRI, FIXTURE_FOODS } from "./__fixtures__/foods";
-import { compromises, diagnoseShortfalls, whyIncluded, whyNot } from "./explain";
+import { budgetBound, compromises, diagnoseShortfalls, spendOf, whyIncluded, whyNot } from "./explain";
 import { plan } from "./optimize";
 import { defaultProfile } from "./targets";
 import { loadHighs } from "./highs";
@@ -57,6 +57,12 @@ describe("compromises and causes", () => {
     const stretch = await plan({ profile: lifter, ...base, mode: "stretch" });
     const causes = diagnoseShortfalls({ profile: lifter, ...base }, bp, stretch);
     const fixedByMoney = bp.coverage.filter((c) => (c.status === "short" || c.status === "below_ai") && stretch.coverage.find((s) => s.nutrient === c.nutrient)!.status === "met");
-    for (const c of fixedByMoney) expect(causes[c.nutrient]!.kind).toBe("budget");
+    // Budget is named only when the plan already spends (nearly) all of it and the fix costs more than the budget
+    // (audit round 3); otherwise the cause says the fix fits within the budget.
+    const budgetIsLimit = budgetBound(bp) && spendOf(stretch) > bp.budget + 0.005;
+    for (const c of fixedByMoney) {
+      expect(causes[c.nutrient]!.kind).toBe(budgetIsLimit ? "budget" : "conflict");
+      expect(causes[c.nutrient]!.message).toMatch(budgetIsLimit ? /budget is the limit/ : /fits your budget/);
+    }
   });
 });

@@ -13,7 +13,10 @@ export function Welcome() {
     const v = cell?.[6].find((x) => x[0] === "full") ?? cell?.[6][0];
     if (!cell || !v) return null;
     const ids = decodeSet(m.sets[v[1]]!).map((i) => m.foodIds[i]!);
-    const foods = ids.map((id) => data.foods.find((f) => f.id === id)).filter(Boolean);
+    const all = ids.map((id) => data.foods.find((f) => f.id === id)).filter(Boolean);
+    // Show a representative mix (one food per group first), not five protein foods (journey audit P2).
+    const seen = new Set<string>();
+    const foods = [...all.filter((f) => !seen.has(f!.group) && seen.add(f!.group)), ...all.filter((f) => !seen.has(f!.id + "*"))].filter((f, i, arr) => arr.indexOf(f) === i);
     return { foods, cost: v[2], count: ids.length, plants: new Set(foods.map((f) => f!.tags.plantKey).filter(Boolean)).size, allMet: v[5], hei: v[3] };
   }, [data]);
 
@@ -38,7 +41,7 @@ export function Welcome() {
             {sample.foods.slice(0, 5).map((f) => (
               <div key={f!.id} className="list-row" style={{ minHeight: 40, fontSize: 15 }}>
                 <Icon name={f!.group} />
-                <span style={{ flex: 1 }}>{f!.name}</span>
+                <span style={{ flex: 1 }}>{f!.name.split(",")[0]}</span>
               </div>
             ))}
             <div className="small muted" style={{ paddingTop: 8, borderTop: "1px solid var(--line-2)" }}>

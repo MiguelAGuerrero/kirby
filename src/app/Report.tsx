@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FoodGroup, NutrientId } from "../data/schema";
 import { EvidencePips, Icon, MacroBar, PriceDot, RangeBar, Ring, Seg, SegmentedRing, SeverityMarker, Sheet } from "../components/visuals";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
@@ -68,7 +68,9 @@ export function Report() {
   const limits = bp.coverage.filter((c) => c.target.max !== undefined && c.target.min === undefined);
   const nearLimits = limits.filter((c) => c.amount >= 0.8 * c.target.max!);
   const okLimits = limits.filter((c) => c.amount < 0.8 * c.target.max!);
-  const met = counted.filter((c) => !short.includes(c));
+  // Over an upper limit is never "met" (audit round 3, R9): it goes to Needs attention.
+  const overRows = bp.coverage.filter((c) => c.status === "over");
+  const met = counted.filter((c) => !short.includes(c) && c.status !== "over");
   const displayGroup = (id: string): FoodGroup => { const f = foods.get(id)!; return f.group === "legume" && (f.equiv.dairy ?? 0) > 0 ? "dairy" : f.group; };
   const groups = GROUP_ORDER.map((g) => ({ g, items: bp.items.filter((i) => displayGroup(i.foodId) === g) })).filter((x) => x.items.length);
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
@@ -77,8 +79,17 @@ export function Report() {
 
   const twoTrips = bp.tripsPerWeek === 2;
   const qtyFor = (i: (typeof bp.items)[number]) => (twoTrips && i.trips ? `${i.trips[0]!.displayQty} each trip` : i.displayQty);
+  // What goes in the cart leads; the week's use follows when it differs (audit round 3, X3).
+  const buyFor = (i: (typeof bp.items)[number]) => i.buyQty ?? qtyFor(i);
+  // Names in the change strip: the short name, plus the next part when two foods share it ("Pasta, whole-wheat").
+  const changeName = (id: string, ids: string[]) => {
+    const n = foods.get(id)?.name ?? id;
+    const short = shortName(n);
+    return ids.some((o) => o !== id && shortName(foods.get(o)?.name ?? o) === short) ? n.split(",").slice(0, 2).join(",") : short;
+  };
+  const signed = (v: number, fmt: (x: number) => string) => `${v >= 0 ? "+" : "−"}${fmt(Math.abs(v))}`;
   const midweek = twoTrips ? bp.items.filter((i) => i.trips) : [];
-  const shareText = groups.map(({ g, items }) => `${GROUP_LABEL[g].toUpperCase()}\n${items.map((i) => `- ${foods.get(i.foodId)!.name}: ${qtyFor(i)}`).join("\n")}`).join("\n\n")
+  const shareText = groups.map(({ g, items }) => `${GROUP_LABEL[g].toUpperCase()}\n${items.map((i) => `- ${foods.get(i.foodId)!.name}: ${buyFor(i)}`).join("\n")}`).join("\n\n")
     + (midweek.length ? `\n\nMID-WEEK TOP-UP\n${midweek.map((i) => `- ${foods.get(i.foodId)!.name}: ${i.trips![1]!.displayQty}`).join("\n")}` : "")
     + (eatFirstItems.length ? `\n\nEAT FIRST: ${eatFirstItems.map((i) => `${shortName(foods.get(i.foodId)!.name)} (${i.useWithinDays} days)`).join(", ")}` : "")
     + (profile.allergens.length ? "\n\nCheck labels for 'may contain' warnings." : "");
@@ -98,7 +109,7 @@ export function Report() {
     ? `${change.added.length} new food${change.added.length === 1 ? "" : "s"} · ${bp.items.length - change.added.length} kept · ${change.costDelta >= 0 ? "+" : "−"}${money(Math.abs(change.costDelta))} · ${bp.targetsMet}/${bp.targetsCounted} targets`
     : null;
   const changeText = variationText ?? (change && (change.added.length || change.removed.length || Math.abs(change.costDelta) > 0.01)
-    ? [change.removed.length ? `− ${change.removed.map((id) => shortName(foods.get(id)?.name ?? id)).slice(0, 2).join(", ")}` : "", change.added.length ? `+ ${change.added.map((id) => shortName(foods.get(id)?.name ?? id)).slice(0, 2).join(", ")}` : "", `${change.costDelta >= 0 ? "+" : "−"}${money(Math.abs(change.costDelta))}`, change.targetsDelta ? `${change.targetsDelta > 0 ? "+" : ""}${change.targetsDelta} target${Math.abs(change.targetsDelta) > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")
+    ? [change.removed.length ? `− ${change.removed.slice(0, 2).map((id) => changeName(id, [...change.removed, ...change.added])).join(", ")}` : "", change.added.length ? `+ ${change.added.slice(0, 2).map((id) => changeName(id, [...change.removed, ...change.added])).join(", ")}` : "", Math.abs(change.costDelta) >= 0.005 ? `${signed(change.costDelta, money)}/week` : "", change.targetsDelta ? `${signed(change.targetsDelta, String)} target${Math.abs(change.targetsDelta) > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")
     : null);
 
   return (
@@ -106,13 +117,14 @@ export function Report() {
       <header className="top">
         <a href="#/report" className="wordmark">kirby</a>
         <nav className="row" style={{ gap: 4 }} aria-label="Main">
-          <a href="#/prices" className="btn btn-ghost" style={{ color: "var(--ink)", fontWeight: 600 }}>My prices</a>
+          <a href="#/prices" className="btn btn-ghost" style={{ color: "var(--ink)", fontWeight: 600 }}>Prices</a>
           <a href="#/foods" className="btn btn-ghost" style={{ color: "var(--ink)", fontWeight: 600 }}>Foods</a>
           <button type="button" className="btn btn-soft" onClick={() => setAdjust(true)}>Adjust</button>
           <a href="#/settings" className="chip-x" aria-label="Settings" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3A404A" strokeWidth="1.75" strokeLinecap="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></svg></a>
         </nav>
       </header>
 
+      <h1 className="sr-only">Your week</h1>
       <section aria-label="At a glance" className="stack-lg">
         <div className="stack">
           <div className="between" style={{ alignItems: "baseline" }}>
@@ -123,10 +135,10 @@ export function Report() {
             {usingDefaults && <a href="#/prices" className="xsmall muted">est. · national avg prices</a>}
           </div>
           <RangeBar value={spend} target={bp.budget} short={left < -0.005} label={`Spending ${money(spend)} of a ${money(bp.budget)} budget`} />
-          <span className="small muted num">{left >= -0.005 ? `${money(Math.max(0, left))} left` : `${money(-left)} over`} · this week's share of what you buy</span>
+          <span className="small muted num">{left >= -0.005 ? `${money(Math.max(0, left))} left` : `${money(-left)} over`} · this {per}'s share of what you buy</span>
           {spoil > 0.25 && <span className="small muted num">Includes ≈ {money(spoil)} of packages you may not finish before they spoil. Freeze extras, or pick a smaller size.</span>}
           {persons.length > 1 && <span className="small num" style={{ color: "var(--text-2)" }}>For {persons.length} people · {targets.kcalBasket.toLocaleString("en-US")} kcal/day ({persons.map((x) => `${x.label} ${x.kcal.toLocaleString("en-US")}`).join(" · ")})</span>}
-          {(carryover > 0.5 || bp.tripsPerWeek === 2) && (() => {
+          {(Math.abs((bp.totals.firstTripCost ?? bp.totals.checkoutCost) - spend) > 0.5 || bp.tripsPerWeek === 2) && (() => {
             // First trip (SPEC §5.9): with two trips, only trip-1 packages; the mid-week top-up is shown separately.
             const first = bp.totals.firstTripCost ?? bp.totals.checkoutCost;
             const midweek = bp.tripsPerWeek === 2 ? bp.items.reduce((a, i) => a + (i.firstTripCost ?? 0), 0) : 0;
@@ -163,10 +175,11 @@ export function Report() {
         {status === "error" && <div className="row small" role="alert" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--warn-soft)" }}><span style={{ flex: 1 }}>Couldn't update your week{s.error ? `: ${s.error}` : ""}. Showing the last plan.</span><button type="button" className="link-btn" onClick={() => s.replan(false)}>Try again</button></div>}
         {(status === "planning" || status === "refining") && <span className="row small muted" role="status"><span className="spinner" aria-hidden="true" />Fine-tuning your week…</span>}
         {status === "ready" && bp.status === "approximate" && <span className="small muted">Approximate: we couldn't fully tailor this plan.</span>}
-        {changeText && (
+        {(changeText || s.history.length > 0) && (
+          // Undo stays available while there's history, not only right after a change (audit round 3, R5).
           <div className="row" style={{ paddingLeft: 12, borderRadius: 12, background: "var(--surface)" }}>
-            <span className="small" style={{ flex: 1, color: "var(--text-2)" }}>{changeText}</span>
-            <button type="button" className="link-btn" style={{ padding: "0 14px" }} onClick={s.undo}>Undo</button>
+            <span className="small" style={{ flex: 1, color: "var(--text-2)" }}>{changeText ?? "Undo goes back to your previous plan."}</span>
+            <button type="button" className="link-btn" style={{ padding: "0 14px" }} onClick={s.undo} disabled={!s.history.length}>Undo</button>
           </div>
         )}
       </section>
@@ -174,8 +187,8 @@ export function Report() {
       <section aria-label="Heads up" className="stack" style={{ gap: 0 }}>
         <h2 style={{ marginBottom: 6 }}>Heads up</h2>
         {alerts.length === 0 && tradeoffs.length === 0 && <p className="small muted" style={{ padding: "8px 0" }}>Nothing to watch this week.</p>}
-        {tradeoffs.length > 0 && (
-          <AlertRow id="tradeoffs" open={open === "tradeoffs" || open === "first"} onToggle={(id) => setOpen(open === id ? null : id)} severity="warning" title={`${money(bp.budget)} can't cover ${short.length} target${short.length === 1 ? "" : "s"}`} word="Trade-off">
+        {tradeoffs.length > 0 && short.length > 0 && (
+          <AlertRow id="tradeoffs" open={open === "tradeoffs" || open === "first"} onToggle={(id) => setOpen(open === id ? null : id)} severity="warning" title={spend >= 0.95 * bp.budget ? `${money(bp.budget)} can't cover ${short.length} target${short.length === 1 ? "" : "s"}` : `${short.length} target${short.length === 1 ? "" : "s"} fall${short.length === 1 ? "s" : ""} short`} word="Trade-off">
             <p className="small" style={{ color: "var(--text-2)" }}>Pick one:</p>
             <div role="radiogroup" aria-label="Trade-off" className="stack" style={{ gap: 6 }}>
               {tradeoffs.map((o) => {
@@ -190,7 +203,7 @@ export function Report() {
                     <span role="img" aria-label={`${o.targetsMet} of ${o.targetsCounted} targets met`} style={{ display: "flex", gap: 2, paddingLeft: 28 }}>
                       {Array.from({ length: o.targetsCounted }, (_, i) => <span key={i} style={{ width: 6, height: 12, borderRadius: 2, background: i < o.targetsMet ? "#1E6B45" : "#C26A12" }} />)}
                     </span>
-                    {selected && <span className="small" style={{ paddingLeft: 28, color: "var(--text-2)" }}>{o.mode === "stretch" ? `${o.cost > bp.budget ? `+${money(o.cost - bp.budget)} over budget. ` : ""}${o.addedFoods.length ? `Adds ${o.addedFoods.slice(0, 3).map((id) => shortName(foods.get(id)?.name ?? id).toLowerCase()).join(", ")}.` : ""}` : o.short.length ? `${o.short.map((n) => NUTRIENT_LABEL[n]).join(", ")} fall short.` : "Every target met."}{o.mode === "balanced" ? ` No target below ${Math.round(o.minPct * 100)}%.` : ""}</span>}
+                    {selected && <span className="small" style={{ paddingLeft: 28, color: "var(--text-2)" }}>{o.mode === "stretch" ? `${o.cost > bp.budget ? `+${money(o.cost - bp.budget)} over budget. ` : ""}${o.addedFoods.length ? `Adds ${o.addedFoods.slice(0, 3).map((id) => shortName(foods.get(id)?.name ?? id).toLowerCase()).join(", ")}.` : ""}` : o.short.length ? `${o.short.map((n) => NUTRIENT_LABEL[n]).join(", ")} ${o.short.length === 1 ? "falls" : "fall"} short.` : "Every target met."}{o.mode === "balanced" ? ` No target below ${Math.round(o.minPct * 100)}%.` : ""}</span>}
                   </label>
                 );
               })}
@@ -239,7 +252,10 @@ export function Report() {
                     <a key={i.foodId} href={`#/food/${encodeURIComponent(i.foodId)}`} className="list-row">
                       <span style={{ flex: 1, fontSize: 15 }}>{f.name}{i.avoidedForm && <span className="xsmall muted" style={{ display: "block" }}>{FORM_LABEL[i.avoidedForm]}, though you'd rather avoid it: needed for a target or much cheaper</span>}</span>
                       {locked && <Icon name="lock" size={14} />}
-                      <span className="muted num" style={{ fontSize: 14, minWidth: 56, textAlign: "right" }}>{qtyFor(i)}</span>
+                      <span className="num" style={{ fontSize: 14, minWidth: 56, textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+                        <span>{buyFor(i)}</span>
+                        {i.buyQty && i.buyQty !== qtyFor(i) && <span className="xsmall muted">uses {qtyFor(i)}{bp.weeks > 1 ? "" : " this week"}</span>}
+                      </span>
                       <PriceDot mine={i.priceSource === "user"} />
                       <span className="num" style={{ minWidth: 52, textAlign: "right", fontSize: 15 }}>{money(i.cost)}</span>
                     </a>
@@ -251,9 +267,10 @@ export function Report() {
         ) : (
           <div className="stack-lg" role="tabpanel" aria-label="Nutrients">
             <span className="xsmall muted" style={{ fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}>Needs attention · daily average</span>
-            {short.length === 0 && nearLimits.length === 0 && <p className="small muted">Nothing needs attention: every target is met and nothing is near a limit.</p>}
+            {short.length === 0 && nearLimits.length === 0 && overRows.length === 0 && <p className="small muted">Nothing needs attention: every target is met and nothing is near a limit.</p>}
             {short.map((c) => <NutrientRow key={c.nutrient} c={c} />)}
             {nearLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
+            {overRows.filter((c) => !nearLimits.includes(c)).map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
             <button type="button" className="row" aria-expanded={metOpen} onClick={() => setMetOpen(!metOpen)} style={{ minHeight: 52, padding: "0 14px", border: 0, borderRadius: 12, background: "var(--surface)", cursor: "pointer" }}>
               <Icon name="check" color="#1E6B45" />
               <span style={{ flex: 1, textAlign: "left", fontSize: 15, fontWeight: 600 }}>{met.length} targets met</span>
@@ -323,7 +340,7 @@ function NutrientRow({ c, limit }: { c: CoverageRow; limit?: boolean }) {
   const label = NUTRIENT_LABEL[c.nutrient];
   const short = c.status === "short" || c.status === "below_ai";
   const text = limit
-    ? `${formatAmount(c.nutrient, c.amount)} · max ${formatAmount(c.nutrient, c.target.max!)}`
+    ? `${formatAmount(c.nutrient, c.amount)} · ${c.status === "over" ? "above the" : "max"} ${formatAmount(c.nutrient, c.target.max!)}${c.status === "over" ? " upper limit" : ""}`
     : c.status === "covered_by_supplement"
       ? "covered by your supplement (not counted)"
       : `${formatAmount(c.nutrient, c.amount).replace(/ [^ ]+$/, "")} / ${formatAmount(c.nutrient, c.target.min ?? 0)}${c.status === "below_ai" ? " · below the AI" : ""}`;
@@ -355,11 +372,11 @@ function Adjust({ onClose }: { onClose: () => void }) {
       </label>
       <Seg label="Period" value={p.budget.period} options={[{ value: "weekly", label: "Weekly" }, { value: "biweekly", label: "2 weeks" }, { value: "monthly", label: "Monthly" }]} onChange={(v) => { const w = v === "weekly" ? 1 : v === "biweekly" ? 2 : 4; upd({ budget: { period: v, amount: Math.round((p.budget.amount / weeks) * w) } }); }} />
       <ShoppingFields value={p.shopping ?? DEFAULT_SHOPPING} onChange={(v) => upd({ shopping: v })} />
-      <FormPrefsEditor value={p.formPrefs} onChange={(v) => upd({ formPrefs: v })} />
+      <FormPrefsEditor value={p.formPrefs} onChange={(v) => upd({ formPrefs: v })} pattern={p.eatingPattern} />
       {p.supplements.length > 0 && (
         <details className="stack" style={{ gap: 8 }}>
           <summary className="field" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Supplement doses</summary>
-          <SupplementDoses supplements={p.supplements} doses={p.supplementDoses} onChange={(v) => upd({ supplementDoses: v })} />
+          <SupplementDoses supplements={p.supplements} doses={p.supplementDoses} onChange={(v) => upd({ supplementDoses: v })} upperLimits={Object.fromEntries(t.nutrients.filter((n) => n.max !== undefined).map((n) => [n.nutrient, n.max!]))} />
         </details>
       )}
       <div className="grid2">
@@ -385,6 +402,8 @@ function Adjust({ onClose }: { onClose: () => void }) {
 /** Empty unless the user sets a value; the calculated value is the placeholder. Commits only real, in-range changes. */
 function OverrideInput({ value, placeholder, min, max, label, onCommit }: { value?: number; placeholder: string; min: number; max: number; label: string; onCommit: (v: number | undefined) => void }) {
   const [text, setText] = useState(value !== undefined ? String(value) : "");
+  // Keep the field in sync when the value changes elsewhere, e.g. "Use calculated targets" (audit round 3, R6).
+  useEffect(() => setText(value !== undefined ? String(value) : ""), [value]);
   const commit = () => {
     const trimmed = text.trim();
     if (trimmed === "") {

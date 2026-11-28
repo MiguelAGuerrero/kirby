@@ -14,7 +14,8 @@ const PERISH: Record<string, Food["perishability"]> = {
   "berries-frozen": { shelfDays: 240, storage: "freezer" },
 };
 const foods: Food[] = FIXTURE_FOODS.map((f) => (PERISH[f.id] ? { ...f, perishability: PERISH[f.id]! } : { ...f, perishability: { shelfDays: 365, storage: "pantry" } }));
-const base: Profile = defaultProfile({ ageYears: 35, sex: "female", heightCm: 165, weightKg: 62, activity: "light", budget: { amount: 70, period: "weekly" } });
+const baseProfile: Profile = defaultProfile({ ageYears: 35, sex: "female", heightCm: 165, weightKg: 62, activity: "light", budget: { amount: 70, period: "weekly" } });
+const base = baseProfile;
 const opts = { minDistinct: 12, timeLimitSec: 5 };
 
 beforeAll(async () => { await loadHighs(); });
@@ -61,6 +62,8 @@ describe("household plans (SPEC §5.10)", () => {
 
 describe("Change it up (SPEC §5.11)", () => {
   it("avoids last plan's foods while keeping targets and the budget", async () => {
+    // The 32-food fixture leaves little room under the first-trip limit at $70, so give it room to swap packages.
+    const base = { ...baseProfile, budget: { amount: 120, period: "weekly" as const } };
     const first = await plan({ profile: base, foods, dri: FIXTURE_DRI, ...opts });
     const avoid = first.items.map((i) => ({ foodId: i.foodId, weight: 1 + i.gramsPerDay / first.items.reduce((s, x) => s + x.gramsPerDay, 0) }));
     const next = await plan({ profile: base, foods, dri: FIXTURE_DRI, ...opts, vary: { avoid } });

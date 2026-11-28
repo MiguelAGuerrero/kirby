@@ -33,7 +33,8 @@ interface State {
   tradeoffsPending: boolean;
   causes: Partial<Record<NutrientId, Cause>>;
   change: Change | null;
-  history: Array<{ profile: Profile; userPrices: UserPriceSource[]; variation?: Variation | null }>;
+  /** Each entry restores the inputs and, when known, the exact plan that was showing (audit round 3, R5). */
+  history: Array<{ profile: Profile; userPrices: UserPriceSource[]; variation?: Variation | null; blueprint?: Blueprint | null; targets?: Targets | null; tradeoffs?: CompromiseOption[] }>;
   /** The current "Change it up" variation (SPEC §5.11). */
   variation: Variation | null;
   init: () => Promise<void>;
@@ -80,7 +81,8 @@ function diff(a: Blueprint | null, b: Blueprint): Change | null {
   return {
     added: [...bi].filter((x) => !ai.has(x)),
     removed: [...ai].filter((x) => !bi.has(x)),
-    costDelta: b.totals.cost + (b.totals.spoilageCost ?? 0) - (a.totals.cost + (a.totals.spoilageCost ?? 0)),
+    // Per week, so a monthly plan's change isn't compared with a weekly one (audit round 3, R7).
+    costDelta: (b.totals.cost + (b.totals.spoilageCost ?? 0)) / b.weeks - (a.totals.cost + (a.totals.spoilageCost ?? 0)) / a.weeks,
     targetsDelta: b.targetsMet - a.targetsMet,
   };
 }
@@ -151,7 +153,7 @@ export const useKirby = create<State>((set, get) => {
       if (!profile) return;
       // One undo step per burst of edits (e.g. a whole slider drag), not per tick (frontend audit P1).
       const record = (opts.record ?? true) && !debounce;
-      set({ profile: { ...profile, ...patch }, history: record ? [...history.slice(-19), { profile, userPrices }] : history });
+      set({ profile: { ...profile, ...patch }, history: record ? [...history.slice(-19), { profile, userPrices, blueprint: get().blueprint, targets: get().targets, tradeoffs: get().tradeoffs }] : history });
       persist();
       if (opts.replan ?? true) {
         set({ status: "planning" }); // show "updating" immediately; the solve starts after the debounce
@@ -164,7 +166,7 @@ export const useKirby = create<State>((set, get) => {
     },
     setPrices(prices) {
       const { profile, userPrices, history } = get();
-      set({ userPrices: prices, history: profile ? [...history.slice(-19), { profile, userPrices }] : history });
+      set({ userPrices: prices, history: profile ? [...history.slice(-19), { profile, userPrices, blueprint: get().blueprint, targets: get().targets, tradeoffs: get().tradeoffs }] : history });
       persist();
       get().replan(true);
     },
@@ -179,18 +181,27 @@ export const useKirby = create<State>((set, get) => {
       requestPlan(profile, userPrices, variation ?? undefined);
     },
     undo() {
-      const { history } = get();
+      const { history, data } = get();
       const last = history[history.length - 1];
       if (!last) return;
       set({ profile: last.profile, userPrices: last.userPrices, history: history.slice(0, -1), change: null, ...(last.variation !== undefined ? { variation: last.variation } : {}) });
       persist();
-      get().replan(false);
+      // Restore the exact plan that was showing, instead of re-solving (time-limited solves can differ).
+      if (last.blueprint && last.targets && data) {
+        if (debounce) { clearTimeout(debounce); debounce = null; }
+        pendingKey = planKey(last.profile, last.userPrices, last.variation ?? get().variation, data.foodsHash);
+        set({ blueprint: last.blueprint, targets: last.targets, tradeoffs: last.tradeoffs ?? [], status: "ready", tradeoffsPending: false });
+        void saveKey("plan", { key: pendingKey, blueprint: last.blueprint, targets: last.targets, source: get().source ?? "full", tradeoffs: last.tradeoffs ?? [] } satisfies CachedPlan);
+      } else get().replan(false);
     },
     applyTradeoff(mode) {
-      const opt = get().tradeoffs.find((o) => o.mode === mode);
-      if (!opt) return;
-      previous = get().blueprint;
-      set({ blueprint: opt.blueprint, change: diff(previous, opt.blueprint) });
+      const { tradeoffs, blueprint, targets, profile, userPrices, history, variation, source, causes } = get();
+      const opt = tradeoffs.find((o) => o.mode === mode);
+      if (!opt || !profile) return;
+      previous = blueprint;
+      // A chosen option is a real change: it can be undone, and it survives a reload (audit round 3, R3).
+      set({ blueprint: opt.blueprint, change: diff(previous, opt.blueprint), history: [...history.slice(-19), { profile, userPrices, variation, blueprint, targets, tradeoffs }] });
+      if (pendingKey && targets) void saveKey("plan", { key: pendingKey, blueprint: opt.blueprint, targets, source: source ?? "full", tradeoffs, causes } satisfies CachedPlan);
     },
     changeItUp() {
       const { blueprint, profile, userPrices, history, variation } = get();

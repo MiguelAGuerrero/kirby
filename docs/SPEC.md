@@ -683,6 +683,8 @@ These come from the USDA FSIS FoodKeeper through the `fsis.foodkeeper` adapter (
 - an integer column n_f counts **packages per trip**;
 - n_f · packageGrams ≥ x_f · W ÷ (1 − refusePct);
 - the food's cost is **trips · n_f · packagePrice ÷ 7 per day, instead of price per gram · x_f**.
+- **Package sizes:** there is one integer column per size the user can buy, from the default quote plus each available user price for a package or volume unit. So a half gallon can replace a gallon that would spoil, when the user has that price. Pack columns are integer in the first (fixed-set) result too, so the quick result and the refined one agree.
+- **Reported cost for these items** is what's actually paid, `checkoutCost` = Σ packs × price × trips × weeks. It's split into eaten (`cost`) and likely spoiled (`spoilageCost`) in proportion to grams.
 
 Whatever can't be eaten in time is paid for in the cost stage and in the budget, so the optimizer buys package-sized amounts or picks another food. Weight-sold and item-sold foods (loose produce, the meat counter) have no rounding loss and keep price per gram. The fixed-set first result (§5.8) uses a continuous n_f; the refine step restores integrality.
 
@@ -692,6 +694,7 @@ Whatever can't be eaten in time is paid for in the cost stage and in the budget,
 - **Eat-first order:** each item has `useWithinDays` (`shelfDays` when it's < 7). The grocery list shows an "Eat first" group, labelled "days 1–3", "days 1–5" and so on, after each trip.
 - A freezable item whose `shelfDays` < W gets the tip "Freeze part of it on day 1".
 - **Two trips:** trip-bound and short-lived (< 7 days) foods are split evenly into Trip 1 (day 1) and Trip 2 (mid-week), each rounded to whole packages. Everything else is bought on Trip 1.
+- **First trip:** `totals.firstTripCost` counts only trip-1 packages of split items. The report shows "First trip ≈ $X · mid-week top-up ≈ $Y".
 
 **Not modelled:** home inventory or logging (deliberately; see the report), opened-vs-unopened clocks beyond FoodKeeper's own entry, and fridge space.
 

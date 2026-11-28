@@ -500,6 +500,19 @@ All targets are calculated per day and multiplied by the number of weeks × 7 fo
 - **Supplements:** nutrients covered by a supplement are neither pushed nor counted in "targets met". EPA+DHA isn't counted for vegetarian and vegan patterns (no reliable whole-food source); an info alert covers algae oil instead.
 - **Displayed amounts:** amounts are shown as purchased weight (`edible ÷ (1 − refusePct)`), so bananas and chicken thighs match what you buy.
 - **Stretch mode** skips the protein and micronutrient stages and allows bounded slack, to find the cheapest workable basket for the "lean" matrix variants.
+- **Solve time (journey audit round 3):**
+  - The adequacy stages (feasibility, protein, micronutrients) and the user-requested stages ("Change it up", avoided forms) each get max(1.5 s, 2 × per-stage time).
+  - An adequacy stage that times out with a shortfall is retried once, warm-started, with 3× the time.
+  - The interactive limit is 6 s, and the first result from the matrix is instant.
+  - "Approximate" means only that an adequacy stage timed out; a cost time-out just means the week might be a little cheaper.
+- **First trip within the budget:** whole packages of everything included, plus one trip's worth of what's sold by weight or item, must fit in 92% of the weekly budget. The constraint is elastic with the budget's weight, and the 8% margin covers rounding up at checkout.
+- **Healthier defaults from the template:**
+  - added oils are capped at 1.5 × the pattern's allowance;
+  - fruit and vegetables have soft floors at half the pattern's amounts, pursued with micronutrients;
+  - pregnant and breastfeeding omnivores and pescatarians have a soft floor of 8 oz seafood a week, inside the 12 oz cap.
+- **Budget slack:** unless "Staying under budget" is ranked first, stages after cost may spend up to the lower of 75% of the budget and 1.6 × the minimum cost, for a more usual basket. Ranking budget first keeps the strict cheapest week.
+- **No freezer:** foods sold frozen are left out.
+- **Honest budget copy:** "$X can't cover N targets" appears only when the plan spends at least 95% of the budget. If another option meets more targets within the budget, the worker uses it as the plan.
 
 **Objective: lexicographic stages.** Each stage is solved, then fixed within its tolerance before the next.
 1. **User priorities**, in ranked order (each fixed within 1%).
@@ -695,6 +708,7 @@ Whatever can't be eaten in time is paid for in the cost stage and in the budget,
 - A freezable item whose `shelfDays` < W gets the tip "Freeze part of it on day 1".
 - **Two trips:** trip-bound and short-lived (< 7 days) foods are split evenly into Trip 1 (day 1) and Trip 2 (mid-week), each rounded to whole packages. Everything else is bought on Trip 1.
 - **First trip:** `totals.firstTripCost` counts only trip-1 packages of split items. The report shows "First trip ≈ $X · mid-week top-up ≈ $Y".
+- **What to buy:** `item.buyQty` uses the same container and rounding as checkout ("1 × 16-oz jar", "2 dozen"). The row leads with it, and the amount actually used this week follows. In 2- and 4-week plans, short-lived foods are bought weekly, so their line and first-trip cost are per week.
 
 **Not modelled:** home inventory or logging (deliberately; see the report), opened-vs-unopened clocks beyond FoodKeeper's own entry, and fridge space.
 

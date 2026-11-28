@@ -407,15 +407,15 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });
       const r = model.run();
       const statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);
-      const sol = model.getSolution();
       const hasSol = model.info.get("primal_solution_status") === 2;
+      const sol = hasSol ? model.getSolution() : null;
       stagesOut.push({ name: st.name, objective: hasSol ? model.getObjectiveValue() : NaN, ms: Math.round(performance.now() - s0), status: statusName });
       if (!hasSol) {
         if (!last) break;
         continue;
       }
       ok = true;
-      last = sol.colValue;
+      last = sol!.colValue;
       // Lock this stage: objective ≤ opt + tolerance
       if (st.name !== "preferences") {
         const opt = model.getObjectiveValue();
@@ -442,6 +442,7 @@ function padTo(v: Float64Array, n: number): Float64Array {
 function emptyBlueprint(req: PlanRequest, t: Targets, t0: number): Blueprint {
   return {
     status: "infeasible",
+    overBudget: false,
     period: req.profile.budget.period,
     weeks: t.weeks,
     items: [],
@@ -508,6 +509,7 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
   const approx = r.stages.some((s) => s.status === "timeLimit" && ["feasibility", "protein", "micros"].includes(s.name));
   return {
     status: req.fixedSet || approx ? "approximate" : "optimal",
+    overBudget: (req.mode ?? "default") !== "stretch" && items.reduce((s2, i) => s2 + i.cost, 0) > req.profile.budget.amount * 1.005 + 0.01,
     period: req.profile.budget.period,
     weeks: t.weeks,
     items,

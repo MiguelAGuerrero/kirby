@@ -40,7 +40,9 @@ export function displayQuantity(f: Food, grams: number): string {
   return `${Math.max(1, Math.round(grams / G_PER_OZ))} oz`;
 }
 
-export function checkoutCost(_f: Food, grams: number, price: { packageGrams: number; packagePrice: number; kind: Food["purchaseUnits"][number]["kind"]; perGram?: number; source?: string }): number {
+/** `grams` is the edible amount; packages are bought by purchased weight (edible ÷ (1 − refuse)). */
+export function checkoutCost(f: Food, edibleGrams: number, price: { packageGrams: number; packagePrice: number; kind: Food["purchaseUnits"][number]["kind"]; perGram?: number; source?: string }): number {
+  const grams = edibleGrams / (1 - f.refusePct / 100);
   if (price.kind === "weight") {
     const units = Math.ceil((grams / price.packageGrams) * 4 - 1e-9) / 4;
     return Math.round(units * price.packagePrice * 100) / 100;

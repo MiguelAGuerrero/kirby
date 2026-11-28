@@ -9,7 +9,7 @@ const cov = (t: NutrientTarget, amount: number, status: CoverageRow["status"]): 
 
 function bp(over: Partial<Blueprint> = {}): Blueprint {
   return {
-    status: "optimal", period: "weekly", weeks: 1, items: [], budget: 60,
+    status: "optimal", overBudget: false, period: "weekly", weeks: 1, items: [], budget: 60,
     totals: { cost: 50, checkoutCost: 60, kcal: 2000, proteinG: 100, carbG: 250, fatG: 70, satFatG: 15 },
     coverage: [], targetsMet: 20, targetsCounted: 24, plantsCount: 17, plants: [], templateDrift: {}, solveMs: 1, stages: [], ...over,
   };

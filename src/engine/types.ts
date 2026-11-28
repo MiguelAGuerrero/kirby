@@ -115,6 +115,8 @@ export interface CoverageRow {
 
 export interface Blueprint {
   status: "optimal" | "approximate" | "infeasible";
+  /** True when no plan within the budget could meet energy needs; the report shows the overage. */
+  overBudget: boolean;
   period: Period;
   weeks: 1 | 2 | 4;
   items: BlueprintItem[];

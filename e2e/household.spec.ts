@@ -1,9 +1,18 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { onboard, waitForPlan } from "./helpers";
+import { FEATURES } from "../src/features";
 
 test.describe("households, trips and Change it up", () => {
+  test("households are hidden while the feature is off", async ({ page }) => {
+    test.skip(FEATURES.household, "household UI is on");
+    await page.goto("/");
+    await page.getByRole("link", { name: "Get started" }).click();
+    await expect(page.getByText("Who are you shopping for?")).toHaveCount(0);
+  });
+
   test("a household with a child plans one shared basket and explains the rules", async ({ page }) => {
+    test.skip(!FEATURES.household, "household UI is hidden for now");
     await onboard(page, { budget: 120, training: "None", members: [{ label: "Maya", age: 7, sex: "Female", lb: 50, ft: 4, inch: 0 }] });
     const glance = page.getByRole("region", { name: "At a glance" });
     await expect(glance.getByText(/For 2 people · [\d,]+ kcal\/day \(You [\d,]+ · Maya [\d,]+\)/)).toBeVisible();
@@ -11,6 +20,7 @@ test.describe("households, trips and Change it up", () => {
   });
 
   test("a toddler can't be added", async ({ page }) => {
+    test.skip(!FEATURES.household, "household UI is hidden for now");
     await page.goto("/");
     await page.getByRole("link", { name: "Get started" }).click();
     await page.getByRole("group", { name: "Household" }).getByRole("button", { name: "Me and others" }).click();
@@ -45,10 +55,22 @@ test.describe("households, trips and Change it up", () => {
     await expect(page.getByRole("button", { name: "Back to my usual plan" })).toHaveCount(0);
   });
 
-  test("household editor in Settings has no serious accessibility violations", async ({ page }) => {
-    await onboard(page, { budget: 70 });
-    await page.getByRole("link", { name: "Settings" }).first().click();
-    await page.getByRole("button", { name: "Add a person" }).click();
+  test("food-form preferences: set in the stepper, kept in Adjust, accessible", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Get started" }).click();
+    await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Male", exact: true }).click();
+    await page.getByLabel("Activity").selectOption({ label: "Moderate (training 3–5 days a week)" });
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByText("Fresh, frozen or canned?").click();
+    await page.getByRole("group", { name: "Beans: avoid" }).getByRole("button", { name: "Canned (ready to eat)" }).click();
+    await page.getByRole("group", { name: "Vegetables: prefer" }).getByRole("button", { name: "Fresh" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Build my week" }).click();
+    await waitForPlan(page);
+    await page.getByRole("button", { name: "Adjust" }).click();
+    const sheet = page.getByRole("dialog", { name: "Adjust" });
+    await expect(sheet.getByText("Fresh, frozen or canned? (2 set)")).toBeVisible();
+    await sheet.getByText("Fresh, frozen or canned? (2 set)").click();
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   });

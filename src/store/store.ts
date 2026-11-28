@@ -6,6 +6,7 @@ import type { Cause, CompromiseOption } from "../engine/explain";
 import type { Blueprint, Profile, Targets, UserPriceSource } from "../engine/types";
 import { clearAll, exportState, importState, loadKey, reviveSaved, saveKey, type Variation } from "./persist";
 import { STATE_VERSION } from "./profile";
+import { FEATURES } from "../features";
 
 export type PlanStatus = "idle" | "planning" | "refining" | "ready" | "error";
 
@@ -107,6 +108,7 @@ export const useKirby = create<State>((set, get) => {
       }
     },
     finishOnboarding(p) {
+      if (!FEATURES.household) p = { ...p, members: [] };
       set({ profile: p, onboarded: true, change: null, history: [], variation: null });
       persist();
       get().replan(false);

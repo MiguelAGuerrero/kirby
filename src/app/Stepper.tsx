@@ -9,6 +9,8 @@ import { kg2lb, lb2kg, shortName } from "./format";
 import { go } from "./router";
 import { HouseholdEditor, ShoppingFields } from "./Household";
 import { DEFAULT_SHOPPING } from "../engine/storage";
+import { FEATURES } from "../features";
+import { FormPrefsEditor } from "./FormPrefs";
 
 /** Draft profile while onboarding. `activity` starts unset: it's a required tap (SPEC §2.1). */
 type Draft = Profile & { activitySet: boolean; heightFt: number; heightIn: number; weightLb: number };
@@ -195,7 +197,7 @@ function StepAbout({ d, set, showErrors }: StepProps & { showErrors: boolean }) 
           </p>
         )}
       </div>
-      <HouseholdStep d={d} set={set} />
+      {FEATURES.household && <HouseholdStep d={d} set={set} />}
     </>
   );
 }
@@ -365,6 +367,7 @@ function StepFoods({ d, set }: StepProps) {
         </div>
         <span className="small muted">Lock = always include</span>
       </div>
+      <FormPrefsEditor value={d.formPrefs} onChange={(v) => set({ formPrefs: v })} />
       <div className="stack">
         <span className="field">I already take…</span>
         <div className="chips" role="group" aria-label="Supplements">

@@ -42,7 +42,13 @@ export interface Profile {
   members?: HouseholdMember[];
   /** Shopping trips and storage (SPEC §5.9). */
   shopping?: Shopping;
+  /** Fresh / frozen / canned / dried preferences per food type (SPEC §5.12). Absent = neutral. */
+  formPrefs?: FormPrefs;
 }
+
+export type FoodForm = "fresh" | "frozen" | "canned" | "dried";
+export type FormScope = "vegetables" | "fruit" | "beans" | "fish_meat";
+export type FormPrefs = Partial<Record<FormScope, Partial<Record<FoodForm, "prefer" | "avoid">>>>;
 
 export interface Shopping {
   tripsPerWeek: 1 | 2;
@@ -165,6 +171,8 @@ export interface BlueprintItem {
   trips?: Array<{ trip: 1 | 2; displayQty: string }>;
   /** Weekly cost of package grams that can't be eaten before they spoil. */
   spoilageCost?: number;
+  /** Set when the food's form is one the user would rather avoid (it stayed because it's worth it). */
+  avoidedForm?: FoodForm;
 }
 
 export interface CoverageRow {

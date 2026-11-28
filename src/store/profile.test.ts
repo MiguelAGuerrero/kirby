@@ -32,7 +32,15 @@ describe("importState limits", () => {
   });
 });
 
+import { FEATURES } from "../features";
+
 describe("v2 profile fields", () => {
+  it("keeps valid form preferences and drops invalid ones (SPEC §5.12)", () => {
+    const p = sanitizeProfile({ ...defaultProfile({ ageYears: 40 }), formPrefs: { beans: { canned: "avoid" }, vegetables: { fresh: "prefer" } } })!;
+    expect(p.formPrefs).toEqual({ beans: { canned: "avoid" }, vegetables: { fresh: "prefer" } });
+    const bad = sanitizeProfile({ ...defaultProfile({ ageYears: 40 }), formPrefs: { beans: { canned: "never" } } })!;
+    expect(bad.formPrefs).toBeUndefined();
+  });
   it("keeps valid household members and shopping, drops invalid members, and fixes child life stages", () => {
     const p = sanitizeProfile({
       ...defaultProfile({ ageYears: 40 }),
@@ -44,6 +52,7 @@ describe("v2 profile fields", () => {
       ],
     })!;
     expect(p.shopping).toEqual({ tripsPerWeek: 2, freezer: false });
+    if (!FEATURES.household) return expect(p.members).toEqual([]); // hidden for now: saved members are ignored
     expect(p.members).toHaveLength(1);
     expect(p.members![0]!.lifeStage).toBe("none");
     expect(p.members![0]!.goal).toBe("maintain");

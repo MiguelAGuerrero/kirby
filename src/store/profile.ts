@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ALLERGENS, EATING_PATTERNS, FOOD_GROUPS } from "../data/schema";
 import { defaultProfile } from "../engine/targets";
 import type { Profile } from "../engine/types";
+import { FEATURES } from "../features";
 
 /** v2 adds household members, shopping settings and the saved variation (SPEC §5.9–5.11). */
 export const STATE_VERSION = 2;
@@ -35,6 +36,11 @@ const MembersZ = z.array(z.unknown()).transform((xs) => xs.slice(0, 11).flatMap(
   const m = MemberZ.safeParse(x);
   return m.success ? [m.data] : [];
 }));
+
+const PrefZ = z.enum(["prefer", "avoid"]);
+const FormRowZ = z.object({ fresh: PrefZ.optional(), frozen: PrefZ.optional(), canned: PrefZ.optional(), dried: PrefZ.optional() });
+/** Fresh / frozen / canned / dried preferences per food type (SPEC §5.12). */
+const FormPrefsZ = z.object({ vegetables: FormRowZ.optional(), fruit: FormRowZ.optional(), beans: FormRowZ.optional(), fish_meat: FormRowZ.optional() });
 
 const ProfileFieldsZ = z.object({
   ageYears: num(18, 120),
@@ -72,6 +78,7 @@ const ProfileFieldsZ = z.object({
   conservativeMode: z.boolean(),
   members: MembersZ,
   shopping: z.object({ tripsPerWeek: z.union([z.literal(1), z.literal(2)]), freezer: z.boolean() }),
+  formPrefs: FormPrefsZ,
 });
 
 /** Returns a valid profile, or null when the input isn't recognisably a profile. Invalid fields take defaults. */
@@ -101,5 +108,6 @@ export function sanitizeProfile(raw: unknown): Profile | null {
     if (lifeStage !== "pregnant") delete out.trimester;
     return out;
   });
+  if (!FEATURES.household) p.members = []; // households are hidden for now (src/features.ts)
   return p;
 }

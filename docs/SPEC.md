@@ -14,6 +14,7 @@ Release plan: a personal tool first, then released free to the public once it's 
 - **Households (§5.10):** per-person profiles (adults, and children aged 4–18). Minimums are summed, each person's upper limits and safety caps are checked on their energy share, and exclusions apply to everyone.
 - **"Change it up" (§5.11):** a fresh variation that avoids last week's foods with the same targets and within the budget, plus a diff.
 - **Unit prices:** $ per 100 g and $ per 10 g of protein on the food detail screen.
+- **v0.4.1:** food-form preferences (§5.12). Households are hidden for now (§5.10).
 
 **What changed in v0.3:**
 - Starting templates and a precomputed candidate matrix that caches food sets, recomputes amounts on the device, and uses budget bands as a filter (§5.7–5.8; from `reports/Healthy diet pattern templates.md`).
@@ -694,6 +695,8 @@ Whatever can't be eaten in time is paid for in the cost stage and in the budget,
 **Not modelled:** home inventory or logging (deliberately; see the report), opened-vs-unopened clocks beyond FoodKeeper's own entry, and fridge space.
 
 ### 5.10 Households (per-person profiles)
+> **Status: built and tested, hidden for now** (`src/features.ts` → `FEATURES.household = false`). v1 plans for one person: the stepper and Settings don't show the household editor, and saved members are ignored.
+
 **Members:** the profile is the primary person. `profile.members[]` holds the other people. Each member has:
 - `label`, age (4–100), sex, height, weight and activity;
 - life stage: pregnant or breastfeeding, adults only;
@@ -746,6 +749,28 @@ A one-tap fresh variation for repetition fatigue:
 - **Diff card:** "9 new foods · 6 kept · +$2.10/week · 24/24 targets". Undo restores the previous plan.
 
 **Unit prices (food detail):** $ per 100 g edible, plus $ per 10 g protein for protein foods (≥ 10 g protein per 100 kcal), or $ per 5 g fiber for foods with ≥ 3 g fiber per 100 g.
+
+### 5.12 Food forms: fresh, frozen, canned, dried
+Least-cost plans lean on canned food, which isn't always what people want: sodium, texture and taste matter. So the user can set a **form preference per food type**.
+
+**Food types and forms:**
+- vegetables: fresh, frozen, canned;
+- fruit: fresh, frozen, canned;
+- beans: dried (cook yourself), canned (ready to eat);
+- fish and meat: fresh, frozen, canned.
+
+A food's form is read from its id and name in `src/engine/forms.ts`. A test checks that every food in these types gets one. Tofu, tempeh, soy milk, edamame and eggs aren't in any type.
+
+**Setting:** `profile.formPrefs[type][form]` is "prefer" or "avoid". Absent means neutral. There is **no default lean**: with nothing set, the plan is pure nutrition and cost.
+
+**How it's applied** (soft, never a ban):
+1. **Cost objective:** an avoided form's price is weighted ×1.35 and a preferred form's ×0.9. This applies to the cost stage objective only; budgets and every reported cost stay real money.
+2. **"Forms" stage:** right after nutrition and cost are settled, and before "Change it up" and lower-ranked stages such as plant variety, a stage minimizes the number of avoided-form foods and locks that count. An avoided form can therefore stay only when an adequacy or cost stage needed it, never just to add plant variety or match the template.
+3. **Preferences stage:** avoided forms get a small penalty and preferred forms a small bonus, to break ties.
+
+**Report:** an avoided-form item that stays is labelled "Canned, though you'd rather avoid it: needed for a target or much cheaper". Locked foods are exempt.
+
+**Measured:** on real data, the default $60 strength profile went from 2 canned items (black beans, tomatoes) to 0 with "avoid canned", at the same cost and with 24/24 targets met.
 
 ## 6. Alerts: built-in nutrition knowledge
 

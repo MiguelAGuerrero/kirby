@@ -9,6 +9,8 @@ import { money, PERIOD_LABEL, shortName, sourceLine } from "./format";
 import { PRESETS, PriorityList } from "./Stepper";
 import { personTargets } from "../engine/targets";
 import { ShoppingFields } from "./Household";
+import { FormPrefsEditor } from "./FormPrefs";
+import { FORM_LABEL } from "../engine/forms";
 import { DEFAULT_SHOPPING } from "../engine/storage";
 
 const GROUP_LABEL: Record<FoodGroup, string> = { protein: "Protein foods", dairy: "Dairy & alternatives", grain: "Grains", legume: "Beans & lentils", vegetable: "Vegetables", fruit: "Fruit", "nut-seed": "Nuts & seeds", "fat-oil": "Oils & fats", other: "Other" };
@@ -228,7 +230,7 @@ export function Report() {
                   const locked = profile.likedFoods.some((l) => l.foodId === f.id && l.locked);
                   return (
                     <a key={i.foodId} href={`#/food/${encodeURIComponent(i.foodId)}`} className="list-row">
-                      <span style={{ flex: 1, fontSize: 15 }}>{f.name}</span>
+                      <span style={{ flex: 1, fontSize: 15 }}>{f.name}{i.avoidedForm && <span className="xsmall muted" style={{ display: "block" }}>{FORM_LABEL[i.avoidedForm]}, though you'd rather avoid it: needed for a target or much cheaper</span>}</span>
                       {locked && <Icon name="lock" size={14} />}
                       <span className="muted num" style={{ fontSize: 14, minWidth: 56, textAlign: "right" }}>{qtyFor(i)}</span>
                       <PriceDot mine={i.priceSource === "user"} />
@@ -344,6 +346,7 @@ function Adjust({ onClose }: { onClose: () => void }) {
       </label>
       <Seg label="Period" value={p.budget.period} options={[{ value: "weekly", label: "Weekly" }, { value: "biweekly", label: "2 weeks" }, { value: "monthly", label: "Monthly" }]} onChange={(v) => { const w = v === "weekly" ? 1 : v === "biweekly" ? 2 : 4; upd({ budget: { period: v, amount: Math.round((p.budget.amount / weeks) * w) } }); }} />
       <ShoppingFields value={p.shopping ?? DEFAULT_SHOPPING} onChange={(v) => upd({ shopping: v })} />
+      <FormPrefsEditor value={p.formPrefs} onChange={(v) => upd({ formPrefs: v })} />
       <div className="grid2">
         <OverrideField label={household ? "Your calories / day" : "Calories / day"} value={p.overrides?.kcal} computed={t.kcalTotal} min={1000} max={6000} onCommit={(v) => upd({ overrides: { ...p.overrides, kcal: v } })} />
         <OverrideField label={household ? "Your protein g / day" : "Protein g / day"} value={p.overrides?.proteinGPerDay} computed={t.proteinG} min={20} max={400} onCommit={(v) => upd({ overrides: { ...p.overrides, proteinGPerDay: v } })} />

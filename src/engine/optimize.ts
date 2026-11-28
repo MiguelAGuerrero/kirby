@@ -7,6 +7,7 @@ import { loadHighs } from "./highs";
 import { LpBuilder } from "./lp";
 import { computeTargets } from "./targets";
 import { displayQuantity, checkoutCost } from "./rounding";
+import { formPrefFor, formWeight, formOf } from "./forms";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
 import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
 
@@ -104,6 +105,8 @@ interface Built {
   y: Map<string, number>;
   slackBy: Map<NutrientId, number>;
   costTerms: Array<[number, number]>;
+  /** Cost objective with form-preference weights (SPEC §5.12); budget rows use the real costTerms. */
+  costObjTerms: Array<[number, number]>;
   feasibilityTerms: Array<[number, number]>;
   diversityTerms: Array<[number, number]>;
   varietyCol?: number;
@@ -111,6 +114,8 @@ interface Built {
   prefTerms: Array<[number, number]>;
   tripTerms: Array<[number, number]>;
   varyTerms: Array<[number, number]>;
+  /** One term per included food whose form the user would rather avoid (SPEC §5.12). */
+  avoidFormTerms: Array<[number, number]>;
   /** Packages-per-trip columns for trip-bound packaged foods (SPEC §5.9). */
   packs: Map<string, number>;
   budgetDay: number;
@@ -296,6 +301,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   // Trip-bound packaged foods (SPEC §5.9): pay for whole packages each trip; what can't be eaten in time is spoilage.
   const packs = new Map<string, number>();
   const costTerms: Array<[number, number]> = [];
+  const costObjTerms: Array<[number, number]> = [];
   for (const f of foods) {
     const pr = prices.get(f.id)!;
     const packaged = pr.kind === "package" || pr.kind === "volume";
@@ -306,6 +312,8 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
       lp.addRow(`pack_${f.id}`, [[n, pr.packageGrams], [x.get(f.id)!, -W / (1 - f.refusePct / 100)]], 0, Infinity);
       costTerms.push([n, (shop.tripsPerWeek * pr.packagePrice) / 7]);
     } else costTerms.push([x.get(f.id)!, pr.perGram]);
+    const last = costTerms[costTerms.length - 1]!;
+    costObjTerms.push([last[0], last[1] * formWeight(f, p.formPrefs)]);
   }
   if (mode !== "stretch") {
     const b = elastic("budget", 200 / Math.max(budgetDay, 0.5));
@@ -340,6 +348,9 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   for (const f of foods) {
     prefTerms.push([x.get(f.id)!, 0.002 / Math.max(ub.get(f.id)!, 1)]);
     if (integer && p.likedFoods.some((l) => l.foodId === f.id && !l.locked)) prefTerms.push([y.get(f.id)!, -1]);
+    // Form preferences also break ties among equally good plans (SPEC §5.12).
+    const fp = formPrefFor(f, p.formPrefs);
+    if (integer && fp) prefTerms.push([y.get(f.id)!, fp === "avoid" ? 0.5 : -0.25]);
     // Never buy packages the plan doesn't need (round 2 audit P1).
     const n = packs.get(f.id);
     if (n !== undefined) prefTerms.push([n, 0.01]);
@@ -350,7 +361,9 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     ? (req.vary?.avoid ?? []).filter((a) => y.has(a.foodId) && !locked.has(a.foodId)).map((a) => [y.get(a.foodId)!, a.weight] as [number, number])
     : [];
 
-  return { lp, x, y, slackBy, costTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, packs, budgetDay, foods, integer };
+  const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
+
+  return { lp, x, y, slackBy, costTerms, costObjTerms, avoidFormTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, packs, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -387,7 +400,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     else if (pr === "micros") stages.push({ name: "micros", terms: slack((n) => n.bucket === "micros"), relTol: 0.01, absTol: 1e-3 });
     else if (pr === "variety" && b.varietyCol !== undefined) stages.push({ name: "variety", terms: [[b.varietyCol, 1 / 30]], relTol: 0.0, absTol: 0.5 / 30 });
     else if (pr === "budget") {
-      stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
+      stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01 });
       // Settle the first-trip (package) spend with the budget, before lower-ranked variety (UI audit P0).
       if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
       costDone = true;
@@ -398,17 +411,20 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     }
   }
   if (!costDone) {
-    stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
+    stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01 });
     if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
   }
   // "Change it up" runs right after nutrition (and diversity) and cost/trip are all settled, whatever the ranking
   // (round 2 audit P1), and before plant variety, which it would otherwise be unable to trade within.
-  if (b.varyTerms.length) {
-    const settled = ["feasibility", "all_targets", "balanced", "protein", "micros", "diversity", "cost", "trip"];
-    let at = 0;
-    stages.forEach((st, i) => { if (settled.includes(st.name)) at = i + 1; });
-    stages.splice(at, 0, { name: "variation", terms: b.varyTerms, relTol: 0, absTol: 0.01 });
-  }
+  // Avoided food forms (SPEC §5.12) are settled at the same point, first: an avoided form stays only when nutrition
+  // or cost needed it, never just to add plant variety or match the template.
+  const settled = ["feasibility", "all_targets", "balanced", "protein", "micros", "diversity", "cost", "trip"];
+  let at = 0;
+  stages.forEach((st, i) => { if (settled.includes(st.name)) at = i + 1; });
+  const inserted: Stage[] = [];
+  if (b.avoidFormTerms.length) inserted.push({ name: "forms", terms: b.avoidFormTerms, relTol: 0, absTol: 0.01 });
+  if (b.varyTerms.length) inserted.push({ name: "variation", terms: b.varyTerms, relTol: 0, absTol: 0.01 });
+  stages.splice(at, 0, ...inserted);
   if (b.templateTerms.length) stages.push({ name: "template", terms: b.templateTerms, relTol: 0.02, absTol: 1e-3 });
   stages.push({ name: "preferences", terms: b.prefTerms, relTol: 0, absTol: 0 });
   return stages;
@@ -582,6 +598,7 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       checkoutCost: checkoutCost(f, gramsPeriod, pr),
       priceSource: pr.source,
       ...eatFirst(f, shop),
+      ...(formPrefFor(f, req.profile.formPrefs) === "avoid" ? { avoidedForm: formOf(f)! } : {}),
     };
     const n = r.packs.get(f.id);
     if (n !== undefined) {

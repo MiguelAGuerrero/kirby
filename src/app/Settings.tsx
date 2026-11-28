@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useKirby } from "../store/store";
 import { go } from "./router";
 import { useDraft } from "./Stepper";
+import { HouseholdEditor } from "./Household";
 
 export function Settings() {
   const s = useKirby();
@@ -32,6 +33,13 @@ export function Settings() {
     <div className="screen">
       <a href={s.onboarded ? "#/report" : "#/"} className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back</a>
       <h1 style={{ fontSize: 26 }}>Settings</h1>
+      {s.profile && (
+        <section className="stack" aria-label="Household">
+          <h2 style={{ fontSize: 16 }}>Household</h2>
+          <p className="small muted">Everyone here shares one basket. Your allergies, eating pattern and foods to avoid apply to all of them.</p>
+          <HouseholdEditor members={s.profile.members ?? []} onChange={(m) => s.updateProfile({ members: m })} />
+        </section>
+      )}
       <section className="stack" aria-label="Your data">
         <h2 style={{ fontSize: 16 }}>Your data</h2>
         <p className="small muted">Everything stays on this device. Browsers can clear site data, so export a backup now and then.</p>

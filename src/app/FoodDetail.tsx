@@ -47,6 +47,8 @@ export function FoodDetail({ foodId }: { foodId: string }) {
       <div className="stack">
         <div className="row"><Icon name={f.group} size={28} /><h1 style={{ fontSize: 26 }}>{f.name}</h1></div>
         {item ? <p style={{ fontSize: 15 }}><b>{item.displayQty}</b> {bp!.period === "weekly" ? "a week" : `per ${bp!.period === "biweekly" ? "2 weeks" : "month"}`} · {money(item.cost)} · about {Math.round(item.gramsPerDay)} g a day</p> : <p className="muted">Not in your week right now.</p>}
+        <p className="small num" style={{ color: "var(--text-2)" }}>{unitPrices(f, pr.perGram)}</p>
+        {storageLine(f) && <p className="small muted">{storageLine(f)}</p>}
         <p className="row small muted" style={{ gap: 6 }}><PriceDot mine={pr.source === "user"} />{money(pr.packagePrice)} per {f.purchaseUnits.find((u) => u.grams === pr.packageGrams)?.label ?? "unit"} {pr.source === "user" ? "· your price" : "· national average estimate"} · <a href="#/prices">Add your price</a></p>
       </div>
 
@@ -93,4 +95,22 @@ export function FoodDetail({ foodId }: { foodId: string }) {
       )}
     </div>
   );
+}
+
+/** Unit prices (SPEC §5.11): $ per 100 g edible, plus $ per 10 g protein for protein foods. */
+export function unitPrices(f: import("../data/schema").Food, perGram: number): string {
+  const per100 = perGram * 100;
+  const parts = [`${money(per100)} per 100 g`];
+  const p = f.per100g.protein_g, kcal = f.per100g.energy_kcal;
+  if (p > 0 && kcal > 0 && (p * 100) / kcal >= 10) parts.push(`${money((per100 * 10) / p)} per 10 g protein`);
+  else if (f.per100g.fiber_g >= 3) parts.push(`${money((per100 * 5) / f.per100g.fiber_g)} per 5 g fiber`);
+  return parts.join(" · ");
+}
+
+function storageLine(f: import("../data/schema").Food): string | null {
+  const p = f.perishability;
+  const where = p.storage ?? (p.shelfDays < 30 ? "fridge" : "pantry");
+  const keeps = p.shelfDays >= 365 ? `${Math.round(p.shelfDays / 365)}+ year${p.shelfDays >= 730 ? "s" : ""}` : p.shelfDays >= 60 ? `${Math.round(p.shelfDays / 30)} months` : `${p.shelfDays} day${p.shelfDays === 1 ? "" : "s"}`;
+  const freeze = where !== "freezer" && p.freezable ? " · freezes well" : "";
+  return `Keeps about ${keeps} in the ${where}${freeze} (USDA FoodKeeper, shortest time).`;
 }

@@ -11,7 +11,8 @@ import { loadHighs } from "./highs";
 import { allowedFoods, plan } from "./optimize";
 import { computeTargets, defaultProfile } from "./targets";
 import { templateFor } from "./templates";
-import type { Profile } from "./types";
+import type { HouseholdMember, Profile } from "./types";
+import { isTripBound, shoppingOf, tripWindow, usableDays } from "./storage";
 import { evaluateAlerts } from "../rules/alerts";
 
 let foods: Food[] = FIXTURE_FOODS;
@@ -57,7 +58,24 @@ function randomProfile(r: () => number): Profile {
     kcalOutsideBasket: r() < 0.2 ? Math.round(r() * 600) : 0,
     managesCondition: r() < 0.1,
     conservativeMode: r() < 0.2,
+    // Round 2 (SPEC §5.9–5.10): households and shopping cadence
+    members: r() < 0.35 ? Array.from({ length: 1 + Math.floor(r() * 3) }, (_, k) => randomMember(r, k)) : [],
+    shopping: { tripsPerWeek: r() < 0.4 ? 2 : 1, freezer: r() < 0.7 },
   });
+}
+
+function randomMember(r: () => number, k: number): HouseholdMember {
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!;
+  const child = r() < 0.5;
+  const age = child ? 4 + Math.floor(r() * 14) : 18 + Math.floor(r() * 60);
+  const sex = pick(["male", "female"] as const);
+  const lifeStage = !child && sex === "female" && r() < 0.3 ? pick(["pregnant", "breastfeeding"] as const) : "none";
+  return {
+    id: `m${k}`, label: `M${k}`, ageYears: age, sex,
+    heightCm: child ? 100 + age * 5 : 150 + Math.floor(r() * 40), weightKg: child ? 15 + age * 3 : 50 + Math.floor(r() * 50),
+    activity: pick(["sedentary", "light", "moderate", "very"] as const), lifeStage, ...(lifeStage === "pregnant" ? { trimester: 2 as const } : {}),
+    goal: "maintain", proteinLevel: "standard", supplements: [],
+  };
 }
 
 function checkInvariants(p: Profile, bp: Awaited<ReturnType<typeof plan>>) {
@@ -65,13 +83,20 @@ function checkInvariants(p: Profile, bp: Awaited<ReturnType<typeof plan>>) {
   const byId = new Map(foods.map((f) => [f.id, f]));
   const t = computeTargets(p, dri);
   const days = t.weeks * 7;
+  const scale = t.household?.scale ?? 1;
+  const shop = shoppingOf(p);
   for (const i of bp.items) {
     const f = byId.get(i.foodId)!;
+    // shelf-life cap: only the days the food keeps in each trip window (SPEC §5.9)
+    expect(i.gramsPerDay, `${i.foodId} over its shelf-life cap`).toBeLessThanOrEqual(f.caps.maxGPerDay * scale * (usableDays(f, shop) / tripWindow(shop)) + 0.5);
+    expect(Number.isFinite(i.spoilageCost ?? 0) && (i.spoilageCost ?? 0) >= -1e-6).toBe(true);
     // never an excluded, allergen, pattern-violating or pregnancy-excluded food
     expect(allowed.has(i.foodId), `disallowed food ${i.foodId}`).toBe(true);
     // caps hold
-    expect(i.gramsPerDay).toBeLessThanOrEqual(f.caps.maxGPerDay + 0.5);
-    if (f.caps.maxGPerWeek) expect(i.gramsPerDay * 7).toBeLessThanOrEqual(f.caps.maxGPerWeek + 1);
+    expect(i.gramsPerDay).toBeLessThanOrEqual(f.caps.maxGPerDay * scale + 0.5);
+    if (f.caps.maxGPerWeek) expect(i.gramsPerDay * 7).toBeLessThanOrEqual(f.caps.maxGPerWeek * scale + 1);
+    if (shop.tripsPerWeek === 1) expect(i.trips).toBeUndefined();
+    if (i.spoilageCost !== undefined) expect(isTripBound(f, shop)).toBe(true);
     // no NaN / negative numbers leak into the UI
     for (const v of [i.gramsPerDay, i.gramsPeriod, i.cost, i.checkoutCost]) expect(Number.isFinite(v) && v >= 0).toBe(true);
     expect(i.checkoutCost + 0.01).toBeGreaterThanOrEqual(i.cost * 0.999);
@@ -89,6 +114,17 @@ function checkInvariants(p: Profile, bp: Awaited<ReturnType<typeof plan>>) {
   const alerts = evaluateAlerts({ profile: p, blueprint: bp, targets: t, foods: byId });
   for (const a of alerts) expect(`${a.title} ${a.message}`).not.toMatch(/toxic|spike|danger|fine for many people/i);
   if (p.lifeStage === "pregnant") expect(bp.items.some((i) => byId.get(i.foodId)!.tags.liver || byId.get(i.foodId)!.tags.pregnancyCaution)).toBe(false);
+  // household-wide exclusions and seafood share (SPEC §5.10)
+  const members = p.members ?? [];
+  if (members.some((m) => m.ageYears >= 18 && m.lifeStage === "pregnant")) expect(bp.items.some((i) => byId.get(i.foodId)!.tags.liver || byId.get(i.foodId)!.tags.pregnancyCaution)).toBe(false);
+  if (members.some((m) => m.ageYears < 18)) expect(bp.items.some((i) => byId.get(i.foodId)!.tags.fishMercury === "avoid")).toBe(false);
+  if (t.household?.seafoodMaxGPerDay !== undefined) {
+    const fishG = bp.items.filter((i) => { const f = byId.get(i.foodId)!; return f.tags.allergens.includes("fish") || f.tags.allergens.includes("shellfish"); }).reduce((a, i) => a + i.gramsPerDay, 0);
+    expect(fishG, "household seafood cap").toBeLessThanOrEqual(t.household.seafoodMaxGPerDay + 0.5);
+  }
+  // spoilage counts against the budget
+  expect(bp.totals.spoilageCost).toBeCloseTo(bp.items.reduce((a, i) => a + (i.spoilageCost ?? 0), 0), 4);
+  if (bp.totals.cost + bp.totals.spoilageCost > p.budget.amount * 1.005 + 0.05 && bp.status !== "infeasible") expect(bp.overBudget, "share + spoilage over budget must be flagged").toBe(true);
 }
 
 beforeAll(async () => { await loadHighs(); });
@@ -121,6 +157,19 @@ describe(`adversarial invariants (${real ? "real data" : "fixture"})`, () => {
       expect(["optimal", "approximate", "infeasible"]).toContain(bp.status);
       if (bp.items.length) checkInvariants(p, bp);
     }
+  });
+
+  it("Change it up brings in several new foods on real data, within budget (SPEC §5.11)", async () => {
+    const p = defaultProfile({ sex: "male", weightKg: 80, activity: "moderate", budget: { amount: 80, period: "weekly" } });
+    const first = await plan({ profile: p, foods, dri, timeLimitSec: 6 });
+    const total = first.items.reduce((a, i) => a + i.gramsPerDay, 0);
+    const next = await plan({ profile: p, foods, dri, timeLimitSec: 6, vary: { avoid: first.items.map((i) => ({ foodId: i.foodId, weight: 1 + i.gramsPerDay / total })) } });
+    const before = new Set(first.items.map((i) => i.foodId));
+    const fresh = next.items.filter((i) => !before.has(i.foodId)).length;
+    if (real) expect(fresh).toBeGreaterThanOrEqual(5);
+    expect(next.targetsMet).toBeGreaterThanOrEqual(first.targetsMet - 1);
+    if (!next.overBudget) expect(next.totals.cost + next.totals.spoilageCost).toBeLessThanOrEqual(p.budget.amount + 0.05);
+    checkInvariants(p, next);
   });
 
   it("is deterministic for the same input", async () => {

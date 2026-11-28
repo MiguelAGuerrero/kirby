@@ -18,6 +18,14 @@ const targets = { kcalBasket: 2000, carbPct: 0.5, fatPct: 0.3 } as Targets;
 const foods = new Map(FIXTURE_FOODS.map((f) => [f.id, f]));
 
 describe("evaluateAlerts", () => {
+  it("explains household-wide rules: a pregnant member and children (SPEC §5.10)", () => {
+    const kid = { id: "k", label: "Kid", ageYears: 6, sex: "male" as const, heightCm: 116, weightKg: 21, activity: "moderate" as const, lifeStage: "none" as const, goal: "maintain" as const, proteinLevel: "standard" as const, supplements: [] };
+    const partner = { ...kid, id: "p", label: "Partner", ageYears: 31, sex: "female" as const, heightCm: 165, weightKg: 62, lifeStage: "pregnant" as const, trimester: 2 as const };
+    const ids = evaluateAlerts({ profile: defaultProfile({ sex: "male", members: [kid, partner] }), blueprint: bp(), targets, foods }).map((x) => x.id);
+    expect(ids).toEqual(expect.arrayContaining(["household.pregnancy", "household.children", "household.shares"]));
+    const solo = evaluateAlerts({ profile: defaultProfile(), blueprint: bp(), targets, foods }).map((x) => x.id);
+    expect(solo.some((id) => id.startsWith("household."))).toBe(false);
+  });
   it("reports AI shortfalls as 'below the Adequate Intake', not 'short'", () => {
     const k = tgt("potassium_mg", 3400, undefined, "AI");
     const a = evaluateAlerts({ profile: defaultProfile(), blueprint: bp({ coverage: [cov(k, 3000, "below_ai")] }), targets, foods });

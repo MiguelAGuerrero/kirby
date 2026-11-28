@@ -13,6 +13,9 @@ export interface Onboard {
   supplements?: string[];
   budget?: number;
   condition?: boolean;
+  members?: Array<{ label?: string; age: number; sex: "Male" | "Female"; lb: number; ft: number; inch: number }>;
+  trips?: 1 | 2;
+  freezer?: boolean;
 }
 
 export async function onboard(page: Page, o: Onboard = {}) {
@@ -24,6 +27,20 @@ export async function onboard(page: Page, o: Onboard = {}) {
   await page.getByLabel("Activity").selectOption({ label: o.activity ?? "Moderate (training 3–5 days a week)" });
   if (o.lifeStage) await page.getByRole("group", { name: "Life stage" }).getByRole("button", { name: o.lifeStage }).click();
   if (o.condition) await page.getByRole("group", { name: "Health condition" }).getByRole("button", { name: "Yes" }).click();
+  if (o.members?.length) {
+    await page.getByRole("group", { name: "Household" }).getByRole("button", { name: "Me and others" }).click();
+    for (const m of o.members) {
+      await page.getByRole("button", { name: "Add a person" }).click();
+      const form = page.getByRole("group", { name: "Person details" });
+      if (m.label) await form.getByLabel("Name or label (optional)").fill(m.label);
+      await form.getByLabel("Their age").fill(String(m.age));
+      await form.getByLabel("Their weight in pounds").fill(String(m.lb));
+      await form.getByLabel("Their height, feet").fill(String(m.ft));
+      await form.getByLabel("Their height, inches").fill(String(m.inch));
+      await form.getByRole("group", { name: "Their sex" }).getByRole("button", { name: m.sex, exact: true }).click();
+      await form.getByRole("button", { name: "Save person" }).click();
+    }
+  }
   await page.getByRole("button", { name: "Continue" }).click();
   if (o.goal) await page.getByRole("group", { name: "Goal" }).getByRole("button", { name: new RegExp(o.goal) }).click();
   await page.getByRole("group", { name: "Training" }).getByRole("button", { name: o.training ?? "Strength" }).click();
@@ -34,6 +51,8 @@ export async function onboard(page: Page, o: Onboard = {}) {
   for (const s of o.supplements ?? []) await page.getByRole("group", { name: "Supplements" }).getByRole("button", { name: s }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   if (o.budget) await page.getByLabel("Or an exact amount").fill(String(o.budget));
+  if (o.trips === 2) await page.getByRole("group", { name: "Shopping trips" }).getByRole("button", { name: "Twice a week" }).click();
+  if (o.freezer === false) await page.getByRole("group", { name: "Freezer" }).getByRole("button", { name: "No", exact: true }).click();
   await page.getByRole("button", { name: "Build my week" }).click();
   await expect(page).toHaveURL(/#\/report/);
   await waitForPlan(page);

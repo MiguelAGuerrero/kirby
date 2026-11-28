@@ -81,6 +81,14 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
   if (inPlan(c, (f) => f.id.includes("brazil"))) add({ id: "brazilnut.selenium", category: "B", severity: "info", enforced: true, title: "Brazil nuts kept to 1–2 a day", message: "That covers your selenium without going over the upper limit.", citationIds: ["nih-ods-selenium"] });
 
   // C: life stage
+  // Households (SPEC §5.10): one basket, so the strictest person's rules apply to everyone, and the alert says why.
+  const members = p.members ?? [];
+  if (members.some((m) => m.ageYears >= 18 && m.lifeStage === "pregnant") && p.lifeStage !== "pregnant")
+    add({ id: "household.pregnancy", category: "C", severity: "info", enforced: true, title: "Foods to avoid in pregnancy are left out for everyone", message: "Someone in your household is pregnant, so liver, high-mercury fish and other caution foods aren't in the shared basket. At home: pasteurized dairy, and cook fish, eggs and meat through.", citationIds: ["cdc-listeria-pregnancy", "fda-epa-fish"] });
+  if (members.some((m) => m.ageYears < 18))
+    add({ id: "household.children", category: "C", severity: "info", enforced: true, title: "Seafood sized for children", message: "FDA/EPA advise 2–3 child-size servings a week of lower-mercury fish (2 oz at 4–7, 3 oz at 8–10, 4 oz at 11+). Higher-mercury fish is left out.", citationIds: ["fda-epa-fish"] });
+  if (members.length)
+    add({ id: "household.shares", category: "D", severity: "info", title: "Amounts are for the whole household", message: "Targets add up everyone's needs. Upper limits assume food is shared roughly by appetite, so a child's lower limits are respected.", citationIds: ["nasem-dri"] });
   if (p.lifeStage === "pregnant") {
     add({ id: "pregnancy.foodsafety", category: "C", severity: "info", title: "Foods to avoid in pregnancy are left out", message: "At home: choose pasteurized dairy, and cook fish, eggs and meat through.", citationIds: ["cdc-listeria-pregnancy"] });
     if (!p.supplements.includes("prenatal")) add({ id: "pregnancy.folate", category: "C", severity: "info", title: "Folate needs rise in pregnancy", message: "A prenatal supplement is commonly recommended. Ask your clinician.", citationIds: ["nih-ods-folate"] });

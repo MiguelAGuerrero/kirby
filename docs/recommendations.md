@@ -15,7 +15,10 @@ Written at the end of the v1 build, after the four audits (`docs/audits/`), the 
 ## 2. Biggest product wins
 
 1. **First-trip mode.** The audit's main UX finding was that the "weekly share" and the real checkout total differ, by about $27 for the lifter profile, because whole packages last more than one week. The new trip stage and "First trip ≈ $X" line narrow this. The fuller answer is a toggle: *plan for my first shop* (a hard Σ package price ≤ budget row) versus *plan for the steady state* (weekly share). Under a tight budget, first-trip mode should drop the 30-plant variety target first.
-2. **Household multiplier.** "Shop for 2 adults + 1 child" scales energy and nutrients per person but buys shared packages. Package carryover then mostly disappears, which also helps item 1.
+2. **Households: done in round 2** (SPEC §5.10), as per-person profiles rather than a multiplier. Next steps:
+   - per-person supplements and meals eaten elsewhere in the member editor (the model already supports both);
+   - toddlers (1–3), which need texture, whole-milk and choking rules;
+   - teen pregnancy (14–18 pregnancy and lactation DRI groups).
 3. **Kitchen filter.** Add "no stove", "microwave only" and "no blender" options. Each one is a food tag (`needsCooking`, `prepMinutes`) and an allowed-foods filter. The persona review flagged this for the student and shift-worker personas.
 4. **"Mid" matrix variants and 200-kcal steps.** The SPEC calls for lean, mid and full variants at 200-kcal steps. v1 ships lean and full at 400-kcal steps, which keeps it under 20 KB gzip. Adding mid gives the band filter a real middle option, at roughly 1.5× the build time. A bigger matrix is not needed for speed: first results are already instant.
 5. **Price capture.** User prices drive the plan, but typing them is the main point of friction. Next steps:
@@ -27,11 +30,22 @@ Written at the end of the v1 build, after the four audits (`docs/audits/`), the 
    2. LDL;
    3. glycemic, which needs a glycemic-load tag.
 
+7. **Round 2 follow-ups** (`reports/Adjacent features round 2.md`), in this order:
+   1. **cheapest form** (ERS fresh/frozen/canned prices adapter);
+   2. **time as a cost** (`prepMinutes` and a weekly time budget);
+   3. **SNAP produce match and WIC** as user-entered price rules;
+   4. **"often" foods** and cross-week rotation;
+   5. a **seasonal index**;
+   6. an optional **footprint cap**.
+8. **Shelf-life follow-ups.**
+   - Diff the FoodKeeper mirror (v128, 2018) against the official FSIS file and flip `fsis-foodkeeper` to verified.
+   - Add after-opening ranges (the mirror drops them), so milk and yogurt don't need overrides.
+   - Model an unequal trip split (4 + 3 days) if users ask for it.
+
 ## 3. Data and food set
 
 - New tags:
   - `needsCooking` and `prepMinutes`, for the kitchen filter;
-  - `shelfStableDays`, so carryover packages are only suggested when they keep;
   - `glycemicLoad`, for outcome packs;
   - `fortifiedWith[]`, to replace the per-food fortified notes.
 - Grow the curated set from 92 to about 150 foods, with priority on cheap protein variety (canned chicken, cottage cheese, edamame, TVP) and frozen vegetables. Every new food needs a range band from the branded spread.

@@ -7,6 +7,8 @@ import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
 import { money, PERIOD_LABEL, shortName, sourceLine } from "./format";
 import { PRESETS, PriorityList } from "./Stepper";
+import { ShoppingFields } from "./Household";
+import { DEFAULT_SHOPPING } from "../engine/storage";
 
 const GROUP_LABEL: Record<FoodGroup, string> = { protein: "Protein foods", dairy: "Dairy & alternatives", grain: "Grains", legume: "Beans & lentils", vegetable: "Vegetables", fruit: "Fruit", "nut-seed": "Nuts & seeds", "fat-oil": "Oils & fats", other: "Other" };
 const GROUP_ORDER: FoodGroup[] = ["protein", "dairy", "grain", "legume", "vegetable", "fruit", "nut-seed", "fat-oil", "other"];
@@ -337,6 +339,7 @@ function Adjust({ onClose }: { onClose: () => void }) {
         <input type="range" min={20 * weeks} max={maxBudget} step={5} value={Math.min(maxBudget, p.budget.amount)} onChange={(e) => upd({ budget: { ...p.budget, amount: Number(e.target.value) } })} />
       </label>
       <Seg label="Period" value={p.budget.period} options={[{ value: "weekly", label: "Weekly" }, { value: "biweekly", label: "2 weeks" }, { value: "monthly", label: "Monthly" }]} onChange={(v) => { const w = v === "weekly" ? 1 : v === "biweekly" ? 2 : 4; upd({ budget: { period: v, amount: Math.round((p.budget.amount / weeks) * w) } }); }} />
+      <ShoppingFields value={p.shopping ?? DEFAULT_SHOPPING} onChange={(v) => upd({ shopping: v })} />
       <div className="grid2">
         <OverrideField label="Calories / day" value={p.overrides?.kcal} computed={t.kcalTotal} min={1000} max={6000} onCommit={(v) => upd({ overrides: { ...p.overrides, kcal: v } })} />
         <OverrideField label="Protein g / day" value={p.overrides?.proteinGPerDay} computed={t.proteinG} min={20} max={400} onCommit={(v) => upd({ overrides: { ...p.overrides, proteinGPerDay: v } })} />

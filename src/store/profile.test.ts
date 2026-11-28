@@ -65,4 +65,17 @@ describe("v2 profile fields", () => {
     expect(p.members).toEqual([]);
     expect(p.shopping).toEqual({ tripsPerWeek: 1, freezer: true });
   });
+  it("migrates v0.4 settings to the v0.5 consolidation", () => {
+    const old = { ...defaultProfile({ ageYears: 30, weightKg: 70 }), priorities: ["budget", "protein", "micros", "variety"], conservativeMode: true, budget: { amount: 240, period: "monthly" } } as Record<string, unknown>;
+    delete old.budgetMode;
+    delete old.plantsGoal;
+    const p = sanitizeProfile(old)!;
+    expect(p.budgetMode).toBe("cheapest"); // budget ranked first meant "cheapest week"
+    expect(p.priorities).toEqual(defaultProfile().priorities);
+    expect(p.conservativeMode).toBe(false);
+    expect(p.budget).toEqual({ amount: 60, period: "weekly" });
+    expect(p.plantsGoal).toBe(false);
+    const usual = sanitizeProfile({ ...old, priorities: ["protein", "micros", "budget", "variety"] })!;
+    expect(usual.budgetMode).toBe("usual");
+  });
 });

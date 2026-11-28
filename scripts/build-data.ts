@@ -33,6 +33,8 @@ import { parseCurated, patternsFor, type CuratedFood } from "./lib/curated";
 import { checkFoodkeeperMap, parseFoodkeeperMap, perishabilityFor, type PerishabilityResult } from "./lib/foodkeeper-map";
 import type { IodineFood, StorageLife } from "../ingest/canonical";
 import { checkIodineMap, iodineFor, parseIodineMap, type IodineResult } from "./lib/iodine-map";
+import type { RetailPrice } from "../ingest/canonical";
+import { checkPriceMap, parsePriceMap, priceFor, type PriceResult } from "./lib/price-map";
 
 export const DATA_VERSION = 1;
 export const PRICE_OBSERVED = "2026-11";
@@ -50,6 +52,8 @@ export interface BuildOptions {
   perishability?: PerishabilityResult;
   /** From data/iodine-map.yaml + data/canonical/iodine.json (iodineFor). Absent → the nutrients source's iodine_ug (0 from SR Legacy). */
   iodine?: IodineResult;
+  /** From data/price-map.yaml + data/canonical/prices.json (priceFor). Absent → the curated price estimate. */
+  price?: PriceResult;
 }
 
 export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>, opts: BuildOptions = {}): Food {
@@ -101,7 +105,8 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
     );
   if (opts.perishability) provenance.push(...opts.perishability.provenance);
   provenance.push(curatedProv("kirby.curation", "estimate", `data/foods.curated.yaml ${c.id}: refusePct, caps, purchase units${c.sugar ? ", added_sugar_g" : ""}${fromFoodkeeper ? "" : ", shelfDays"}`));
-  provenance.push(curatedProv("kirby.price-estimate", "estimate", `curated US national price estimate, ${PRICE_OBSERVED}, per ${c.price[1]}`));
+  if (opts.price) provenance.push(opts.price.provenance);
+  else provenance.push(curatedProv("kirby.price-estimate", "estimate", `curated US national price estimate, ${PRICE_OBSERVED}, per ${c.price[1]}`));
 
   const food: Food = {
     id: c.id,
@@ -115,7 +120,7 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
     caps,
     perishability,
     tags,
-    defaultPrice: { amount: c.price[0], unitLabel: c.price[1], source: "estimate", observedDate: PRICE_OBSERVED, region: "US national" },
+    defaultPrice: opts.price?.quote ?? { amount: c.price[0], unitLabel: c.price[1], source: "estimate", observedDate: PRICE_OBSERVED, region: "US national" },
     provenance,
   };
   if (c.pq) food.proteinQuality = c.pq;
@@ -194,6 +199,12 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const iodineById = new Map(iodineRecords.map((r) => [r.record.dbId, r]));
   const iodineMap = parseIodineMap(readFileSync(join(root, "data/iodine-map.yaml"), "utf8"));
 
+  const priceRecords = readJson<{ records: Canonical<RetailPrice>[] }>(join(root, "data/canonical/prices.json")).records;
+  const pricesByKey = new Map(priceRecords.map((r) => [r.record.key, r]));
+  const priceMap = parsePriceMap(readFileSync(join(root, "data/price-map.yaml"), "utf8"));
+  const priceErrors = checkPriceMap(curated, priceMap, pricesByKey);
+  if (priceErrors.length) throw new Error(`data/price-map.yaml: ${priceErrors.length} problem(s):\n  ` + priceErrors.join("\n  "));
+
   const byFdc = new Map(nutrients.map((n) => [n.record.fdcId, n]));
   const iodineErrors = checkIodineMap(curated, iodineMap, iodineById, byFdc);
   if (iodineErrors.length) throw new Error(`data/iodine-map.yaml: ${iodineErrors.length} problem(s):\n  ` + iodineErrors.join("\n  "));
@@ -205,11 +216,15 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
       curatedChecksum,
       perishability: perishabilityFor(c, fkMap[c.id]!, storageById, { mapChecksum, retrievedAt: CURATED_RETRIEVED }),
       iodine: iodineFor(c, iodineMap[c.id]!, iodineById, n.record.ndbNumber),
+      price: priceFor(c, priceMap[c.id], pricesByKey),
     });
   });
   const iodineMapped = curated.filter((c) => !("unmapped" in iodineMap[c.id]!));
   const iodineByNdb = iodineMapped.filter((c) => (iodineMap[c.id] as { match: string }).match === "ndb").length;
   log(`iodine: ${iodineMapped.length} foods from the USDA/FDA/ODS-NIH Iodine Database (${iodineByNdb} by SR NDB, ${iodineMapped.length - iodineByNdb} by description), ${curated.length - iodineMapped.length} unmapped (iodine_ug 0)`);
+  const priced = curated.map((c) => ({ c, r: priceFor(c, priceMap[c.id], pricesByKey) })).filter((x) => x.r);
+  log(`prices: ${priced.length} foods from USDA ERS ${priced[0]?.r?.quote.observedDate ?? ""} (${curated.length - priced.length} keep the curated estimate); biggest changes vs estimate: ` +
+    priced.map(({ c, r }) => ({ id: c.id, d: r!.quote.amount / r!.estimate })).sort((a, b) => Math.abs(Math.log(b.d)) - Math.abs(Math.log(a.d))).slice(0, 6).map((x) => `${x.id} ×${x.d.toFixed(2)}`).join(", "));
   const unmapped = curated.filter((c) => "unmapped" in fkMap[c.id]!).map((c) => c.id);
   const overrides = curated.filter((c) => { const e = fkMap[c.id]!; return !("unmapped" in e) && e.shelfDays !== undefined; }).length;
   log(`perishability: ${curated.length - unmapped.length} foods from FSIS FoodKeeper (${overrides} with a mapped shelfDays override), ${unmapped.length} unmapped (curated shelf kept: ${unmapped.join(", ") || "none"})`);

@@ -135,3 +135,20 @@ describe("supplement doses in the plan (SPEC §5.13)", () => {
     expect(iron.amount).toBeGreaterThan(65);
   });
 });
+
+describe("budget mode and the opt-in plants target (SPEC v0.5)", () => {
+  const p = { ...lifter, budget: { amount: 120, period: "weekly" as const } };
+  it("pursues plant variety only when the user opts in", async () => {
+    const off = await plan({ profile: p, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
+    expect(off.stages.map((s) => s.name)).not.toContain("variety");
+    expect(off.plantsCount).toBeGreaterThan(0); // still counted and shown
+    const on = await plan({ profile: { ...p, plantsGoal: true }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
+    expect(on.stages.map((s) => s.name)).toContain("variety");
+  });
+  it("\"Cheapest week\" meets the same targets for no more than \"More usual basket\"", async () => {
+    const usual = await plan({ profile: { ...p, budgetMode: "usual" }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
+    const cheapest = await plan({ profile: { ...p, budgetMode: "cheapest" }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
+    expect(cheapest.targetsMet).toBe(usual.targetsMet);
+    expect(cheapest.totals.cost).toBeLessThanOrEqual(usual.totals.cost + 0.01);
+  });
+});

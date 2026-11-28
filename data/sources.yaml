@@ -25,7 +25,10 @@ active:
     adapters: [usda.iodine]
   # portions: carried inside the nutrients records (FDC food_portion), no separate adapter yet
   # food-equivalents: derived in data/foods.curated.yaml from DGA definitions (FPED adapter: future)
-  # prices: curated estimates in data/foods.curated.yaml (ERS / BLS adapters: future; hosts unreachable)
+  prices:
+    # USDA ERS Fruit and Vegetable Prices (2023 data). Mapped to foods by data/price-map.yaml; unmapped foods keep their
+    # curated estimate from data/foods.curated.yaml. BLS average prices (meat, eggs, dairy, staples): future adapter.
+    adapters: [usda.ers.fv-prices.2023]
 
 sourceCitations:
   usda.fdc.sr-legacy: fdc-sr-legacy
@@ -33,6 +36,7 @@ sourceCitations:
   nasem.dri: nasem-dri
   fsis.foodkeeper: fsis-foodkeeper
   usda.iodine: usda-iodine-db
+  usda.ers: usda-ers-fv-prices
   kirby.equivalents: null # DGA quantity-equivalent definitions × FDC portion weights (derived) or curated factors (estimate)
   kirby.curation: null # curated estimates (refuse, caps, added sugar, purchase units); not a citation
   kirby.price-estimate: null

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { FIXTURE_DRI, FIXTURE_FOODS } from "./__fixtures__/foods";
-import { budgetBound, compromises, diagnoseShortfalls, spendOf, whyIncluded, whyNot } from "./explain";
+import { budgetBound, compromises, diagnoseShortfalls, spendOf, targetCosts, whyIncluded, whyNot } from "./explain";
 import { plan } from "./optimize";
 import { defaultProfile } from "./targets";
 import { loadHighs } from "./highs";
@@ -64,5 +64,20 @@ describe("compromises and causes", () => {
       expect(causes[c.nutrient]!.kind).toBe(budgetIsLimit ? "budget" : "conflict");
       expect(causes[c.nutrient]!.message).toMatch(budgetIsLimit ? /budget is the limit/ : /fits your budget/);
     }
+  });
+});
+
+describe("targetCosts", () => {
+  it("prices each binding target as the weekly saving without it, largest first", async () => {
+    const p = { ...lifter, budget: { amount: 90, period: "weekly" as const } };
+    const req = { profile: p, ...base };
+    const bp = await plan(req);
+    const costs = await targetCosts(req, bp);
+    expect(costs.length).toBeGreaterThan(0);
+    for (const c of costs) expect(c.perWeek).toBeGreaterThanOrEqual(0.1);
+    for (let i = 1; i < costs.length; i++) expect(costs[i - 1]!.perWeek).toBeGreaterThanOrEqual(costs[i]!.perWeek);
+    // A high-protein lifter's protein target is a real cost driver.
+    expect(costs.some((c) => c.nutrient === "protein_g")).toBe(true);
+    expect(costs.find((c) => c.nutrient === "protein_g")?.vsRda).toBe(true);
   });
 });

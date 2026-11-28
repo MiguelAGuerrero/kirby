@@ -2,6 +2,7 @@ import type { Allergen, EatingPattern, FoodGroup, NutrientId, TemplateGroupId } 
 
 export type SupplementKind = "b12" | "vit_d" | "prenatal" | "calcium" | "fish_oil" | "multivitamin" | "iron";
 export type Priority = "protein" | "micros" | "variety" | "budget";
+export type BudgetMode = "usual" | "cheapest";
 export type MacroPresetId = "higher_carb" | "balanced" | "lower_carb" | "low_carb";
 export type ProteinLevel = "standard" | "active" | "high" | "very_high";
 export type Period = "weekly" | "biweekly" | "monthly";
@@ -38,8 +39,15 @@ export interface Profile {
   likedFoods: Array<{ foodId: string; locked: boolean }>;
   bannedFoodIds: string[];
   budget: { amount: number; period: Period };
+  /** Fixed internally to protein → micronutrients → cost → variety; no longer user-ranked (SPEC v0.5). */
   priorities: Priority[];
+  /** Range bands aren't shipped, so this has no effect and is not shown (SPEC §3.1). Always false. */
   conservativeMode: boolean;
+  /** "usual" (default): stages after cost may use some budget slack for a more usual basket. "cheapest": the strict
+   *  cheapest week that meets the same targets. Nutrition always comes before cost either way (SPEC v0.5). */
+  budgetMode?: BudgetMode;
+  /** Opt-in 30-plants-a-week target (graded emerging). Off: the plant count is shown but not pursued. */
+  plantsGoal?: boolean;
   /** Other people this basket feeds (SPEC §5.10). The profile itself is the primary person. */
   members?: HouseholdMember[];
   /** Shopping trips and storage (SPEC §5.9). */

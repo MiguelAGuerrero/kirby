@@ -4,6 +4,7 @@ import { driAdapter } from "./adapters/dri-nasem";
 import { fdcSrLegacyAdapterFor } from "./adapters/fdc-sr-legacy";
 import { foodkeeperAdapter } from "./adapters/fsis-foodkeeper";
 import { iodineAdapter } from "./adapters/usda-iodine";
+import { ersPricesAdapter } from "./adapters/ers-fv-prices";
 import type { SourceAdapter } from "./types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -15,6 +16,7 @@ export const ADAPTERS: Record<string, (root: string) => AnyAdapter> = {
   "nasem.dri.summary": () => driAdapter,
   "fsis.foodkeeper": () => foodkeeperAdapter,
   "usda.iodine": () => iodineAdapter,
+  "usda.ers.fv-prices.2023": () => ersPricesAdapter,
 };
 
 export function getAdapter(id: string, root: string): AnyAdapter {

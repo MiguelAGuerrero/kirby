@@ -20,6 +20,7 @@ describe("format", () => {
   it("labels default prices with source and month", () => {
     expect(monthYear("2026-11")).toBe("Nov 2026");
     expect(defaultPriceLabel({ source: "estimate", observedDate: "2026-11" })).toBe("Kirby estimate of US average (Nov 2026)");
+    expect(defaultPriceLabel({ source: "ers", observedDate: "2023" })).toBe("USDA ERS US average (2023)");
   });
   it("counts days and builds dates", () => {
     const now = new Date("2026-11-28T10:00:00");

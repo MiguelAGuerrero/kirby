@@ -1,0 +1,9 @@
+{
+  "page": "https://www.ers.usda.gov/data-products/fruit-and-vegetable-prices",
+  "title": "USDA ERS Fruit and Vegetable Prices (average retail prices, 2023 Circana scanner data), updated 2025-12-09",
+  "retrievedAt": "2026-11-28",
+  "files": [
+    { "name": "fruit.csv", "url": "https://www.ers.usda.gov/media/6210/all-fruits-average-prices-csv-format.csv", "sha256": "sha256:b7fc0b4a9c11d7ff1599959297da3c175efdbb6bb7e543e5493f4acc06f0d45d" },
+    { "name": "vegetables.csv", "url": "https://www.ers.usda.gov/media/6240/all-vegetables-average-prices-csv-format.csv", "sha256": "sha256:7228c4bccd6a60c6e383aff930a2c76e8daca045eda61945e484e632b26aa406" }
+  ]
+}

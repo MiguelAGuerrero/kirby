@@ -5,13 +5,13 @@
  * - "Why not?" questions use their own worker so they never block or cancel plans.
  * - Worker and wasm failures surface as error events instead of hanging.
  */
-import type { WhyNot, CompromiseOption, Cause } from "./explain";
+import type { WhyNot, CompromiseOption, Cause, TargetCost } from "./explain";
 import type { Blueprint, Profile, Targets, UserPriceSource } from "./types";
 import type { NutrientId } from "../data/schema";
 
 export type WorkerEvent =
   | { kind: "first" | "refined"; requestId: number; blueprint: Blueprint; targets: Targets; source: "matrix" | "full" }
-  | { kind: "tradeoffs"; requestId: number; options: CompromiseOption[]; causes: Partial<Record<NutrientId, Cause>> }
+  | { kind: "tradeoffs"; requestId: number; options: CompromiseOption[]; causes: Partial<Record<NutrientId, Cause>>; costs?: TargetCost[] }
   | { kind: "whyNot"; requestId: number; result: WhyNot }
   | { kind: "error"; requestId: number; message: string };
 

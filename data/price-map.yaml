@@ -1,0 +1,63 @@
+# Curated food → USDA ERS Fruit and Vegetable Prices product (data/canonical/prices.json, adapter usda.ers.fv-prices.2023).
+# scripts/build-data.ts converts the ERS price per pound to the food's price unit (grams of that unit ÷ 453.592) and
+# uses it as the default price, labelled "USDA ERS 2023". Foods not listed keep their curated estimate.
+#
+#   ers: "Item|Form"   the ERS product name and form, exactly as printed (only "per pound" products are usable)
+#   match: same        the same product in the same form → provenance "derived" (verified price × unit conversion)
+#   match: similar     a close stand-in (e.g. loose vs bagged), with a note → provenance "estimate"
+#   unmapped: <reason> no usable ERS product; the curated estimate stays
+#
+# Every curated food in the vegetable, fruit and legume groups must appear (a missing one fails the build), so a new
+# produce item is never silently left on an estimate. Other groups are outside ERS's coverage (BLS adapter: future).
+foods:
+  # ---- legumes ----
+  lentils-dry: { ers: "Lentils|Dried", match: same }
+  black-beans-dry: { ers: "Black beans|Dried", match: same }
+  black-beans-canned: { ers: "Black beans|Canned", match: same }
+  chickpeas-dry: { unmapped: "ERS has no chickpeas" }
+  chickpeas-canned: { unmapped: "ERS has no chickpeas" }
+  kidney-beans-canned: { ers: "Kidney beans|Canned", match: same }
+  pinto-beans-dry: { ers: "Pinto beans|Dried", match: same }
+  split-peas-dry: { unmapped: "ERS has no split peas" }
+  soy-milk-fortified: { unmapped: "not a fruit or vegetable product" }
+  tofu-firm: { unmapped: "not a fruit or vegetable product" }
+  tempeh: { unmapped: "not a fruit or vegetable product" }
+  edamame-frozen: { unmapped: "ERS has no edamame" }
+  # ---- vegetables ----
+  potatoes: { ers: "Potatoes|Fresh", match: same }
+  sweet-potatoes: { ers: "Sweet potatoes|Fresh", match: same }
+  cabbage: { ers: "Cabbage, green|Fresh", match: same }
+  carrots: { ers: "Carrots, raw whole|Fresh", match: same }
+  onions: { ers: "Onions|Fresh", match: same }
+  garlic: { unmapped: "ERS has no garlic" }
+  broccoli-frozen: { ers: "Broccoli|Frozen", match: same }
+  spinach-fresh: { ers: "Spinach, eaten raw|Fresh", match: similar, note: "ERS fresh spinach covers bunches and bags together" }
+  spinach-frozen: { ers: "Spinach|Frozen", match: same }
+  kale: { ers: "Kale|Fresh", match: same }
+  collards-frozen: { ers: "Collard greens|Frozen", match: same }
+  romaine: { ers: "Lettuce, romaine, hearts|Fresh", match: same }
+  bell-pepper-red: { ers: "Red peppers|Fresh", match: same }
+  bell-pepper-green: { ers: "Green peppers|Fresh", match: same }
+  tomatoes-canned: { ers: "Tomatoes|Canned", match: same }
+  tomatoes-fresh: { ers: "Tomatoes, large round|Fresh", match: similar, note: "ERS splits fresh tomatoes by type; large round is the usual slicing tomato" }
+  pumpkin-canned: { ers: "Pumpkin|Canned", match: same }
+  mixed-vegetables-frozen: { ers: "Mixed vegetables, carrots, peas, corn, and green beans|Frozen", match: same }
+  peas-frozen: { ers: "Green peas|Frozen", match: same }
+  corn-frozen: { ers: "Corn|Frozen", match: same }
+  green-beans-frozen: { ers: "Green beans|Frozen", match: same }
+  zucchini: { ers: "Zucchini|Fresh", match: same }
+  cucumber: { ers: "Cucumbers with peel|Fresh", match: same }
+  mushrooms-white: { ers: "Mushrooms, whole|Fresh", match: similar, note: "ERS whole fresh mushrooms are not split by variety" }
+  mushrooms-white-uv: { unmapped: "UV-exposed mushrooms are a specialty product ERS doesn't price" }
+  mushrooms-crimini-uv: { unmapped: "UV-exposed mushrooms are a specialty product ERS doesn't price" }
+  avocado: { ers: "Avocados|Fresh", match: same }
+  # ---- fruit ----
+  bananas: { ers: "Bananas|Fresh", match: same }
+  apples: { ers: "Apples|Fresh", match: similar, note: "ERS fresh apples include loose and bagged; Kirby's unit is a 3-lb bag" }
+  oranges: { ers: "Oranges|Fresh", match: same }
+  blueberries-frozen: { ers: "Blueberries|Frozen", match: same }
+  strawberries-frozen: { ers: "Strawberries|Frozen", match: same }
+  raisins: { ers: "Grapes (raisins)|Dried", match: same }
+  grapes: { ers: "Grapes|Fresh", match: same }
+  peaches-canned: { ers: "Peaches, in juice|Canned", match: same }
+  orange-juice-fortified: { unmapped: "fortified with calcium and vitamin D; ERS prices plain juice, per pint" }

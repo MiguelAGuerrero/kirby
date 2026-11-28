@@ -330,7 +330,9 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     }
     const gShort = elastic("groups", 3);
     lp.addRow("groups", [...wCols, [gShort, 1]], Math.min(4, groups.size), Infinity);
-    // Plants: distinct plant keys
+    // Plants: distinct plant keys, only when the opt-in 30-plants target is on (SPEC v0.5): otherwise these integer
+    // columns would only slow the solve.
+    if (t.plantsTarget > 0) {
     const keys = new Map<string, Food[]>();
     for (const f of foods) if (f.tags.plantKey) keys.set(f.tags.plantKey, [...(keys.get(f.tags.plantKey) ?? []), f]);
     const zCols: Array<[number, number]> = [];
@@ -341,6 +343,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     }
     varietyCol = lp.addCol("v_plants", 0, t.plantsTarget);
     lp.addRow("plants", [...zCols, [varietyCol, 1]], t.plantsTarget, Infinity);
+    }
   }
 
   // Budget (hard via heavy elastic penalty; removed in stretch mode)
@@ -479,7 +482,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   // 75% of the budget and 1.6× the minimum cost, for a more usual basket: fruit, vegetables, varied protein (persona
   // audit P1). Ranking budget first keeps the strict cheapest week. Explicit tolerances (matrix builds, trade-off
   // modes) keep their exact meaning.
-  const slackFloor = req.budgetTolerance === undefined && mode === "default" && pri[0] !== "budget" ? { lockFloor: { abs: 0.75 * b.budgetDay, maxMult: 1.6 } } : {};
+  const slackFloor = req.budgetTolerance === undefined && mode === "default" && req.profile.budgetMode !== "cheapest" && pri[0] !== "budget" ? { lockFloor: { abs: 0.75 * b.budgetDay, maxMult: 1.6 } } : {};
   if (mode === "stretch" || mode === "balanced") {
     if (mode === "stretch") stages.push({ name: "all_targets", terms: [...slack(() => true), ...b.extraSlack], relTol: req.stretchSlack !== undefined ? 0.02 : 0.001, absTol: req.stretchSlack ?? 1e-3 });
     else stages.push({ name: "balanced", terms: [], relTol: 0.01, absTol: 1e-4 }); // max-shortfall handled in solve()

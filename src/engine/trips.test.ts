@@ -85,7 +85,7 @@ describe("Change it up (SPEC §5.11)", () => {
 
 describe("Change it up stage order (round 2 audit P1)", () => {
   it("runs after protein and micros even when budget is ranked first", async () => {
-    const p = { ...base, priorities: ["budget", "protein", "micros", "variety"] as Profile["priorities"] };
+    const p = { ...base, priorities: ["budget", "protein", "micros", "variety"] as Profile["priorities"], plantsGoal: true };
     const first = await plan({ profile: p, foods, dri: FIXTURE_DRI, ...opts });
     const next = await plan({ profile: p, foods, dri: FIXTURE_DRI, ...opts, vary: { avoid: first.items.map((i) => ({ foodId: i.foodId, weight: 1 })) } });
     const names = next.stages.map((s) => s.name);

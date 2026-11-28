@@ -137,7 +137,7 @@ export function Settings() {
       </section>
       <section className="stack" aria-label="About the data">
         <h2 style={{ fontSize: 16 }}>About the data</h2>
-        <p className="small muted" style={{ lineHeight: 1.5 }}>{data.foods.length} foods from USDA FoodData Central. Default prices are Kirby estimates of US averages. Units are US customary. {cites.length} sources cited, {verified} checked against the original.</p>
+        <p className="small muted" style={{ lineHeight: 1.5 }}>{data.foods.length} foods from USDA FoodData Central. Default prices are national averages: USDA ERS 2023 retail prices for {data.foods.filter((f) => f.defaultPrice?.source === "ers").length} fruit, vegetable and bean foods, Kirby estimates for the rest. Units are US customary. {cites.length} sources cited, {verified} checked against the original.</p>
         <details className="small">
           <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer" }}>Sources</summary>
           <ul style={{ paddingLeft: 18, lineHeight: 1.5 }}>

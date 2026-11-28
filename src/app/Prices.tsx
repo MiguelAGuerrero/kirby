@@ -89,7 +89,7 @@ export function Prices() {
       <a href="#/report" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back to your week</a>
       <div className="stack" style={{ gap: 4 }}>
         <h1 style={{ fontSize: 26 }}>My prices</h1>
-        <p className="small muted">Saved on this device. Unpriced foods use Kirby estimates of US average prices.</p>
+        <p className="small muted">Saved on this device. Unpriced foods use national averages: USDA ERS 2023 prices for most fruit, vegetables and beans, and Kirby estimates for the rest.</p>
       </div>
 
       {first.length > 0 && (
@@ -249,7 +249,7 @@ export function PriceSheet({ foodId, edit, onClose }: { foodId: string; edit?: U
         </label>
       </div>
       {err && <span className="error" role="alert">{err}</span>}
-      {!err && high && <span className="small warn-line" role="status">Check the price: that's more than {CHECK_FACTOR}× Kirby's estimate ({money(def.packagePrice)} per {f.purchaseUnits.find((x) => x.grams === def.packageGrams)?.label ?? "unit"}). You can still save it.</span>}
+      {!err && high && <span className="small warn-line" role="status">Check the price: that's more than {CHECK_FACTOR}× the national average ({money(def.packagePrice)} per {f.purchaseUnits.find((x) => x.grams === def.packageGrams)?.label ?? "unit"}). You can still save it.</span>}
       <label className="field">Store<input className="input" placeholder="e.g. Discount store" value={store} onChange={(e) => setStore(e.target.value)} maxLength={40} /></label>
       <label className="field">Date seen<input className="input" type="date" value={date} max={isoDay()} onChange={(e) => { setDate(e.target.value); setErr(null); }} /></label>
       <label className="row" style={{ minHeight: 44, fontSize: 15 }}><input type="checkbox" checked={available} onChange={(e) => setAvailable(e.target.checked)} style={{ width: 20, height: 20 }} />Available now (uncheck if sold out)</label>

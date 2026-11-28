@@ -6,10 +6,17 @@ test.describe("report", () => {
   test("at a glance, tabs and nutrient detail", async ({ page }) => {
     await onboard(page, { budget: 70 });
     const glance = page.getByRole("region", { name: "At a glance" });
-    await expect(glance.getByText(/ of \$70\.00 \/ week/)).toBeVisible();
-    await expect(glance.getByText(/First trip ≈ \$[\d.]+ in whole packages/)).toBeVisible();
+    // SPEC v0.5: the headline is what the targets cost; the budget is a ceiling under it.
+    await expect(glance.getByText(/^Meets (all \d+|\d+ of \d+) targets for \$[\d.]+\/week$/)).toBeVisible();
+    await expect(glance.getByText(/under your \$70\.00 budget|over your \$70\.00 budget/)).toBeVisible();
+    await expect(glance.getByText(/First trip ≈ \$[\d.]+ at checkout/)).toBeVisible();
+    // Plants: a plain count, no "of 30" goal unless the user opts in.
+    await expect(glance.getByRole("button", { name: /^\d+ different plants this week$/ })).toBeVisible();
+    await expect(glance.getByText(/of 30 plants/)).toHaveCount(0);
     await page.getByRole("tab", { name: "Nutrients" }).click();
     await expect(page.getByText(/Needs attention/)).toBeVisible();
+    // What each target costs arrives with the worker's last message.
+    await expect(page.getByText("What your targets cost · per week")).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: /targets met/ }).click();
     await expect(page.getByRole("tabpanel", { name: "Nutrients" }).getByText("Vitamin C", { exact: true })).toBeVisible();
   });
@@ -30,7 +37,7 @@ test.describe("report", () => {
     await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
     await page.getByRole("button", { name: "Undo" }).click();
     await waitForPlan(page);
-    await expect(page.getByRole("region", { name: "At a glance" }).getByText(/of \$70\.00/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "At a glance" }).getByText(/your \$70\.00 budget/)).toBeVisible();
   });
 
   test("vegan notes are grouped into one row with sources", async ({ page }) => {

@@ -34,7 +34,7 @@ export function monthYear(date: string): string {
 
 /** How a food's default price is described (audit P1: say whose estimate and when). */
 export function defaultPriceLabel(q: { source: string; observedDate: string }): string {
-  const who = q.source === "estimate" ? "Kirby estimate of US average" : `${q.source.toUpperCase()} US average`;
+  const who = q.source === "estimate" ? "Kirby estimate of US average" : q.source === "ers" ? "USDA ERS US average" : `${q.source.toUpperCase()} US average`;
   return `${who} (${monthYear(q.observedDate)})`;
 }
 

@@ -2,7 +2,8 @@
 import type { Food, NutrientId } from "../data/schema";
 import { NUTRIENT_LABEL } from "./labels";
 import { allowedFoods, plan, type PlanRequest } from "./optimize";
-import type { Blueprint } from "./types";
+import { computeTargets } from "./targets";
+import type { Blueprint, Targets } from "./types";
 
 export interface Share {
   nutrient: NutrientId;
@@ -119,4 +120,46 @@ export function diagnoseShortfalls(req: PlanRequest, bp: Blueprint, stretch: Blu
     }
   }
   return out;
+}
+
+export interface TargetCost {
+  nutrient: NutrientId;
+  /** Extra spend per week this target adds to the basket (≥ 0). */
+  perWeek: number;
+  /** Protein only: the cost is measured against the RDA level, not against no target. */
+  vsRda?: boolean;
+}
+
+/**
+ * "What each target costs" (SPEC v0.5, §2.2 and §5.5): for each counted minimum, the weekly cost of the cheapest diet
+ * from the allowed foods that meets every target, minus the same without that one target (protein: at the RDA level
+ * instead). Targets under $0.10 a week are left out.
+ */
+export async function targetCosts(req: PlanRequest, bp: Blueprint): Promise<TargetCost[]> {
+  const t = req.targets ?? computeTargets(req.profile, req.dri);
+  // Continuous LP over every allowed food (the least-cost-diet relaxation): free food choice, no minimum servings or
+  // variety rules, so each figure is what the target costs at the cheapest margin, in milliseconds.
+  const fixedSet = allowedFoods(req.profile, req.foods).map((f) => f.id);
+  if (!fixedSet.length || !bp.items.length) return [];
+  const base = { ...req, targets: t, fixedSet, mode: "stretch" as const, timeLimitSec: Math.min(req.timeLimitSec ?? 2, 2) };
+  delete (base as Partial<PlanRequest>).vary;
+  const full = await plan(base);
+  const weeks = bp.weeks;
+  const out: TargetCost[] = [];
+  for (const n of t.nutrients) {
+    if (!n.counted || n.min === undefined || n.coveredBySupplement) continue;
+    let alt: Targets = { ...t, nutrients: t.nutrients.map((x) => (x === n ? { ...x, min: undefined } : x)) };
+    if (n.nutrient === "protein_g") {
+      // Protein's share of calories is also set by the carb and fat bands, so dropping its minimum alone changes
+      // nothing. Compare with the RDA level instead (0.8 g/kg), bands recomputed: what your protein level costs.
+      const rda = computeTargets({ ...req.profile, proteinLevel: "standard", overrides: { ...req.profile.overrides, proteinGPerDay: undefined, proteinGPerKg: undefined } }, req.dri);
+      if (rda.proteinG >= t.proteinG - 1) continue;
+      alt = { ...t, carbPct: rda.carbPct, fatPct: rda.fatPct, carbMinPct: rda.carbMinPct, nutrients: t.nutrients.map((x) => (x === n ? { ...x, min: rda.proteinG } : x)) };
+    }
+    const without = await plan({ ...base, targets: alt });
+    const perWeek = (spendOf(full) - spendOf(without)) / weeks;
+    if (perWeek < 0.1) continue;
+    out.push({ nutrient: n.nutrient, perWeek: Math.round(perWeek * 100) / 100, ...(n.nutrient === "protein_g" ? { vsRda: true } : {}) });
+  }
+  return out.sort((a, b) => b.perWeek - a.perWeek);
 }

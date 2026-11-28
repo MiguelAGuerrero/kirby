@@ -5,7 +5,7 @@
  */
 import wasmUrl from "highs/runtime?url";
 import { loadData } from "../data/load";
-import { compromises, diagnoseShortfalls } from "./explain";
+import { compromises, diagnoseShortfalls, targetCosts } from "./explain";
 import { loadHighs } from "./highs";
 import { firstResult, refine } from "./planner";
 import { computeTargets } from "./targets";
@@ -39,6 +39,8 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
     const first = await firstResult(req, data.matrix);
     ctx.postMessage({ kind: "first", requestId: msg.requestId, blueprint: first.blueprint, targets, source: first.source });
     const refined = await refine(req, first, data.matrix);
+    // "What each target costs" (SPEC v0.5) rides on the last message; a failure there never blocks the plan.
+    const costsFor = async (bp: typeof refined.blueprint) => targetCosts(req, bp).catch(() => []);
     ctx.postMessage({ kind: "refined", requestId: msg.requestId, blueprint: refined.blueprint, targets, source: refined.source });
     const isShort = (bp: typeof refined.blueprint) => bp.coverage.some((c) => c.target.counted && (c.status === "short" || c.status === "below_ai"));
     if (isShort(refined.blueprint)) {
@@ -56,14 +58,14 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         options = isShort(current) ? await compromises(req, current) : [];
       }
       if (!options.length) {
-        ctx.postMessage({ kind: "tradeoffs", requestId: msg.requestId, options: [], causes: {} });
+        ctx.postMessage({ kind: "tradeoffs", requestId: msg.requestId, options: [], causes: {}, costs: await costsFor(current) });
         return;
       }
       const stretch = options.find((o) => o.mode === "stretch")!.blueprint;
       const causes = diagnoseShortfalls(req, current, stretch);
-      ctx.postMessage({ kind: "tradeoffs", requestId: msg.requestId, options: options.map(({ blueprint, ...o }) => ({ ...o, blueprint })), causes });
+      ctx.postMessage({ kind: "tradeoffs", requestId: msg.requestId, options: options.map(({ blueprint, ...o }) => ({ ...o, blueprint })), causes, costs: await costsFor(current) });
     } else {
-      ctx.postMessage({ kind: "tradeoffs", requestId: msg.requestId, options: [], causes: {} });
+      ctx.postMessage({ kind: "tradeoffs", requestId: msg.requestId, options: [], causes: {}, costs: await costsFor(refined.blueprint) });
     }
   } catch (err) {
     ctx.postMessage({ kind: "error", requestId: msg.requestId, message: err instanceof Error ? err.message : String(err) });

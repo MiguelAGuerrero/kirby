@@ -76,6 +76,8 @@ const ProfileFieldsZ = z.object({
   budget: z.object({ amount: num(1, 100_000), period: z.enum(["weekly", "biweekly", "monthly"]) }),
   priorities: z.array(z.enum(["protein", "micros", "variety", "budget"])).length(4),
   conservativeMode: z.boolean(),
+  budgetMode: z.enum(["usual", "cheapest"]),
+  plantsGoal: z.boolean(),
   members: MembersZ,
   shopping: z.object({ tripsPerWeek: z.union([z.literal(1), z.literal(2)]), freezer: z.boolean() }),
   formPrefs: FormPrefsZ,
@@ -99,7 +101,17 @@ export function sanitizeProfile(raw: unknown): Profile | null {
   const p = out as unknown as Profile;
   if (p.sex === "male") p.lifeStage = "none";
   if (p.lifeStage !== "none" && p.goal === "lose") p.goal = "maintain";
-  if (new Set(p.priorities).size !== 4) p.priorities = base.priorities;
+  // SPEC v0.5 consolidation. The priority ranking became one choice: a profile that ranked budget first meant
+  // "cheapest week". Nutrition now always comes first, so the ranking itself resets to the fixed order.
+  if (!("budgetMode" in r) && Array.isArray(r.priorities) && r.priorities[0] === "budget") p.budgetMode = "cheapest";
+  p.priorities = base.priorities;
+  // Range bands aren't shipped, so conservative mode had no effect; it's off and hidden.
+  p.conservativeMode = false;
+  // Plans are weekly only: a 2-week or monthly budget becomes its weekly equivalent.
+  if (p.budget.period !== "weekly") {
+    const weeks = p.budget.period === "biweekly" ? 2 : 4;
+    p.budget = { amount: Math.max(10, Math.round((p.budget.amount / weeks) * 100) / 100), period: "weekly" };
+  }
   // Life stages are for adult women; children never get a deficit (SPEC §5.10).
   p.members = (p.members ?? []).map((m) => {
     const adultWoman = m.ageYears >= 18 && m.sex === "female";

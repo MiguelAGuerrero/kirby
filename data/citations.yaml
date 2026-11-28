@@ -38,6 +38,18 @@ citations:
     verified: true
     claim: "SR Legacy (April 2018 release) provides nutrient values per 100 g of edible portion and household portion weights for the foods Kirby curates."
     caveat: "Bulk CSV downloaded and parsed (zip sha256 b8081729…43e6fd0); some records lack some nutrients (recorded per food as missing → 0)."
+  - id: usda-ers-fv-prices
+    title: "Fruit and Vegetable Prices"
+    org: USDA Economic Research Service
+    authors: "Hyman J, Stewart H"
+    year: 2025
+    edition: "2023 data (updated December 9, 2025)"
+    url: https://www.ers.usda.gov/data-products/fruit-and-vegetable-prices
+    type: dataset
+    claimType: method
+    verified: true
+    claim: "ERS gives average US retail prices per pound (or pint, for juice), preparation yield factors and prices per cup-equivalent for about 150 fresh, frozen, canned, dried and juice fruit and vegetable products, from 2023 Circana retail scanner data."
+    caveat: "Downloaded 2026-11-28 (CSV files, sha256 in data/raw/ers-fv-prices/2023/source.json). ERS calls these broad national averages across store types and warns against year-to-year comparisons. They are 2023 prices with no inflation adjustment. Kirby maps 37 produce and legume foods (data/price-map.yaml); the rest keep curated estimates."
   - id: usda-iodine-db
     title: "USDA, FDA and ODS-NIH Database for the Iodine Content of Common Foods, Release 4.0"
     org: USDA Agricultural Research Service, U.S. Food and Drug Administration, and NIH Office of Dietary Supplements

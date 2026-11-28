@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FoodGroup, NutrientId } from "../data/schema";
-import { EvidencePips, Icon, MacroBar, PriceDot, RangeBar, Ring, Seg, SegmentedRing, SeverityMarker, Sheet } from "../components/visuals";
+import { EvidencePips, Icon, MacroBar, PriceDot, RangeBar, Ring, SegmentedRing, SeverityMarker, Sheet } from "../components/visuals";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
 import type { CoverageRow } from "../engine/types";
 import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
 import { money, PERIOD_LABEL, shortName, sourceLine } from "./format";
-import { PRESETS, PriorityList } from "./Stepper";
+import { BudgetModeChoice, PlantsGoalToggle, PRESETS } from "./Stepper";
 import { StorageWarning } from "./Settings";
 import { personTargets } from "../engine/targets";
 import { ShoppingFields } from "./Household";
@@ -20,7 +20,7 @@ const GROUP_ORDER: FoodGroup[] = ["protein", "dairy", "grain", "legume", "vegeta
 
 export function Report() {
   const s = useKirby();
-  const { blueprint: bp, targets, profile, data, status, tradeoffs, causes, change, variation } = s;
+  const { blueprint: bp, targets, profile, data, status, tradeoffs, causes, change, variation, costs } = s;
   const [tab, setTab] = useState<"groceries" | "nutrients">("groceries");
   const [adjust, setAdjust] = useState(false);
   const [open, setOpen] = useState<string | null>("first");
@@ -55,7 +55,9 @@ export function Report() {
   }
 
   const per = PERIOD_LABEL[bp.period];
-  const usingDefaults = bp.items.some((i) => i.priceSource === "default");
+  // Which national averages the plan leans on (SPEC v0.5: USDA ERS for produce, Kirby estimates for the rest).
+  const defaultSources = new Set(bp.items.filter((i) => i.priceSource === "default").map((i) => foods.get(i.foodId)?.defaultPrice?.source ?? "estimate"));
+  const priceLabel = !defaultSources.size ? null : defaultSources.has("ers") && defaultSources.has("estimate") ? "est. · USDA 2023 + Kirby US averages" : defaultSources.has("ers") ? "USDA ERS 2023 US averages" : "est. · Kirby US averages";
   // Spoilage is real money and counts against the budget (SPEC §5.9).
   const spoil = bp.totals.spoilageCost ?? 0;
   const spend = bp.totals.cost + spoil;
@@ -129,28 +131,29 @@ export function Report() {
       <StorageWarning />
       <section aria-label="At a glance" className="stack-lg">
         <div className="stack">
-          <div className="between" style={{ alignItems: "baseline" }}>
-            <span>
-              <span className="num" style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>{money(spend)}</span>
-              <span className="muted"> of {money(bp.budget)} / {per}</span>
-            </span>
-            {usingDefaults && <a href="#/prices" className="xsmall muted">est. · Kirby US average prices</a>}
-          </div>
+          {/* Headline (SPEC v0.5): what the targets cost. The budget is a ceiling, not the headline. */}
+          <p className="num" style={{ margin: 0, fontSize: 22, lineHeight: 1.25, fontWeight: 600, letterSpacing: "-0.01em" }}>
+            {bp.targetsMet === bp.targetsCounted ? `Meets all ${bp.targetsCounted} targets` : `Meets ${bp.targetsMet} of ${bp.targetsCounted} targets`} for <span style={{ fontSize: 28, fontWeight: 700 }}>{money(spend)}</span>/{per}
+          </p>
           <RangeBar value={spend} target={bp.budget} short={left < -0.005} label={`Spending ${money(spend)} of a ${money(bp.budget)} budget`} />
-          <span className="small muted num">{left >= -0.005 ? `${money(Math.max(0, left))} left` : `${money(-left)} over`} · this {per}'s share of what you buy</span>
-          {spoil > 0.25 && <span className="small muted num">Includes ≈ {money(spoil)} of packages you may not finish before they spoil. Freeze extras, or pick a smaller size.</span>}
-          {persons.length > 1 && <span className="small num" style={{ color: "var(--text-2)" }}>For {persons.length} people · {targets.kcalBasket.toLocaleString("en-US")} kcal/day ({persons.map((x) => `${x.label} ${x.kcal.toLocaleString("en-US")}`).join(" · ")})</span>}
+          <span className="between small num" style={{ gap: 8 }}>
+            <span style={{ color: "var(--text-2)" }}>{left >= -0.005 ? `${money(Math.max(0, left))} under your ${money(bp.budget)} budget` : `${money(-left)} over your ${money(bp.budget)} budget`}</span>
+            {priceLabel && <a href="#/prices" className="xsmall muted" style={{ textAlign: "right" }}>{priceLabel}</a>}
+          </span>
           {(Math.abs((bp.totals.firstTripCost ?? bp.totals.checkoutCost) - spend) > 0.5 || bp.tripsPerWeek === 2) && (() => {
-            // First trip (SPEC §5.9): with two trips, only trip-1 packages; the mid-week top-up is shown separately.
+            // First trip (SPEC §5.9) is the checkout total, so it gets the same weight as the budget line (SPEC v0.5).
             const first = bp.totals.firstTripCost ?? bp.totals.checkoutCost;
             const midweek = bp.tripsPerWeek === 2 ? bp.items.reduce((a, i) => a + (i.firstTripCost ?? 0), 0) : 0;
             const over = first > bp.budget + 0.005;
             return (
-              <span className={`small num ${over ? "warn-line" : "muted"}`}>
-                First trip ≈ {money(first)} in whole packages{over ? " (over budget)" : ""}{midweek > 0 ? ` · mid-week top-up ≈ ${money(midweek)}` : ""}{carryover > 0.5 ? ` · ${money(carryover)} of it lasts past this ${per}` : ""}
+              <span className={`small num ${over ? "warn-line" : ""}`} style={over ? undefined : { color: "var(--text-2)" }}>
+                First trip ≈ <b style={{ fontWeight: 600, color: "var(--ink)" }}>{money(first)}</b> at checkout{over ? " (over budget)" : ""}{midweek > 0 ? ` · mid-week top-up ≈ ${money(midweek)}` : ""}{carryover > 0.5 ? ` · ${money(carryover)} of it lasts past this ${per}` : ""}
               </span>
             );
           })()}
+          {spoil > 0.25 && <span className="small muted num">Includes ≈ {money(spoil)} of packages you may not finish before they spoil. Freeze extras, or pick a smaller size.</span>}
+          {persons.length > 1 && <span className="small num" style={{ color: "var(--text-2)" }}>For {persons.length} people · {targets.kcalBasket.toLocaleString("en-US")} kcal/day ({persons.map((x) => `${x.label} ${x.kcal.toLocaleString("en-US")}`).join(" · ")})</span>}
+          {costs[0] && <button type="button" className="link-btn small" style={{ alignSelf: "flex-start", padding: 0, minHeight: 32 }} onClick={() => setTab("nutrients")}>Biggest cost driver: {costLabel(costs[0])} (≈ +{money(costs[0].perWeek)}/week)</button>}
         </div>
         <div className="grid3">
           <button type="button" className="ring-btn" onClick={() => setTab("nutrients")} aria-label={`Targets: ${bp.targetsMet} of ${bp.targetsCounted} met${short.length ? `; ${short.map((c) => NUTRIENT_LABEL[c.nutrient]).join(", ")} need attention` : ""}`}>
@@ -161,9 +164,10 @@ export function Report() {
             <Ring value={bp.totals.proteinG} max={targets.proteinG} center={String(Math.round(bp.totals.proteinG))} short={proteinRow?.status === "short"} label={`${Math.round(bp.totals.proteinG)} grams protein`} />
             <span className="xsmall muted" style={{ textAlign: "center", lineHeight: 1.3 }}>g protein<br />{proteinPerDollar.toFixed(0)} g per $</span>
           </button>
-          <button type="button" className="ring-btn" onClick={() => setPlantsOpen(true)} aria-label={`Plants: ${bp.plantsCount} of ${targets.plantsTarget} this week`}>
-            <Ring value={bp.plantsCount} max={targets.plantsTarget} center={String(bp.plantsCount)} short={bp.plantsCount < targets.plantsTarget} label={`${bp.plantsCount} plants`} />
-            <span className="xsmall muted">of {targets.plantsTarget} plants</span>
+          {/* Plants: a plain count unless the user opted in to the 30-plants target (SPEC v0.5). */}
+          <button type="button" className="ring-btn" onClick={() => setPlantsOpen(true)} aria-label={targets.plantsTarget > 0 ? `Plants: ${bp.plantsCount} of ${targets.plantsTarget} this week` : `${bp.plantsCount} different plants this week`}>
+            <Ring value={bp.plantsCount} max={targets.plantsTarget > 0 ? targets.plantsTarget : Math.max(1, bp.plantsCount)} center={String(bp.plantsCount)} short={targets.plantsTarget > 0 && bp.plantsCount < targets.plantsTarget} label={`${bp.plantsCount} plants`} />
+            <span className="xsmall muted">{targets.plantsTarget > 0 ? `of ${targets.plantsTarget} plants` : "plants"}</span>
           </button>
         </div>
         <div className="stack" style={{ gap: 6 }}>
@@ -273,6 +277,18 @@ export function Report() {
             {short.map((c) => <NutrientRow key={c.nutrient} c={c} />)}
             {nearLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
             {overRows.filter((c) => !nearLimits.includes(c)).map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
+            {costs.length > 0 && (
+              <div className="stack" style={{ gap: 8 }}>
+                <span className="xsmall muted" style={{ fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}>What your targets cost · per week</span>
+                {costs.slice(0, 6).map((c) => (
+                  <div key={c.nutrient} className="stack" style={{ gap: 4 }}>
+                    <span className="between small"><span style={{ fontWeight: 500 }}>{costLabel(c)}</span><span className="num" style={{ color: "var(--text-2)" }}>+{money(c.perWeek)}</span></span>
+                    <span aria-hidden="true" style={{ display: "block", height: 6, borderRadius: 3, background: "var(--surface)" }}><span style={{ display: "block", height: 6, borderRadius: 3, width: `${Math.max(4, (100 * c.perWeek) / costs[0]!.perWeek)}%`, background: "var(--accent)" }} /></span>
+                  </div>
+                ))}
+                <span className="xsmall muted">How much cheaper the lowest-cost diet from your allowed foods would be without each target. Protein compares your level with the RDA (0.8 g/kg).</span>
+              </div>
+            )}
             <button type="button" className="row" aria-expanded={metOpen} onClick={() => setMetOpen(!metOpen)} style={{ minHeight: 52, padding: "0 14px", border: 0, borderRadius: 12, background: "var(--surface)", cursor: "pointer" }}>
               <Icon name="check" color="#1E6B45" />
               <span style={{ flex: 1, textAlign: "left", fontSize: 15, fontWeight: 600 }}>{met.length} targets met</span>
@@ -297,6 +313,11 @@ export function Report() {
       {adjust && <Adjust onClose={() => setAdjust(false)} />}
     </div>
   );
+}
+
+/** "Protein (your level vs the RDA)" or the nutrient's label. */
+function costLabel(c: { nutrient: NutrientId; vsRda?: boolean }): string {
+  return c.vsRda ? "Protein above the RDA" : NUTRIENT_LABEL[c.nutrient];
 }
 
 function AlertRow({ id, open, onToggle, severity, title, word, children }: { id: string; open: boolean; onToggle: (id: string) => void; severity: "warning" | "caution" | "info"; title: string; word: string; children: React.ReactNode }) {
@@ -362,7 +383,7 @@ function Adjust({ onClose }: { onClose: () => void }) {
   // Overrides are the primary person's own, so show their own calculated values (round 2 audit P1).
   const t = useMemo(() => personTargets(p, s.data!.reference.dri), [p, s.data]);
   const household = (p.members ?? []).length > 0;
-  const weeks = p.budget.period === "weekly" ? 1 : p.budget.period === "biweekly" ? 2 : 4;
+  const weeks = 1; // weekly plans only (SPEC v0.5)
   const maxBudget = 300 * weeks;
   const upd = (patch: Parameters<typeof s.updateProfile>[0]) => s.updateProfile(patch);
   return (
@@ -372,7 +393,6 @@ function Adjust({ onClose }: { onClose: () => void }) {
         <span className="between small"><span style={{ fontWeight: 500 }}>Budget</span><span className="num">{money(p.budget.amount)} / {PERIOD_LABEL[p.budget.period]}</span></span>
         <input type="range" min={20 * weeks} max={maxBudget} step={5} value={Math.min(maxBudget, p.budget.amount)} onChange={(e) => upd({ budget: { ...p.budget, amount: Number(e.target.value) } })} />
       </label>
-      <Seg label="Period" value={p.budget.period} options={[{ value: "weekly", label: "Weekly" }, { value: "biweekly", label: "2 weeks" }, { value: "monthly", label: "Monthly" }]} onChange={(v) => { const w = v === "weekly" ? 1 : v === "biweekly" ? 2 : 4; upd({ budget: { period: v, amount: Math.round((p.budget.amount / weeks) * w) } }); }} />
       <ShoppingFields value={p.shopping ?? DEFAULT_SHOPPING} onChange={(v) => upd({ shopping: v })} />
       <FormPrefsEditor value={p.formPrefs} onChange={(v) => upd({ formPrefs: v })} pattern={p.eatingPattern} />
       {p.supplements.length > 0 && (
@@ -394,8 +414,8 @@ function Adjust({ onClose }: { onClose: () => void }) {
         <span className="between small"><span style={{ fontWeight: 500 }}>Carbs vs fat</span><span className="muted">{PRESETS.find((x) => x.id === p.macro.presetId)?.label}</span></span>
         <input type="range" min={0.225} max={0.825} step={0.025} value={p.macro.carbShareOfRemainder} onChange={(e) => { const v = Number(e.target.value); upd({ macro: { presetId: PRESETS.reduce((a, b) => (Math.abs(b.share - v) < Math.abs(a.share - v) ? b : a)).id, carbShareOfRemainder: v } }); }} />
       </label>
-      <div className="stack"><span className="small" style={{ fontWeight: 500 }}>Protect first</span><PriorityList value={p.priorities} onChange={(v) => upd({ priorities: v })} /></div>
-      <label className="row small" style={{ minHeight: 44 }}><input type="checkbox" checked={p.conservativeMode} onChange={(e) => upd({ conservativeMode: e.target.checked })} style={{ width: 20, height: 20 }} />Assume the low end of nutrient ranges</label>
+      <BudgetModeChoice value={p.budgetMode} onChange={(v) => upd({ budgetMode: v })} />
+      <PlantsGoalToggle value={p.plantsGoal} onChange={(v) => upd({ plantsGoal: v })} />
       <a href="#/start/1" className="btn btn-ghost" onClick={onClose}>Edit my answers</a>
     </Sheet>
   );

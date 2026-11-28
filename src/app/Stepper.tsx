@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { ALLERGENS, type Allergen } from "../data/schema";
 import { Icon, MacroBar, Seg } from "../components/visuals";
 import { computeTargets, defaultProfile, personTargets, PROTEIN_G_PER_KG } from "../engine/targets";
-import type { MacroPresetId, Priority, Profile, ProteinLevel, SupplementKind } from "../engine/types";
+import type { BudgetMode, MacroPresetId, Profile, ProteinLevel, SupplementKind } from "../engine/types";
 import { useKirby } from "../store/store";
 import { kg2lb, lb2kg } from "./format";
 import { go } from "./router";
@@ -68,7 +68,6 @@ const SUPPLEMENTS: Array<{ id: SupplementKind; label: string }> = [
   { id: "b12", label: "B12" }, { id: "vit_d", label: "Vitamin D" }, { id: "prenatal", label: "Prenatal" }, { id: "calcium", label: "Calcium" },
   { id: "fish_oil", label: "Fish or algae oil" }, { id: "multivitamin", label: "Multivitamin" }, { id: "iron", label: "Iron" },
 ];
-export const PRIORITY_LABEL: Record<Priority, string> = { protein: "Protein", micros: "Vitamins & minerals", budget: "Staying under budget", variety: "Plant variety" };
 const BANDS = [
   { label: "Under $40", amount: 35, lo: 0, hi: 40 }, { label: "$40–60", amount: 50, lo: 40, hi: 60 }, { label: "$60–80", amount: 70, lo: 60, hi: 80 },
   { label: "$80–110", amount: 95, lo: 80, hi: 110 }, { label: "$110+", amount: 130, lo: 110, hi: Infinity },
@@ -195,8 +194,7 @@ function step1Errors(d: Draft): Partial<Record<Step1Field, string>> {
 /** Budget floor: about $10 a week buys too little food for any plan to mean anything (journey audit P0). */
 export const MIN_WEEKLY_BUDGET = 10;
 function budgetErrorFor(d: Draft): string | null {
-  const weeks = d.budget.period === "weekly" ? 1 : d.budget.period === "biweekly" ? 2 : 4;
-  return d.budget.amount / weeks >= MIN_WEEKLY_BUDGET ? null : `Enter a budget of at least $${MIN_WEEKLY_BUDGET * weeks} for ${weeks === 1 ? "a week" : `${weeks} weeks`}.`;
+  return d.budget.amount >= MIN_WEEKLY_BUDGET ? null : `Enter a budget of at least $${MIN_WEEKLY_BUDGET} for a week.`;
 }
 
 const errId = (f: string) => `err-${f}`;
@@ -496,43 +494,36 @@ function StepFoods({ d, set }: StepProps) {
   );
 }
 
-export function PriorityList({ value, onChange }: { value: Priority[]; onChange: (v: Priority[]) => void }) {
-  const icon: Record<Priority, "protein" | "targets" | "budget" | "plants"> = { protein: "protein", micros: "targets", budget: "budget", variety: "plants" };
-  const move = (i: number, dir: -1 | 1) => {
-    const j = i + dir;
-    if (j < 0 || j >= value.length) return;
-    const o = [...value];
-    [o[i], o[j]] = [o[j]!, o[i]!];
-    onChange(o);
-  };
+/** How hard to save (SPEC v0.5): replaces the 4-item priority ranking. Nutrition always comes before cost. */
+export function BudgetModeChoice({ value, onChange }: { value: BudgetMode | undefined; onChange: (v: BudgetMode) => void }) {
+  const mode = value ?? "usual";
   return (
-    <ol style={{ margin: 0, padding: 0, listStyle: "none" }} className="stack">
-      {value.map((p, i) => (
-        <li key={p} className="row" style={{ minHeight: 52, padding: "0 4px 0 12px", border: "1px solid var(--line)", borderRadius: 12 }}>
-          <span className="num" style={{ width: 18, fontWeight: 700, color: "var(--accent)" }}>{i + 1}</span>
-          <Icon name={icon[p]} />
-          <span style={{ flex: 1, fontSize: 15 }}>{PRIORITY_LABEL[p]}</span>
-          <button type="button" className="chip-x" aria-label={`Move ${PRIORITY_LABEL[p]} up`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
-          <button type="button" className="chip-x" aria-label={`Move ${PRIORITY_LABEL[p]} down`} onClick={() => move(i, 1)} disabled={i === value.length - 1}>↓</button>
-        </li>
-      ))}
-    </ol>
+    <div className="stack" style={{ gap: 6 }}>
+      <Seg label="How to spend" value={mode} options={[{ value: "usual", label: "More usual basket" }, { value: "cheapest", label: "Cheapest week" }]} onChange={onChange} />
+      <span className="xsmall muted">{mode === "cheapest" ? "The lowest cost that meets your targets, even if the basket is plainer." : "Meets your targets first, then may spend a little more (up to 75% of your budget) on fruit, vegetables and varied protein."}</span>
+    </div>
+  );
+}
+
+/** The opt-in 30-plants target (graded emerging): off by default, so it never adds cost unasked. */
+export function PlantsGoalToggle({ value, onChange }: { value: boolean | undefined; onChange: (v: boolean) => void }) {
+  return (
+    <label className="row small" style={{ minHeight: 44, gap: 10 }}>
+      <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} style={{ width: 20, height: 20 }} />
+      <span style={{ flex: 1 }}>Aim for 30 different plants a week<span className="xsmall muted" style={{ display: "block" }}>Linked to a more varied gut microbiome (early evidence). Can cost more.</span></span>
+    </label>
   );
 }
 
 function StepBudget({ d, set, error }: StepProps & { error: string | null }) {
-  const weeks = d.budget.period === "weekly" ? 1 : d.budget.period === "biweekly" ? 2 : 4;
-  const perWeek = d.budget.amount / weeks;
+  // Plans are weekly only (SPEC v0.5).
+  const weeks = 1;
+  const perWeek = d.budget.amount;
   return (
     <>
       <h1 id="step-title" tabIndex={-1}>Budget</h1>
       <div className="stack" style={{ gap: 10 }}>
-        <Seg label="Budget period" value={d.budget.period} options={[{ value: "weekly", label: "Weekly" }, { value: "biweekly", label: "2 weeks" }, { value: "monthly", label: "4 weeks" }]}
-          onChange={(v) => {
-            const w = v === "weekly" ? 1 : v === "biweekly" ? 2 : 4;
-            set({ budget: { period: v, amount: Math.round(perWeek * w) } });
-          }} />
-        <span className="field">Grocery budget per {d.budget.period === "weekly" ? "week" : d.budget.period === "biweekly" ? "2 weeks" : "4 weeks"}</span>
+        <span className="field">Grocery budget per week</span>
         <div className="chips" role="group" aria-label="Budget band">
           {/* A chip shows as chosen whenever the amount falls in its range, not only at its preset (journey audit P2). */}
           {BANDS.map((b) => <button key={b.label} type="button" className="chip" aria-pressed={perWeek >= b.lo && perWeek < b.hi} onClick={() => set({ budget: { ...d.budget, amount: b.amount * weeks } })}>{b.label}{weeks > 1 ? " /wk" : ""}</button>)}
@@ -545,10 +536,8 @@ function StepBudget({ d, set, error }: StepProps & { error: string | null }) {
         {error && <span id="err-budget" className="error" role="alert">{error}</span>}
       </div>
       <ShoppingFields value={d.shopping ?? DEFAULT_SHOPPING} onChange={(v) => set({ shopping: v })} />
-      <div className="stack">
-        <span className="field">If money's tight, protect first</span>
-        <PriorityList value={d.priorities} onChange={(v) => set({ priorities: v })} />
-      </div>
+      <BudgetModeChoice value={d.budgetMode} onChange={(v) => set({ budgetMode: v })} />
+      <PlantsGoalToggle value={d.plantsGoal} onChange={(v) => set({ plantsGoal: v })} />
       <p className="small muted">Using national average prices. Add yours anytime.</p>
     </>
   );

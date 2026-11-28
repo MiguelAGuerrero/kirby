@@ -94,3 +94,24 @@ export const IodineFoodZ = z.object({
   notes: z.array(z.string()),
 });
 export type IodineFood = z.infer<typeof IodineFoodZ>;
+
+/**
+ * kind "prices": one national average retail price for one product and form (USDA ERS Fruit and Vegetable Prices).
+ * Mapped to curated foods by data/price-map.yaml in the build step.
+ */
+export const RetailPriceZ = z.object({
+  /** "Black beans|Dried": the source's product name and form, joined by "|". Unique within an edition. */
+  key: z.string(),
+  item: z.string(),
+  form: z.string(),
+  /** USD per `unit`, as purchased. */
+  price: z.number().positive(),
+  unit: z.enum(["lb", "pint"]),
+  /** As printed, e.g. "per pound", "per pint (16 fluid ounces ready to drink)". */
+  unitPrinted: z.string(),
+  yieldFactor: z.number().positive(),
+  pricePerCupEq: z.number().positive(),
+  /** Year of the scanner data the price averages. */
+  dataYear: z.number().int(),
+});
+export type RetailPrice = z.infer<typeof RetailPriceZ>;

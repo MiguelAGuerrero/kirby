@@ -10,9 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
-      # Known: zod 3 advisory GHSA-mrhx-c7xc-m3w5 (mitigated by the import size cap). Make this blocking after the zod 4 upgrade.
       - run: npm audit --omit=dev --audit-level=high
-        continue-on-error: true
       - run: npx tsc --noEmit -p .
       - run: npm run check:citations
   data:

@@ -25,7 +25,7 @@ export const MapEntryZ = z.union([
     .strict(),
 ]);
 export type MapEntry = z.infer<typeof MapEntryZ>;
-export const FoodkeeperMapZ = z.object({ foods: z.record(MapEntryZ) });
+export const FoodkeeperMapZ = z.object({ foods: z.record(z.string(), MapEntryZ) });
 
 export function parseFoodkeeperMap(text: string): Record<string, MapEntry> {
   const res = FoodkeeperMapZ.safeParse(parseYaml(text));

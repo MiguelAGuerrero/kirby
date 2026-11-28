@@ -34,7 +34,7 @@ export const CuratedFoodZ = z
     redMeat: z.boolean().optional(),
     processedMeat: z.boolean().optional(),
     liver: z.boolean().optional(),
-    eq: z.record(z.enum(TEMPLATE_GROUPS), z.number().positive()),
+    eq: z.partialRecord(z.enum(TEMPLATE_GROUPS), z.number().positive()),
     eqStatus: z.enum(["derived", "estimate"]).default("derived"),
     eqNote: z.string(),
     sugar: z.number().nonnegative().default(0),

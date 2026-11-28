@@ -163,7 +163,7 @@ export function strictCheck(foods: Food[], ref: ReferenceFile, sourceCitations: 
 // ---------------------------------------------------------------- CLI
 
 const CitationsFileZ = z.object({ citations: z.array(CitationZ) });
-const SourcesFileZ = z.object({ sourceCitations: z.record(z.string().nullable()) }).passthrough();
+const SourcesFileZ = z.object({ sourceCitations: z.record(z.string(), z.string().nullable()) }).passthrough();
 
 function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, "utf8")) as T;

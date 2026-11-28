@@ -90,8 +90,8 @@ export const FoodZ = z.object({
   group: z.enum(FOOD_GROUPS),
   fdcId: z.number().int(),
   per100g: nutrientRecord, // every NUTRIENTS key present (0 when absent in source)
-  bands: z.record(NutrientIdZ, z.object({ p10: z.number(), p50: z.number(), p90: z.number(), n: z.number(), estimated: z.boolean().optional() })).optional(),
-  equiv: z.record(z.enum(TEMPLATE_GROUPS), z.number().nonnegative()), // cup-eq or oz-eq per 100 g edible
+  bands: z.partialRecord(NutrientIdZ, z.object({ p10: z.number(), p50: z.number(), p90: z.number(), n: z.number(), estimated: z.boolean().optional() })).optional(),
+  equiv: z.partialRecord(z.enum(TEMPLATE_GROUPS), z.number().nonnegative()), // cup-eq or oz-eq per 100 g edible
   purchaseUnits: z.array(PurchaseUnitZ).min(1),
   refusePct: z.number().min(0).max(100),
   caps: z.object({

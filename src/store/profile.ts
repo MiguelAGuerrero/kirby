@@ -60,7 +60,7 @@ const ProfileFieldsZ = z.object({
       kcal: num(800, 8000).optional(),
       proteinGPerKg: num(0.4, 4).optional(),
       proteinGPerDay: num(20, 500).optional(),
-      nutrients: z.record(z.object({ min: z.number().nonnegative().optional(), max: z.number().nonnegative().optional() })).optional(),
+      nutrients: z.record(z.string(), z.object({ min: z.number().nonnegative().optional(), max: z.number().nonnegative().optional() })).optional(),
     })
     .optional(),
   kcalOutsideBasket: num(0, 5000).optional(),

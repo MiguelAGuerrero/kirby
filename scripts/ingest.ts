@@ -22,7 +22,7 @@ function jsonLines(head: Record<string, unknown>, records: unknown[]): string {
   return `${h},"records":[\n${records.map((r) => JSON.stringify(r)).join(",\n")}\n]}\n`;
 }
 
-const SourcesZ = z.object({ active: z.record(z.object({ adapters: z.array(z.string()).min(1) })) }).passthrough();
+const SourcesZ = z.object({ active: z.record(z.string(), z.object({ adapters: z.array(z.string()).min(1) })) }).passthrough();
 
 export async function ingest(root: string, { refresh, log = console.log }: { refresh?: string; log?: (s: string) => void } = {}) {
   const sources = SourcesZ.parse(parseYaml(readFileSync(join(root, "data/sources.yaml"), "utf8")));

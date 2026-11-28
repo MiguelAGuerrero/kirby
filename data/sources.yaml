@@ -22,5 +22,6 @@ sourceCitations:
   usda.fdc.sr-legacy: fdc-sr-legacy
   usda.dga: usda-dga-2020-2025
   nasem.dri: nasem-dri
-  kirby.curation: null # curated estimates (refuse, caps, added sugar, equivalents factors); not a citation
+  kirby.equivalents: null # DGA quantity-equivalent definitions × FDC portion weights (derived) or curated factors (estimate)
+  kirby.curation: null # curated estimates (refuse, caps, added sugar, purchase units); not a citation
   kirby.price-estimate: null

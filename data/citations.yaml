@@ -99,7 +99,7 @@ citations:
     claimType: dietary-guidance
     verified: true
     claim: "Across 49 RCTs (1,863 participants), protein supplementation enhanced resistance-training gains in muscle size and strength, with no further gains in fat-free mass beyond a total protein intake of about 1.6 g/kg/day."
-    caveat: "Verified against the abstract (Br J Sports Med 52(6):376-384; PMC5867436). The breakpoint's 95% CI extends to ~2.2 g/kg/day per the paper."
+    caveat: "Verified against the abstract (Br J Sports Med 52(6):376-384; PMC5867436). Effects were smaller with increasing age and larger in resistance-trained people."
 
   # ---------------- variety ----------------
   - id: mcdonald-2018
@@ -273,7 +273,6 @@ citations:
     year: 2016
     doi: 10.1509/jmr.14.0421
     type: rct
-    evidence: moderate
     claimType: method
     verified: false
     claim: "Disclosing that an option is a default did not reduce the default's effect on choices in the reported experiments."

@@ -1,0 +1,33 @@
+{
+  "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip",
+  "zipSha256": "sha256:b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+  "retrievedAt": "2026-11-28",
+  "filter": "food rows for fdcIds in data/foods.curated.yaml; food_nutrient rows for Kirby-tracked nutrients only",
+  "files": [
+    {
+      "name": "food.csv",
+      "rows": 92,
+      "sha256": "sha256:aef102fa07cd76b4dae3fd44dda5db409e5acc24c29ce7a84f5254ae90c51dea"
+    },
+    {
+      "name": "nutrient.csv",
+      "rows": 30,
+      "sha256": "sha256:1a4bdde6cb136bb029e92b50c3bda82c21c9c8e3f0eeb0e318e1141a49bcdac1"
+    },
+    {
+      "name": "food_nutrient.csv",
+      "rows": 2716,
+      "sha256": "sha256:a9aa240ef797267808bc0d8866ec99f93e52743aa9d1c3aa8ef70647ddb4f821"
+    },
+    {
+      "name": "food_portion.csv",
+      "rows": 314,
+      "sha256": "sha256:e9f9275301dc477f24719ddee95aadb1e370275c2e633de814c67b9816cc4117"
+    },
+    {
+      "name": "measure_unit.csv",
+      "rows": 122,
+      "sha256": "sha256:c1396ffebbe6337260fe4de6276aa91847c7f41ff31a4f69080764a5b36ba155"
+    }
+  ]
+}

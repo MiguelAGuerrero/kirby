@@ -6,8 +6,14 @@
 > a weekly list of generic foods and amounts. Take it to the store, or to any recipe app.
 > Kirby gives general nutrition information, not medical advice.
 
-Status: draft v0.3 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
+Status: draft v0.4 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
 Release plan: a personal tool first, then released free to the public once it's good enough. No accounts, no ads, no supplement sales.
+
+**What changed in v0.4** (`reports/Adjacent features round 2.md`):
+- **Storage and trips (§5.9):** shopping trips per week (1 or 2) and whether you have a freezer. Perishables are capped by how long they keep, spoilage from whole packages counts as cost, and the list gets an eat-first order and a trip split. Shelf life comes from USDA FoodKeeper.
+- **Households (§5.10):** per-person profiles (adults, and children aged 4–18). Minimums are summed, each person's upper limits and safety caps are checked on their energy share, and exclusions apply to everyone.
+- **"Change it up" (§5.11):** a fresh variation that avoids last week's foods with the same targets and within the budget, plus a diff.
+- **Unit prices:** $ per 100 g and $ per 10 g of protein on the food detail screen.
 
 **What changed in v0.3:**
 - Starting templates and a precomputed candidate matrix that caches food sets, recomputes amounts on the device, and uses budget bands as a filter (§5.7–5.8; from `reports/Healthy diet pattern templates.md`).
@@ -77,11 +83,11 @@ Every step has defaults, so the user can skip ahead. Each step should fit on one
 
 | # | Step | Inputs | Notes |
 |---|---|---|---|
-| 1 | **About you** | Age, sex (for reference values), height, weight, activity level, pregnant / breastfeeding / neither (+ trimester); "Could you become pregnant?" (asked only for females 18–50, optional); **"Do you manage a health condition with diet or medication?"** | Under 18 → **stop screen**: "Kirby is built for adults. For younger people, a pediatrician or registered dietitian is the right guide." No plan is made. Condition = yes → **scope mode** (below). Life stage changes targets and turns on safety alerts |
+| 1 | **About you** | Age, sex (for reference values), height, weight, activity level, pregnant / breastfeeding / neither (+ trimester); "Could you become pregnant?" (asked only for females 18–50, optional); **"Do you manage a health condition with diet or medication?"**; **"Who are you shopping for?"** Just me / Me and others → add people (§5.10) | Under 18 → **stop screen**: "Kirby is built for adults. For younger people, a pediatrician or registered dietitian is the right guide." No plan is made. Condition = yes → **scope mode** (below). Life stage changes targets and turns on safety alerts |
 | 2 | **Your goal** | Lose / maintain / gain; training type (none, endurance, strength, mixed); endurance or mixed → weekly training hours | **"Lose fat" is hidden when pregnant or breastfeeding.** Shows calculated calories and protein (§5.1); "Edit targets" lets users paste kcal and protein from a coach app |
 | 3 | **How you eat** | Protein level (Standard / Active / High / Very high, each mapped to g/kg and shown in g/kg and g/lb), **or a fixed grams-per-day target**; macro preset (Higher carb / Balanced / Lower carb / Low carb) with a carb/fat slider (live chart in the style of Renaissance Periodization); **eating pattern**: omnivore / pescatarian / vegetarian / vegan | The remaining calories are split between carbs and fat. The field is called "eating pattern" because MacroFactor uses "diet style" for the macro split |
 | 4 | **Your foods** | The 9 major US allergens; foods or food groups to exclude; **foods you like**, each with a lock (lock = always include, unlocked = gently preferred); **"I already take…"**: B12, vitamin D, prenatal, calcium, fish oil, multivitamin, iron | Typeahead search over the food set |
-| 5 | **Budget** | A budget band (chips: under $40 · $40–60 · $60–80 · $80–110 · $110+ per week) or an exact amount; period (weekly by default; bi-weekly; monthly; bands scale with the period); drag to rank priorities: Protein · Micronutrients · Variety · Staying under budget | Uses national average prices; the user is told they can add their own later |
+| 5 | **Budget** | A budget band (chips: under $40 · $40–60 · $60–80 · $80–110 · $110+ per week) or an exact amount; period (weekly by default; bi-weekly; monthly; bands scale with the period); drag to rank priorities: Protein · Micronutrients · Variety · Staying under budget; **"How often do you shop?"** Once a week / Twice a week (mid-week top-up for fresh food); **"Do you have a freezer?"** Yes / No (§5.9) | Uses national average prices; the user is told they can add their own later |
 
 **Scope mode** (the Step 1 condition question = yes):
 - Kirby shows the approved scope statement (§7.5): "Kirby can't account for health conditions or medications, such as diabetes, kidney disease or blood thinners. It will build a general healthy basket using standard reference values. Please check it with your clinician or a registered dietitian."
@@ -655,6 +661,89 @@ Live slider changes skip step 1. They re-run step 2 on the current set for immed
 - **Citations:** cells inherit their template's citations, and §7.3 applies to them too.
 
 ---
+
+### 5.9 Storage, shopping trips and spoilage
+**Inputs:** `profile.shopping = { tripsPerWeek: 1 | 2, freezer: boolean }` (defaults 1 and true). The trip window is W = 7 / trips days.
+
+**Data:** `food.perishability`:
+- `shelfDays`: the planning value, FoodKeeper's *minimum* at the usual storage place;
+- `storage`: pantry, fridge or freezer;
+- `freezable` and `freezerDays`;
+- `frozenAltId` and `cannedAltId`.
+
+These come from the USDA FSIS FoodKeeper through the `fsis.foodkeeper` adapter (§3.4) and a reviewed `data/foodkeeper-map.yaml`. Unmapped foods keep their curated value.
+
+**Usable days** per trip: u_f = W if the food is stored frozen, or is freezable and the user has a freezer; otherwise min(W, `shelfDays`).
+
+**Shelf-life cap** (hard): the daily average x_f ≤ `maxGPerDay` · s · u_f / W, where s is the household scale (§5.10). A person can't eat more than a common-sense daily amount on the days the food is still good. Short-lived foods therefore shrink when trips are far apart, and frozen or canned forms win.
+
+**Trip-bound foods:** a food is *trip-bound* when it isn't stored frozen, isn't (freezable and a freezer is available), and `shelfDays` < 2W. A leftover can't last into the next trip's window. For trip-bound foods sold by package or volume (milk, a bag of spinach, a clamshell of berries):
+- an integer column n_f counts **packages per trip**;
+- n_f · packageGrams ≥ x_f · W ÷ (1 − refusePct);
+- the food's cost is **trips · n_f · packagePrice ÷ 7 per day, instead of price per gram · x_f**.
+
+Whatever can't be eaten in time is paid for in the cost stage and in the budget, so the optimizer buys package-sized amounts or picks another food. Weight-sold and item-sold foods (loose produce, the meat counter) have no rounding loss and keep price per gram. The fixed-set first result (§5.8) uses a continuous n_f; the refine step restores integrality.
+
+**Report:**
+- `totals.spoilageCost` = Σ (trips · n_f · packagePrice − eaten cost) per week. It's shown as "≈ $X of packages may go unused", with a tip: freeze, use in another meal, or pick a smaller size.
+- `overBudget` uses share + spoilage.
+- **Eat-first order:** each item has `useWithinDays` (`shelfDays` when it's < 7). The grocery list shows an "Eat first" group, labelled "days 1–3", "days 1–5" and so on, after each trip.
+- A freezable item whose `shelfDays` < W gets the tip "Freeze part of it on day 1".
+- **Two trips:** trip-bound and short-lived (< 7 days) foods are split evenly into Trip 1 (day 1) and Trip 2 (mid-week), each rounded to whole packages. Everything else is bought on Trip 1.
+
+**Not modelled:** home inventory or logging (deliberately; see the report), opened-vs-unopened clocks beyond FoodKeeper's own entry, and fridge space.
+
+### 5.10 Households (per-person profiles)
+**Members:** the profile is the primary person. `profile.members[]` holds the other people. Each member has:
+- `label`, age (4–100), sex, height, weight and activity;
+- life stage: pregnant or breastfeeding, adults only;
+- `couldBecomePregnant`, goal, protein level and supplements;
+- `kcalOutsideBasket`, for example school lunch.
+
+These settings are **shared by the whole household**: eating pattern, allergens, exclusions, likes and bans, macro preset, budget, priorities, conservative mode and shopping. Allergens and exclusions are a union, because one shared basket can't hold food someone can't eat.
+
+**Per-person targets:**
+- **Adults:** §5.1, unchanged.
+- **Children 4–18:**
+  - DRI groups `c4_8`, `m9_13`, `f9_13`, `m14_18` and `f14_18` (DGA 2020–2025 Appendix 1, verified; ULs and some minerals recalled);
+  - energy from the IOM (2005) EER equations, with a physical-activity coefficient from the activity level;
+  - the protein RDA (0.95 g/kg at 4–13, 0.85 g/kg at 14–18);
+  - goal fixed at maintain, so there is never a deficit for a child;
+  - no protein levels or calorie overrides;
+  - the same carbohydrate floor (130 g).
+
+  Children under 4 aren't supported in v1. They need choking, whole-milk and texture rules.
+
+**Household targets** (K = Σ k_i, the household basket kcal; k_i is each person's basket kcal):
+- **Energy, protein, fiber and every minimum:** the sum of the per-person values. A supplement covers its nutrient only for the person who takes it.
+- **Macros:** carbs and fat use the kcal-weighted average of the per-person percentages. The carb floor = Σ per-person floor grams ÷ K.
+- **Upper limits:** each person is assumed to eat their energy share k_i/K of everything. So the household max_n = min over i of (UL_n,i · K / k_i). A child's lower ULs (vitamin A, zinc, sodium) bind this way. The report says "shares assume food is split by appetite".
+- **Seafood:**
+  - For each pregnant, breastfeeding or could-become-pregnant adult: seafood ≤ 340 g/week · K / k_i.
+  - For each child: seafood ≤ 3 FDA/EPA child servings a week (2 oz at 4–7, 3 oz at 8–10, 4 oz at 11+) · K / k_i.
+  - "Avoid" fish is left out when any member is a child or pregnant-like. Liver and `pregnancyCaution` foods are left out when any member needs that.
+  - The alert names *why* ("someone in your household is pregnant").
+- **Scale:** s = K / k_primary scales per-food daily caps (`maxGPerDay`, `maxGPerWeek`) and the red-meat cap (50 g/day · s). Minimum servings are not scaled.
+- **Scope mode** turns on if any adult says they manage a condition.
+
+**Matrix (§5.8):**
+- The cell is chosen from the primary person's kcal and protein band, with the `preg_lact` stage if any member is pregnant or breastfeeding.
+- The cost is scaled by K / cell kcal.
+- The refine step re-solves with the household's real targets.
+
+**Report:** the header reads "For 3 people · 6,900 kcal/day", and Nutrients shows household totals. USDA's economies-of-scale factors (+20% for 1 person … −10% for 7+) are used only as copy and a sanity check, never as a multiplier. Shared whole packages already create the economy.
+
+### 5.11 "Change it up"
+A one-tap fresh variation for repetition fatigue:
+- **Request:** `PlanRequest.vary = { avoid: [{ foodId, weight }] }`. It lists the current plan's foods except locked ones, with weight = 1 + that food's share of the plan's grams.
+- **Stage:** a **variation** stage runs right after the trip stage. It minimizes Σ weight_f · y_f over the avoided foods.
+  - All earlier stages stay fixed within their tolerances: nutrition first, then cost (within the §5.2 budget tolerance, never above the budget) and trip.
+  - The template and preference stages follow as usual.
+  - It is deterministic: the same plan gives the same variation.
+- **State:** the avoid list is saved with the plan (`variation`). Pressing again avoids the union of the last two plans. Changing the profile keeps the variation. "Back to my usual plan" clears it.
+- **Diff card:** "9 new foods · 6 kept · +$2.10/week · 24/24 targets". Undo restores the previous plan.
+
+**Unit prices (food detail):** $ per 100 g edible, and $ per 10 g protein for protein foods (≥ 10 g protein per 100 kcal). Otherwise $ per the nutrient the food contributes most to, as % DV per dollar.
 
 ## 6. Alerts: built-in nutrition knowledge
 

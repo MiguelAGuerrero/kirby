@@ -299,7 +299,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   const stages: Stage[] = [{ name: "feasibility", terms: b.feasibilityTerms, relTol: 0.001, absTol: 1e-4 }];
   const budgetTol = req.budgetTolerance ?? 0.25;
   if (mode === "stretch" || mode === "balanced") {
-    if (mode === "stretch") stages.push({ name: "all_targets", terms: slack(() => true), relTol: 0.02, absTol: req.stretchSlack ?? 0.02 });
+    if (mode === "stretch") stages.push({ name: "all_targets", terms: slack(() => true), relTol: req.stretchSlack !== undefined ? 0.02 : 0.001, absTol: req.stretchSlack ?? 1e-3 });
     else stages.push({ name: "balanced", terms: [], relTol: 0.01, absTol: 1e-4 }); // max-shortfall handled in solve()
   }
   let costDone = false;
@@ -308,6 +308,12 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     if (b.diversityTerms.length) stages.push({ name: "diversity", terms: b.diversityTerms, relTol: 0.01, absTol: 1e-3 });
   };
   for (const pr of pri) {
+    // Stretch mode already settled every shortfall in "all_targets"; re-minimizing would undo its slack.
+    if (mode === "stretch" && (pr === "protein" || pr === "micros")) {
+      adequacyLeft--;
+      if (adequacyLeft === 0) diversity();
+      continue;
+    }
     if (pr === "protein") stages.push({ name: "protein", terms: slack((n) => n.bucket === "protein"), relTol: 0.01, absTol: 1e-4 });
     else if (pr === "micros") stages.push({ name: "micros", terms: slack((n) => n.bucket === "micros"), relTol: 0.01, absTol: 1e-3 });
     else if (pr === "variety" && b.varietyCol !== undefined) stages.push({ name: "variety", terms: [[b.varietyCol, 1 / 30]], relTol: 0.0, absTol: 0.5 / 30 });

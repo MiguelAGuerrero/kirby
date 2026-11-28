@@ -93,11 +93,11 @@ async function solveCell(c: CellSpec, foods: Food[], dri: DriRow[], patterns: Re
   const variants: Array<{ variant: Variant; ids: string[]; cost: number; hei: number; medas: number; driMet: boolean }> = [];
   const byId = new Map(foods.map((f) => [f.id, f]));
   for (const variant of ["lean", "full"] as Variant[]) {
-    const bp = await plan({ ...base, mode: "stretch", template, budgetTolerance: variant === "full" ? 1.0 : 0.05, stretchSlack: variant === "full" ? 0.02 : 0.3 });
+    const bp = await plan({ ...base, mode: "stretch", template, budgetTolerance: variant === "full" ? 1.0 : 0.05, stretchSlack: variant === "full" ? 0.002 : 0.3 });
     if (bp.status === "infeasible" || !bp.items.length) continue;
     const ids = bp.items.map((i) => i.foodId);
     // QA on the reconstructed basket (what users get): fixed-set LP over the stored set
-    const rec = await plan({ ...base, mode: "stretch", fixedSet: ids, template, budgetTolerance: variant === "full" ? 1.0 : 0.05, stretchSlack: variant === "full" ? 0.02 : 0.3 });
+    const rec = await plan({ ...base, mode: "stretch", fixedSet: ids, template, budgetTolerance: variant === "full" ? 1.0 : 0.05, stretchSlack: variant === "full" ? 0.002 : 0.3 });
     const grams = new Map(rec.items.map((i) => [i.foodId, i.gramsPerDay]));
     variants.push({
       variant,

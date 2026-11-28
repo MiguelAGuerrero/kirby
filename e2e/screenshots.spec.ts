@@ -1,6 +1,6 @@
 /** Captures every screen at phone size for design review (docs/design/screens). Run: npx playwright test screenshots --project=phone */
 import { test } from "@playwright/test";
-import { onboard, waitForPlan } from "./helpers";
+import { onboard, waitForPlan, fillBody } from "./helpers";
 
 const DIR = "docs/design/screens";
 test.skip(({ browserName }) => browserName !== "chromium");
@@ -13,6 +13,7 @@ test("capture screens", async ({ page }, info) => {
   await page.getByRole("region", { name: "Sample week" }).waitFor();
   await shot("00-welcome");
   await page.getByRole("link", { name: "Get started" }).click();
+  await fillBody(page);
   await page.getByLabel("Activity").selectOption({ label: "Moderate (training 3–5 days a week)" });
   await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Male", exact: true }).click();
   await shot("01-about");

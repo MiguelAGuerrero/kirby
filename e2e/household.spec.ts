@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { onboard, waitForPlan } from "./helpers";
+import { fillBody, onboard, waitForPlan } from "./helpers";
 import { FEATURES } from "../src/features";
 
 test.describe("households, trips and Change it up", () => {
@@ -58,6 +58,7 @@ test.describe("households, trips and Change it up", () => {
   test("food-form preferences: set in the stepper, kept in Adjust, accessible", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("link", { name: "Get started" }).click();
+    await fillBody(page);
     await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Male", exact: true }).click();
     await page.getByLabel("Activity").selectOption({ label: "Moderate (training 3–5 days a week)" });
     for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Continue" }).click();

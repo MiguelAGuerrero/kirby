@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { groceryNames, onboard, waitForPlan } from "./helpers";
+import { fillBody, groceryNames, onboard, waitForPlan } from "./helpers";
 
 test.describe("onboarding", () => {
   test("welcome shows a sample basket and starts the stepper", async ({ page }) => {
@@ -30,9 +30,40 @@ test.describe("onboarding", () => {
     await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Female" }).click();
     await page.getByRole("group", { name: "Life stage" }).getByRole("button", { name: "Pregnant" }).click();
     await expect(page.getByRole("group", { name: "Trimester" })).toBeVisible();
+    await fillBody(page);
     await page.getByLabel("Activity").selectOption({ label: "Light (walking, 1–2 workouts a week)" });
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("button", { name: /Lose fat/ })).toHaveCount(0);
+  });
+
+  test("the under-18 screen waits for Continue, not for typing (journey audit O1)", async ({ page }) => {
+    await page.goto("/#/start/1");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByLabel("Age", { exact: true }).fill("4");
+    await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
+    await page.getByLabel("Age", { exact: true }).fill("45");
+    await expect(page.getByRole("heading", { name: "Kirby is built for adults" })).toHaveCount(0);
+  });
+
+  test("step 1 marks each missing answer and starts empty (journey audit O5, O10)", async ({ page }) => {
+    await page.goto("/#/start/1");
+    await expect(page.getByLabel("Age", { exact: true })).toHaveValue("");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Enter your age.")).toBeVisible();
+    await expect(page.getByLabel("Age", { exact: true })).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("Choose one to continue.")).toBeVisible();
+  });
+
+  test("a budget below the floor can't build a plan (journey audit O2)", async ({ page }) => {
+    await page.goto("/#/start/1");
+    await fillBody(page);
+    await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Male", exact: true }).click();
+    await page.getByLabel("Activity").selectOption({ label: "Light (walking, 1–2 workouts a week)" });
+    for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByLabel("Or an exact amount").fill("0");
+    await page.getByRole("button", { name: "Build my week" }).click();
+    await expect(page.getByText(/Enter a budget of at least \$10/)).toBeVisible();
+    await expect(page).toHaveURL(/#\/start\/5/);
   });
 
   test("scope mode shows the approved scope statement", async ({ page }) => {

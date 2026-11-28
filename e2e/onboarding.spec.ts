@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+import { groceryNames, onboard, waitForPlan } from "./helpers";
+
+test.describe("onboarding", () => {
+  test("welcome shows a sample basket and starts the stepper", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "The grocery list that does the nutrition math." })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Sample week" })).toBeVisible();
+    await page.getByRole("link", { name: "Get started" }).click();
+    await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
+  });
+
+  test("activity is a required choice", async ({ page }) => {
+    await page.goto("/#/start/1");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Choose an activity level to continue.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "About you" })).toBeVisible();
+  });
+
+  test("under-18 users get a stop screen and no plan", async ({ page }) => {
+    await page.goto("/#/start/1");
+    await page.getByLabel("Age").fill("16");
+    await page.getByLabel("Activity").selectOption({ label: "Light (walking, 1–2 workouts a week)" });
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Kirby is built for adults" })).toBeVisible();
+  });
+
+  test("pregnancy hides 'Lose fat' and asks for the trimester", async ({ page }) => {
+    await page.goto("/#/start/1");
+    await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Female" }).click();
+    await page.getByRole("group", { name: "Life stage" }).getByRole("button", { name: "Pregnant" }).click();
+    await expect(page.getByRole("group", { name: "Trimester" })).toBeVisible();
+    await page.getByLabel("Activity").selectOption({ label: "Light (walking, 1–2 workouts a week)" });
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("button", { name: /Lose fat/ })).toHaveCount(0);
+  });
+
+  test("scope mode shows the approved scope statement", async ({ page }) => {
+    await page.goto("/#/start/1");
+    await page.getByRole("group", { name: "Health condition" }).getByRole("button", { name: "Yes" }).click();
+    await expect(page.getByText(/Kirby can't account for health conditions or medications/)).toBeVisible();
+  });
+
+  test("finishing builds a week that persists after reload", async ({ page }) => {
+    await onboard(page, { budget: 70 });
+    await expect(page.getByRole("img", { name: /targets met/ }).first()).toBeVisible();
+    const before = await groceryNames(page);
+    expect(before.length).toBeGreaterThanOrEqual(10);
+    await page.reload();
+    await waitForPlan(page);
+    expect((await groceryNames(page)).length).toBeGreaterThanOrEqual(10);
+  });
+
+  test("allergens never appear in the list and the cross-contact note shows", async ({ page }) => {
+    await onboard(page, { allergies: ["Peanuts", "Tree nuts", "Milk", "Eggs"], budget: 80 });
+    const names = (await groceryNames(page)).join(" | ").toLowerCase();
+    for (const bad of ["peanut", "almond", "walnut", "milk", "yogurt", "cheese", "egg"]) expect(names).not.toContain(bad);
+    await expect(page.getByText(/may contain/i).first()).toBeVisible();
+  });
+});

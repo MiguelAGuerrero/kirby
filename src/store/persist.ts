@@ -1,0 +1,88 @@
+/**
+ * On-device persistence (SPEC §1.3): IndexedDB via Dexie, with an in-memory fallback
+ * when IndexedDB is unavailable (private windows, tests). Export/import is versioned JSON.
+ */
+import Dexie, { type Table } from "dexie";
+import { z } from "zod";
+import type { Profile, UserPriceSource } from "../engine/types";
+
+export interface SavedState {
+  profile: Profile | null;
+  userPrices: UserPriceSource[];
+  onboarded: boolean;
+}
+
+interface Row {
+  key: string;
+  value: unknown;
+}
+
+class KirbyDb extends Dexie {
+  kv!: Table<Row, string>;
+  constructor() {
+    super("kirby");
+    this.version(1).stores({ kv: "key" });
+  }
+}
+
+let db: KirbyDb | null = null;
+const memory = new Map<string, unknown>();
+
+function getDb(): KirbyDb | null {
+  if (db) return db;
+  try {
+    if (typeof indexedDB === "undefined") return null;
+    db = new KirbyDb();
+    return db;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveKey(key: string, value: unknown): Promise<void> {
+  const d = getDb();
+  try {
+    if (d) await d.kv.put({ key, value });
+    else memory.set(key, value);
+  } catch {
+    memory.set(key, value);
+  }
+}
+
+export async function loadKey<T>(key: string): Promise<T | undefined> {
+  const d = getDb();
+  try {
+    if (d) return ((await d.kv.get(key))?.value as T | undefined) ?? (memory.get(key) as T | undefined);
+  } catch {
+    /* fall through */
+  }
+  return memory.get(key) as T | undefined;
+}
+
+export async function clearAll(): Promise<void> {
+  memory.clear();
+  const d = getDb();
+  try {
+    if (d) await d.kv.clear();
+  } catch {
+    /* ignore */
+  }
+}
+
+const ExportZ = z.object({
+  app: z.literal("kirby"),
+  version: z.literal(1),
+  exportedAt: z.string(),
+  profile: z.any().nullable(),
+  userPrices: z.array(z.object({ id: z.string(), foodId: z.string(), storeLabel: z.string(), amount: z.number().positive(), unitLabel: z.string(), source: z.string(), observedDate: z.string(), available: z.boolean(), temporary: z.boolean().optional() })),
+  onboarded: z.boolean(),
+});
+
+export function exportState(s: SavedState): string {
+  return JSON.stringify({ app: "kirby", version: 1, exportedAt: new Date().toISOString(), ...s }, null, 2);
+}
+
+export function importState(text: string): SavedState {
+  const parsed = ExportZ.parse(JSON.parse(text));
+  return { profile: parsed.profile as Profile | null, userPrices: parsed.userPrices, onboarded: parsed.onboarded };
+}

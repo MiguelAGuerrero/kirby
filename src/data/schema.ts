@@ -67,7 +67,8 @@ export const ProvenanceZ = z.object({
 });
 export type Provenance = z.infer<typeof ProvenanceZ>;
 
-const nutrientRecord = z.record(NutrientIdZ, z.number().nonnegative());
+/** Every NUTRIENTS key is required (the pipeline fills absent values with 0). */
+const nutrientRecord = z.object(Object.fromEntries(NUTRIENTS.map((k) => [k, z.number().nonnegative()])) as Record<NutrientId, z.ZodNumber>);
 
 export const PurchaseUnitZ = z.object({
   label: z.string(),

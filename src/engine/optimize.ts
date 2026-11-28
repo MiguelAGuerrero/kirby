@@ -163,18 +163,19 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   const stretch = mode === "stretch";
   for (const nt of t.nutrients) {
     const hasSource = foods.some((f) => f.per100g[nt.nutrient] > 0);
-    if (nt.min !== undefined && nt.min > 0 && nt.counted && !nt.coveredBySupplement && hasSource) {
+    const ntMin = nt.min;
+    if (ntMin !== undefined && ntMin > 0 && nt.counted && !nt.coveredBySupplement && hasSource) {
       const s = lp.addCol(`s_${nt.nutrient}`, 0, 1);
       slackBy.set(nt.nutrient, s);
-      lp.addRow(`min_${nt.nutrient}`, [...sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "low" : "mid")), [s, nt.min]], nt.min, Infinity);
+      lp.addRow(`min_${nt.nutrient}`, [...sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "low" : "mid")), [s, ntMin]], ntMin, Infinity);
       // Diversity: no food supplies > 40% of a nutrient, unless fewer than 3 meaningful sources (SPEC §5.2)
       if (integer) {
-        const meaningful = foods.filter((f) => nutrientPerGram(f, nt.nutrient, "mid") * ub.get(f.id)! >= 0.1 * nt.min);
+        const meaningful = foods.filter((f) => nutrientPerGram(f, nt.nutrient, "mid") * ub.get(f.id)! >= 0.1 * ntMin);
         if (meaningful.length >= 3) {
           for (const f of meaningful) {
             const a = nutrientPerGram(f, nt.nutrient, "mid");
-            if (a * ub.get(f.id)! <= 0.4 * nt.min) continue;
-            const sl = elastic(`share_${nt.nutrient}_${f.id}`, 2 / nt.min);
+            if (a * ub.get(f.id)! <= 0.4 * ntMin) continue;
+            const sl = elastic(`share_${nt.nutrient}_${f.id}`, 2 / ntMin);
             const entries: Array<[number, number]> = foods.map((g) => [x.get(g.id)!, -0.4 * nutrientPerGram(g, nt.nutrient, "mid")]);
             entries.push([x.get(f.id)!, a], [sl, -1]);
             lp.addRow(`share_${nt.nutrient}_${f.id}`, entries, -Infinity, 0);
@@ -375,7 +376,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       }
       if (!terms.length) continue;
       const cost = new Float64Array(model.getDimensions().numCols);
-      for (const [c, w] of terms) cost[c] += w;
+      for (const [c, w] of terms) cost[c] = (cost[c] ?? 0) + w;
       model.changeColsCost({ kind: "range", from: 0, to: cost.length - 1 }, cost);
       model.options.set({ time_limit: perStage });
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });

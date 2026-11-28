@@ -46,7 +46,10 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       let options = await compromises(req, current);
       // If another option meets more targets without going over the budget, it simply is the better plan: use it
       // rather than presenting a budget trade-off with money left (audit round 3, X1/P2).
-      const better = options.filter((o) => o.mode !== "default" && o.cost <= current.budget + 0.005 && o.targetsMet > current.targetsMet).sort((a, b) => b.targetsMet - a.targetsMet || a.cost - b.cost)[0];
+      // …and only if its first trip doesn't go over the budget (or over the current plan's first trip): "Stretch"
+      // doesn't apply the first-trip rule, so without this check an adopted option could break it.
+      const firstTrip = (bp: typeof current) => bp.totals.firstTripCost ?? bp.totals.checkoutCost;
+      const better = options.filter((o) => o.mode !== "default" && o.cost <= current.budget + 0.005 && o.targetsMet > current.targetsMet && firstTrip(o.blueprint) <= Math.max(current.budget, firstTrip(current)) + 0.005).sort((a, b) => b.targetsMet - a.targetsMet || a.cost - b.cost)[0];
       if (better) {
         current = better.blueprint;
         ctx.postMessage({ kind: "refined", requestId: msg.requestId, blueprint: current, targets, source: refined.source });

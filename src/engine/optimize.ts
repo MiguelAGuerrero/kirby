@@ -7,6 +7,7 @@ import { loadHighs } from "./highs";
 import { LpBuilder } from "./lp";
 import { computeTargets } from "./targets";
 import { displayQuantity, checkoutCost } from "./rounding";
+import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
 import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
 
 export type PlanMode = "default" | "balanced" | "stretch";
@@ -34,6 +35,8 @@ export interface PlanRequest {
   stretchSlack?: number;
   /** Precomputed targets (avoids recomputation in the matrix builder). */
   targets?: Targets;
+  /** "Change it up" (SPEC §5.11): foods to avoid, with weights. Locked foods are never avoided. */
+  vary?: { avoid: Array<{ foodId: string; weight: number }> };
 }
 
 export interface PriceInfo {
@@ -49,17 +52,21 @@ const PLANT_BASED: Profile["eatingPattern"][] = ["vegetarian", "vegan"];
 export const MIN_SERVINGS_PER_WEEK = 2;
 
 export function allowedFoods(p: Profile, foods: Food[]): Food[] {
-  const pregnantLike = p.lifeStage !== "none" || p.couldBecomePregnant === true;
+  // Household-wide exclusions (SPEC §5.10): one basket, so the strictest person's rules apply to everyone.
+  const adults = [p, ...(p.members ?? []).filter((m) => m.ageYears >= 18)];
+  const pregnantLike = adults.some((a) => a.lifeStage !== "none" || a.couldBecomePregnant === true);
+  const pregnant = adults.some((a) => a.lifeStage === "pregnant");
+  const hasChild = (p.members ?? []).some((m) => m.ageYears < 18);
   return foods.filter((f) => {
     if (!f.tags.patternOk.includes(p.eatingPattern)) return false;
     if (f.tags.allergens.some((a) => p.allergens.includes(a))) return false;
     if (p.excludeFoodIds.includes(f.id) || p.bannedFoodIds.includes(f.id)) return false;
     if (p.excludeGroups.includes(f.group)) return false;
-    if (p.lifeStage === "pregnant" && f.tags.pregnancyCaution) return false;
+    if (pregnant && f.tags.pregnancyCaution) return false;
     // Preformed vitamin A (retinol) isn't tracked separately from RAE, so liver is left out for anyone who is,
     // or could become, pregnant, and while breastfeeding (data audit P1).
     if (pregnantLike && f.tags.liver) return false;
-    if (pregnantLike && f.tags.fishMercury === "avoid") return false;
+    if ((pregnantLike || hasChild) && f.tags.fishMercury === "avoid") return false;
     return true;
   });
 }
@@ -101,6 +108,9 @@ interface Built {
   templateTerms: Array<[number, number]>;
   prefTerms: Array<[number, number]>;
   tripTerms: Array<[number, number]>;
+  varyTerms: Array<[number, number]>;
+  /** Packages-per-trip columns for trip-bound packaged foods (SPEC §5.9). */
+  packs: Map<string, number>;
   budgetDay: number;
   foods: Food[];
   integer: boolean;
@@ -119,9 +129,15 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   const y = new Map<string, number>();
   const ub = new Map<string, number>();
   const locked = new Set(p.likedFoods.filter((l) => l.locked).map((l) => l.foodId));
+  const shop = shoppingOf(p);
+  const W = tripWindow(shop);
+  // Household scale (SPEC §5.10): per-person common-sense caps grow with the household's energy.
+  const scale = t.household?.scale ?? 1;
 
   for (const f of foods) {
-    const max = Math.min(f.caps.maxGPerDay, f.caps.maxGPerWeek ? f.caps.maxGPerWeek / 7 : Infinity);
+    // Shelf-life cap (SPEC §5.9): a daily amount only on the days the food is still good.
+    const shelf = usableDays(f, shop) / W;
+    const max = Math.min(f.caps.maxGPerDay * scale * shelf, f.caps.maxGPerWeek ? (f.caps.maxGPerWeek * scale) / 7 : Infinity);
     ub.set(f.id, max);
     // A food that's included must be at least two servings a week (daily average), so foods eaten a few
     // times a week (fish, liver, cheese) fit; display rounding and packages handle the rest.
@@ -204,10 +220,12 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
 
   // Red & processed meat ≤ 350 g/week (NNR 2023)
   const red = foods.filter((f) => f.tags.redMeat || f.tags.processedMeat);
-  if (red.length) lp.addRow("red_meat", red.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, 50);
+  if (red.length) lp.addRow("red_meat", red.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, 50 * scale);
   // FDA/EPA: 8–12 oz seafood a week for pregnant, breastfeeding or could-become-pregnant users (340 g/week)
   const fish = foods.filter((f) => f.tags.allergens.includes("fish") || f.tags.allergens.includes("shellfish"));
-  if (fish.length && (p.lifeStage !== "none" || p.couldBecomePregnant)) lp.addRow("seafood_lifestage", fish.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, 340 / 7);
+  // Households: each pregnant-like adult's and child's energy share of the seafood stays within their limit (§5.10).
+  const seafoodCap = t.household?.seafoodMaxGPerDay ?? (p.lifeStage !== "none" || p.couldBecomePregnant ? 340 / 7 : undefined);
+  if (fish.length && seafoodCap !== undefined) lp.addRow("seafood_lifestage", fish.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, seafoodCap);
 
   // Anti-collapse: kcal share ≤ 25% (and cost share ≤ 25%) per food
   // Lazily created total columns keep the share rows sparse (3 entries each).
@@ -271,7 +289,20 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   }
 
   // Budget (hard via heavy elastic penalty; removed in stretch mode)
-  const costTerms: Array<[number, number]> = foods.map((f) => [x.get(f.id)!, prices.get(f.id)!.perGram]);
+  // Trip-bound packaged foods (SPEC §5.9): pay for whole packages each trip; what can't be eaten in time is spoilage.
+  const packs = new Map<string, number>();
+  const costTerms: Array<[number, number]> = [];
+  for (const f of foods) {
+    const pr = prices.get(f.id)!;
+    const packaged = pr.kind === "package" || pr.kind === "volume";
+    if (packaged && isTripBound(f, shop)) {
+      const perTrip = (ub.get(f.id)! * W) / (1 - f.refusePct / 100);
+      const n = lp.addCol(`n_${f.id}`, 0, Math.ceil(perTrip / pr.packageGrams) + 1, integer);
+      packs.set(f.id, n);
+      lp.addRow(`pack_${f.id}`, [[n, pr.packageGrams], [x.get(f.id)!, -W / (1 - f.refusePct / 100)]], 0, Infinity);
+      costTerms.push([n, (shop.tripsPerWeek * pr.packagePrice) / 7]);
+    } else costTerms.push([x.get(f.id)!, pr.perGram]);
+  }
   if (mode !== "stretch") {
     const b = elastic("budget", 200 / Math.max(budgetDay, 0.5));
     lp.addRow("budget", [...costTerms, [b, -1]], -Infinity, budgetDay);
@@ -307,7 +338,12 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     if (integer && p.likedFoods.some((l) => l.foodId === f.id && !l.locked)) prefTerms.push([y.get(f.id)!, -1]);
   }
 
-  return { lp, x, y, slackBy, costTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, budgetDay, foods, integer };
+  // "Change it up" (SPEC §5.11): penalize foods from the previous plan; locked foods are exempt.
+  const varyTerms: Array<[number, number]> = integer
+    ? (req.vary?.avoid ?? []).filter((a) => y.has(a.foodId) && !locked.has(a.foodId)).map((a) => [y.get(a.foodId)!, a.weight] as [number, number])
+    : [];
+
+  return { lp, x, y, slackBy, costTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, packs, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -347,6 +383,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
       stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
       // Settle the first-trip (package) spend with the budget, before lower-ranked variety (UI audit P0).
       if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
+      if (b.varyTerms.length) stages.push({ name: "variation", terms: b.varyTerms, relTol: 0, absTol: 0.01 });
       costDone = true;
     }
     if (pr === "protein" || pr === "micros") {
@@ -357,6 +394,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   if (!costDone) {
     stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
     if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
+    if (b.varyTerms.length) stages.push({ name: "variation", terms: b.varyTerms, relTol: 0, absTol: 0.01 });
   }
   if (b.templateTerms.length) stages.push({ name: "template", terms: b.templateTerms, relTol: 0.02, absTol: 1e-3 });
   stages.push({ name: "preferences", terms: b.prefTerms, relTol: 0, absTol: 0 });
@@ -390,6 +428,8 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
 
 interface RunResult {
   amounts: Array<[string, number]>;
+  /** Packages per trip, for trip-bound packaged foods. */
+  packs: Map<string, number>;
   stages: Blueprint["stages"];
   ok: boolean;
 }
@@ -459,7 +499,8 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       }
     }
     const amounts: Array<[string, number]> = last ? b.foods.map((f) => [f.id, Math.max(0, last![b.x.get(f.id)!]!)]) : [];
-    return { amounts, stages: stagesOut, ok };
+    const packs = new Map<string, number>(last ? [...b.packs].map(([id, c]) => [id, Math.max(0, last![c]!)]) : []);
+    return { amounts, packs, stages: stagesOut, ok };
   } finally {
     model.dispose();
   }
@@ -479,7 +520,8 @@ function emptyBlueprint(req: PlanRequest, t: Targets, t0: number): Blueprint {
     period: req.profile.budget.period,
     weeks: t.weeks,
     items: [],
-    totals: { cost: 0, checkoutCost: 0, kcal: 0, proteinG: 0, carbG: 0, fatG: 0, satFatG: 0 },
+    totals: { cost: 0, checkoutCost: 0, kcal: 0, proteinG: 0, carbG: 0, fatG: 0, satFatG: 0, spoilageCost: 0 },
+    tripsPerWeek: shoppingOf(req.profile).tripsPerWeek,
     coverage: [],
     targetsMet: 0,
     targetsCounted: t.nutrients.filter((n) => n.counted).length,
@@ -508,6 +550,8 @@ export function coverageFor(t: Targets, foods: Food[], gramsPerDay: Map<string, 
 function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>, r: RunResult, t0: number): Blueprint {
   if (!r.ok) return emptyBlueprint(req, t, t0);
   const days = t.weeks * 7;
+  const shop = shoppingOf(req.profile);
+  const W = tripWindow(shop);
   const grams = new Map(r.amounts.filter(([, g]) => g > 0.5));
   const items: BlueprintItem[] = [];
   for (const f of foods) {
@@ -515,15 +559,30 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
     if (!g) continue;
     const pr = prices.get(f.id)!;
     const gramsPeriod = g * days;
-    items.push({
+    const edible = 1 - f.refusePct / 100;
+    const item: BlueprintItem = {
       foodId: f.id,
       gramsPerDay: g,
       gramsPeriod,
-      displayQty: displayQuantity(f, gramsPeriod / (1 - f.refusePct / 100)),
+      displayQty: displayQuantity(f, gramsPeriod / edible),
       cost: gramsPeriod * pr.perGram,
       checkoutCost: checkoutCost(f, gramsPeriod, pr),
       priceSource: pr.source,
-    });
+      ...eatFirst(f, shop),
+    };
+    const n = r.packs.get(f.id);
+    if (n !== undefined) {
+      // Whole packages every trip (rounded up: the integer solution, or the LP relaxation in a first result).
+      const perTrip = Math.max(Math.ceil(n - 1e-6), Math.ceil((g * W) / edible / pr.packageGrams - 1e-6));
+      const spend = perTrip * shop.tripsPerWeek * pr.packagePrice * t.weeks;
+      item.spoilageCost = Math.max(0, spend - item.cost);
+    }
+    // Two trips: short-lived and trip-bound foods are split evenly; everything else is bought on trip 1.
+    if (shop.tripsPerWeek === 2 && storageOf(f) !== "freezer" && (item.useWithinDays !== undefined || isTripBound(f, shop))) {
+      const qty = displayQuantity(f, (g * W) / edible);
+      item.trips = [{ trip: 1, displayQty: qty }, { trip: 2, displayQty: qty }];
+    }
+    items.push(item);
   }
   items.sort((a, b) => b.cost - a.cost);
   const sum = (n: NutrientId) => foods.reduce((s, f) => s + ((grams.get(f.id) ?? 0) * f.per100g[n]) / 100, 0);
@@ -541,9 +600,12 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
   // Only a time-out before the adequacy stages finished makes a plan approximate; later stages are refinements.
   // A time-out before the adequacy and cost stages finished makes a plan approximate (backend audit P0: cost varied 54%).
   const approx = r.stages.some((s) => s.status === "timeLimit" && ["feasibility", "protein", "micros", "all_targets", "cost"].includes(s.name));
+  const spoilage = items.reduce((s2, i) => s2 + (i.spoilageCost ?? 0), 0);
   return {
     status: req.fixedSet || approx ? "approximate" : "optimal",
-    overBudget: (req.mode ?? "default") !== "stretch" && items.reduce((s2, i) => s2 + i.cost, 0) > req.profile.budget.amount * 1.005 + 0.01,
+    overBudget: (req.mode ?? "default") !== "stretch" && items.reduce((s2, i) => s2 + i.cost, 0) + spoilage > req.profile.budget.amount * 1.005 + 0.01,
+    tripsPerWeek: shop.tripsPerWeek,
+    ...(req.vary ? { variation: { avoided: req.vary.avoid.map((a) => a.foodId) } } : {}),
     period: req.profile.budget.period,
     weeks: t.weeks,
     items,
@@ -555,6 +617,7 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       carbG: sum("carb_g"),
       fatG: sum("fat_g"),
       satFatG: sum("satfat_g"),
+      spoilageCost: spoilage,
     },
     coverage,
     targetsMet: counted.filter((c) => c.status === "met" || c.status === "covered_by_supplement").length,

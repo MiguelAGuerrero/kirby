@@ -13,7 +13,7 @@ const GROUP_ORDER: FoodGroup[] = ["protein", "dairy", "grain", "legume", "vegeta
 
 export function Report() {
   const s = useKirby();
-  const { blueprint: bp, targets, profile, data, status, tradeoffs, causes, change } = s;
+  const { blueprint: bp, targets, profile, data, status, tradeoffs, causes, change, variation } = s;
   const [tab, setTab] = useState<"groceries" | "nutrients">("groceries");
   const [adjust, setAdjust] = useState(false);
   const [open, setOpen] = useState<string | null>("first");
@@ -49,7 +49,12 @@ export function Report() {
 
   const per = PERIOD_LABEL[bp.period];
   const usingDefaults = bp.items.some((i) => i.priceSource === "default");
-  const left = bp.budget - bp.totals.cost;
+  // Spoilage is real money and counts against the budget (SPEC §5.9).
+  const spoil = bp.totals.spoilageCost ?? 0;
+  const spend = bp.totals.cost + spoil;
+  const left = bp.budget - spend;
+  const persons = targets.household?.persons ?? [];
+  const eatFirstItems = bp.items.filter((i) => i.useWithinDays !== undefined).sort((a, b) => a.useWithinDays! - b.useWithinDays!);
   const proteinRow = bp.coverage.find((c) => c.nutrient === "protein_g");
   const proteinPerDollar = bp.totals.cost > 0 ? (bp.totals.proteinG * bp.weeks * 7) / bp.totals.cost : 0;
   const counted = bp.coverage.filter((c) => c.target.counted);
@@ -63,7 +68,13 @@ export function Report() {
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
   const carryover = Math.max(0, bp.totals.checkoutCost - bp.totals.cost);
 
-  const shareText = groups.map(({ g, items }) => `${GROUP_LABEL[g].toUpperCase()}\n${items.map((i) => `- ${foods.get(i.foodId)!.name}: ${i.displayQty}`).join("\n")}`).join("\n\n") + (profile.allergens.length ? "\n\nCheck labels for 'may contain' warnings." : "");
+  const twoTrips = bp.tripsPerWeek === 2;
+  const qtyFor = (i: (typeof bp.items)[number]) => (twoTrips && i.trips ? `${i.trips[0]!.displayQty} each trip` : i.displayQty);
+  const midweek = twoTrips ? bp.items.filter((i) => i.trips) : [];
+  const shareText = groups.map(({ g, items }) => `${GROUP_LABEL[g].toUpperCase()}\n${items.map((i) => `- ${foods.get(i.foodId)!.name}: ${qtyFor(i)}`).join("\n")}`).join("\n\n")
+    + (midweek.length ? `\n\nMID-WEEK TOP-UP\n${midweek.map((i) => `- ${foods.get(i.foodId)!.name}: ${i.trips![1]!.displayQty}`).join("\n")}` : "")
+    + (eatFirstItems.length ? `\n\nEAT FIRST: ${eatFirstItems.map((i) => `${shortName(foods.get(i.foodId)!.name)} (${i.useWithinDays} days)`).join(", ")}` : "")
+    + (profile.allergens.length ? "\n\nCheck labels for 'may contain' warnings." : "");
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ title: "Kirby shopping list", text: shareText });
@@ -76,9 +87,12 @@ export function Report() {
     }
   };
 
-  const changeText = change && (change.added.length || change.removed.length || Math.abs(change.costDelta) > 0.01)
-    ? [change.removed.length ? `− ${change.removed.map((id) => shortName(foods.get(id)?.name ?? id)).slice(0, 2).join(", ")}` : "", change.added.length ? `+ ${change.added.map((id) => shortName(foods.get(id)?.name ?? id)).slice(0, 2).join(", ")}` : "", `${change.costDelta >= 0 ? "+" : "−"}${money(Math.abs(change.costDelta))}`, change.targetsDelta ? `${change.targetsDelta > 0 ? "+" : ""}${change.targetsDelta} target${Math.abs(change.targetsDelta) > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")
+  const variationText = variation && change
+    ? `${change.added.length} new food${change.added.length === 1 ? "" : "s"} · ${bp.items.length - change.added.length} kept · ${change.costDelta >= 0 ? "+" : "−"}${money(Math.abs(change.costDelta))} · ${bp.targetsMet}/${bp.targetsCounted} targets`
     : null;
+  const changeText = variationText ?? (change && (change.added.length || change.removed.length || Math.abs(change.costDelta) > 0.01)
+    ? [change.removed.length ? `− ${change.removed.map((id) => shortName(foods.get(id)?.name ?? id)).slice(0, 2).join(", ")}` : "", change.added.length ? `+ ${change.added.map((id) => shortName(foods.get(id)?.name ?? id)).slice(0, 2).join(", ")}` : "", `${change.costDelta >= 0 ? "+" : "−"}${money(Math.abs(change.costDelta))}`, change.targetsDelta ? `${change.targetsDelta > 0 ? "+" : ""}${change.targetsDelta} target${Math.abs(change.targetsDelta) > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")
+    : null);
 
   return (
     <div className="screen" style={{ gap: 24 }}>
@@ -96,13 +110,15 @@ export function Report() {
         <div className="stack">
           <div className="between" style={{ alignItems: "baseline" }}>
             <span>
-              <span className="num" style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>{money(bp.totals.cost)}</span>
+              <span className="num" style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>{money(spend)}</span>
               <span className="muted"> of {money(bp.budget)} / {per}</span>
             </span>
             {usingDefaults && <a href="#/prices" className="xsmall muted">est. · national avg prices</a>}
           </div>
-          <RangeBar value={bp.totals.cost} target={bp.budget} short={left < -0.005} label={`Spending ${money(bp.totals.cost)} of a ${money(bp.budget)} budget`} />
+          <RangeBar value={spend} target={bp.budget} short={left < -0.005} label={`Spending ${money(spend)} of a ${money(bp.budget)} budget`} />
           <span className="small muted num">{left >= -0.005 ? `${money(Math.max(0, left))} left` : `${money(-left)} over`} · this week's share of what you buy</span>
+          {spoil > 0.25 && <span className="small muted num">Includes ≈ {money(spoil)} of packages you may not finish before they spoil. Freeze extras, or pick a smaller size.</span>}
+          {persons.length > 1 && <span className="small num" style={{ color: "var(--text-2)" }}>For {persons.length} people · {persons.map((x) => `${x.label} ${x.kcal.toLocaleString("en-US")}`).join(" · ")} kcal/day</span>}
           {carryover > 0.5 && (
             <span className={`small num ${bp.totals.checkoutCost > bp.budget + 0.005 ? "warn-line" : "muted"}`}>
               First trip ≈ {money(bp.totals.checkoutCost)} in whole packages{bp.totals.checkoutCost > bp.budget + 0.005 ? " (over budget)" : ""} · {money(carryover)} of it lasts past this {per}
@@ -126,6 +142,10 @@ export function Report() {
         <div className="stack" style={{ gap: 6 }}>
           <MacroBar p={pK} c={cK} f={fK} label={`Macros: protein ${Math.round(bp.totals.proteinG)} g, carbs ${Math.round(bp.totals.carbG)} g, fat ${Math.round(bp.totals.fatG)} g`} />
           <span className="small num" style={{ color: "var(--text-2)" }}>P {Math.round(bp.totals.proteinG)} g · C {Math.round(bp.totals.carbG)} g · F {Math.round(bp.totals.fatG)} g · {Math.round(bp.totals.kcal).toLocaleString("en-US")} of {targets.kcalBasket.toLocaleString("en-US")} kcal/day</span>
+        </div>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-soft" onClick={s.changeItUp} disabled={status === "planning" || status === "refining"}>Change it up</button>
+          {variation && <button type="button" className="link-btn" onClick={s.backToUsual}>Back to my usual plan</button>}
         </div>
         {status === "error" && <div className="row small" role="alert" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--warn-soft)" }}><span style={{ flex: 1 }}>Couldn't update your week{s.error ? `: ${s.error}` : ""}. Showing the last plan.</span><button type="button" className="link-btn" onClick={() => s.replan(false)}>Try again</button></div>}
         {(status === "planning" || status === "refining") && <span className="row small muted" role="status"><span className="spinner" aria-hidden="true" />Fine-tuning your week…</span>}
@@ -185,6 +205,13 @@ export function Report() {
             </div>
             {shared && <p className="small muted" role="status" style={{ whiteSpace: "pre-wrap" }}>{shared}</p>}
             {profile.allergens.length > 0 && <p className="small" style={{ color: "var(--text-2)" }}>Check labels for “may contain” warnings.</p>}
+            {eatFirstItems.length > 0 && (
+              <div className="stack" role="note" aria-label="Eat first" style={{ gap: 4, padding: "10px 12px", borderRadius: 12, background: "var(--surface)" }}>
+                <span style={{ fontSize: 14, fontWeight: 700 }}>Eat first{twoTrips ? " after each trip" : ""}</span>
+                <span className="small" style={{ color: "var(--text-2)" }}>{eatFirstItems.map((i) => `${shortName(foods.get(i.foodId)!.name)} within ${i.useWithinDays} day${i.useWithinDays === 1 ? "" : "s"}${i.freezeTip ? " (or freeze part on day 1)" : ""}`).join(" · ")}</span>
+              </div>
+            )}
+            {twoTrips && midweek.length > 0 && <p className="small" style={{ color: "var(--text-2)" }}>Two trips: fresh items marked “each trip” are bought half now and half mid-week. Everything else is bought on the first trip.</p>}
             {groups.map(({ g, items }) => (
               <div key={g}>
                 <div className="row" style={{ paddingBottom: 6 }}>
@@ -199,7 +226,7 @@ export function Report() {
                     <a key={i.foodId} href={`#/food/${encodeURIComponent(i.foodId)}`} className="list-row">
                       <span style={{ flex: 1, fontSize: 15 }}>{f.name}</span>
                       {locked && <Icon name="lock" size={14} />}
-                      <span className="muted num" style={{ fontSize: 14, minWidth: 56, textAlign: "right" }}>{i.displayQty}</span>
+                      <span className="muted num" style={{ fontSize: 14, minWidth: 56, textAlign: "right" }}>{qtyFor(i)}</span>
                       <PriceDot mine={i.priceSource === "user"} />
                       <span className="num" style={{ minWidth: 52, textAlign: "right", fontSize: 15 }}>{money(i.cost)}</span>
                     </a>

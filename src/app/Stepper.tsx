@@ -7,6 +7,8 @@ import type { MacroPresetId, Priority, Profile, ProteinLevel, SupplementKind } f
 import { useKirby } from "../store/store";
 import { kg2lb, lb2kg, shortName } from "./format";
 import { go } from "./router";
+import { HouseholdEditor, ShoppingFields } from "./Household";
+import { DEFAULT_SHOPPING } from "../engine/storage";
 
 /** Draft profile while onboarding. `activity` starts unset: it's a required tap (SPEC §2.1). */
 type Draft = Profile & { activitySet: boolean; heightFt: number; heightIn: number; weightLb: number };
@@ -193,7 +195,25 @@ function StepAbout({ d, set, showErrors }: StepProps & { showErrors: boolean }) 
           </p>
         )}
       </div>
+      <HouseholdStep d={d} set={set} />
     </>
+  );
+}
+
+function HouseholdStep({ d, set }: StepProps) {
+  const members = d.members ?? [];
+  const [others, setOthers] = useState(members.length > 0);
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <span className="field">Who are you shopping for?</span>
+      <Seg label="Household" value={others ? "others" : "me"} options={[{ value: "me", label: "Just me" }, { value: "others", label: "Me and others" }]} onChange={(v) => { setOthers(v === "others"); if (v === "me") set({ members: [] }); }} />
+      {others && (
+        <>
+          <span className="small muted">Everyone shares one basket. Eating pattern, allergies and foods to avoid apply to the whole household.</span>
+          <HouseholdEditor members={members} onChange={(m) => set({ members: m })} />
+        </>
+      )}
+    </div>
   );
 }
 
@@ -400,6 +420,7 @@ function StepBudget({ d, set }: StepProps) {
             set({ budget: { period: v, amount: Math.round((d.budget.amount / weeks) * w) } });
           }} />
       </div>
+      <ShoppingFields value={d.shopping ?? DEFAULT_SHOPPING} onChange={(v) => set({ shopping: v })} />
       <div className="stack">
         <span className="field">If money's tight, protect first</span>
         <PriorityList value={d.priorities} onChange={(v) => set({ priorities: v })} />

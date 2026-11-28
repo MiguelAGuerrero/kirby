@@ -7,11 +7,19 @@ import { z } from "zod";
 import type { Profile, UserPriceSource } from "../engine/types";
 import { sanitizeProfile, STATE_VERSION } from "./profile";
 
+export interface Variation {
+  avoid: Array<{ foodId: string; weight: number }>;
+}
+
 export interface SavedState {
   profile: Profile | null;
   userPrices: UserPriceSource[];
   onboarded: boolean;
+  /** The current "Change it up" variation, if any (SPEC §5.11). Device-only; not exported. */
+  variation?: Variation | null;
 }
+
+const VariationZ = z.object({ avoid: z.array(z.object({ foodId: z.string().max(80), weight: z.number().finite().min(0).max(10) })).max(200) });
 
 interface Row {
   key: string;
@@ -72,7 +80,7 @@ export async function clearAll(): Promise<void> {
 
 const ExportZ = z.object({
   app: z.literal("kirby"),
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   exportedAt: z.string(),
   profile: z.any().nullable(),
   userPrices: z.array(z.object({ id: z.string(), foodId: z.string(), storeLabel: z.string(), amount: z.number().positive(), unitLabel: z.string(), source: z.string(), observedDate: z.string(), available: z.boolean(), temporary: z.boolean().optional() })),
@@ -102,5 +110,6 @@ export function reviveSaved(raw: unknown): SavedState | null {
   const r = raw as Record<string, unknown>;
   const prices = z.array(ExportZ.shape.userPrices.element).safeParse(r.userPrices);
   const profile = sanitizeProfile(r.profile);
-  return { profile, userPrices: prices.success ? prices.data : [], onboarded: r.onboarded === true && profile !== null };
+  const variation = VariationZ.safeParse(r.variation);
+  return { profile, userPrices: prices.success ? prices.data : [], onboarded: r.onboarded === true && profile !== null, variation: variation.success ? variation.data : null };
 }

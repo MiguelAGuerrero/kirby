@@ -99,7 +99,9 @@ export interface Selection {
 }
 
 export function selectCell(m: MatrixFile, p: Profile, t: Targets): Selection | null {
-  const stage = p.lifeStage !== "none" ? "preg_lact" : "standard";
+  // Households (SPEC §5.10): the cell follows the primary person's kcal; any pregnant or breastfeeding adult picks preg_lact.
+  const stage = p.lifeStage !== "none" || (p.members ?? []).some((m) => m.ageYears >= 18 && m.lifeStage !== "none") ? "preg_lact" : "standard";
+  const cellKcalTarget = t.kcalBasket / (t.household?.scale ?? 1);
   const band = proteinBandFor(t);
   let candidates = m.cells.filter((c) => c[0] === p.eatingPattern && c[4] === p.macro.presetId && c[3] === band && c[1] === stage);
   // Fallbacks round the protein band UP (a higher-protein set still covers the target) and keep the preset when possible.
@@ -112,7 +114,7 @@ export function selectCell(m: MatrixFile, p: Profile, t: Targets): Selection | n
   }
   if (!candidates.length) candidates = m.cells.filter((c) => c[0] === p.eatingPattern && c[1] === "standard" && c[4] === p.macro.presetId && c[3] >= band).sort((a, b) => a[3] - b[3]);
   if (!candidates.length) return null;
-  const cell = candidates.reduce((best, c) => (Math.abs(c[2] - t.kcalBasket) < Math.abs(best[2] - t.kcalBasket) ? c : best));
+  const cell = candidates.reduce((best, c) => (Math.abs(c[2] - cellKcalTarget) < Math.abs(best[2] - cellKcalTarget) ? c : best));
   if (cell[5] === "infeasible" || !cell[6].length) return null;
   const weekly = p.budget.amount / (t.weeks);
   const scale = t.kcalBasket / cell[2];

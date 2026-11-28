@@ -70,7 +70,7 @@ export function subscribe(fn: (e: WorkerEvent) => void) {
   onEvent = fn;
 }
 
-export function requestPlan(profile: Profile, userPrices: UserPriceSource[]): number {
+export function requestPlan(profile: Profile, userPrices: UserPriceSource[], vary?: { avoid: Array<{ foodId: string; weight: number }> }): number {
   if (running && planWorker) {
     planWorker.terminate();
     planWorker = null;
@@ -78,7 +78,7 @@ export function requestPlan(profile: Profile, userPrices: UserPriceSource[]): nu
   const id = ++seq;
   latestPlan = id;
   running = true;
-  getPlanWorker().postMessage({ kind: "plan", requestId: id, profile, userPrices });
+  getPlanWorker().postMessage({ kind: "plan", requestId: id, profile, userPrices, ...(vary ? { vary } : {}) });
   return id;
 }
 

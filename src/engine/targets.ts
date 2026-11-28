@@ -1,5 +1,5 @@
 import type { DriGroup, DriRow, NutrientId } from "../data/schema";
-import type { NutrientTarget, Profile, ProteinLevel, SupplementKind, Targets } from "./types";
+import type { HouseholdMember, HouseholdTargets, NutrientTarget, PersonSummary, Profile, ProteinLevel, SupplementKind, Targets } from "./types";
 
 export const ACTIVITY_FACTOR: Record<Profile["activity"], number> = {
   sedentary: 1.2,
@@ -52,6 +52,8 @@ export function defaultProfile(p: Partial<Profile> = {}): Profile {
     budget: { amount: 60, period: "weekly" },
     priorities: ["protein", "micros", "budget", "variety"],
     conservativeMode: false,
+    members: [],
+    shopping: { tripsPerWeek: 1, freezer: true },
     ...p,
   };
 }
@@ -60,7 +62,16 @@ export function weeksFor(period: Profile["budget"]["period"]): 1 | 2 | 4 {
   return period === "weekly" ? 1 : period === "biweekly" ? 2 : 4;
 }
 
+/** Household members may be children aged 4–17 (SPEC §5.10). */
+export const MIN_MEMBER_AGE = 4;
+export const isChild = (p: { ageYears: number }) => p.ageYears < 18;
+
 export function driGroupFor(p: Profile): DriGroup {
+  if (isChild(p)) {
+    if (p.ageYears <= 8) return "c4_8";
+    const s = p.sex === "male" ? "m" : "f";
+    return `${s}${p.ageYears <= 13 ? "9_13" : "14_18"}` as DriGroup;
+  }
   const young = p.ageYears <= 30;
   if (p.lifeStage === "pregnant") return young ? "preg19_30" : "preg31_50";
   if (p.lifeStage === "breastfeeding") return young ? "lact19_30" : "lact31_50";
@@ -69,7 +80,25 @@ export function driGroupFor(p: Profile): DriGroup {
   return `${s}${band}` as DriGroup;
 }
 
+/** IOM (2005) EER physical-activity coefficients (sedentary, low active, active, very active). */
+const CHILD_PA: Record<"male" | "female", [number, number, number, number]> = { male: [1.0, 1.13, 1.26, 1.42], female: [1.0, 1.16, 1.31, 1.56] };
+const CHILD_PA_INDEX: Record<Profile["activity"], 0 | 1 | 2 | 3> = { sedentary: 0, light: 1, moderate: 2, very: 3, extra: 3 };
+
+/** Estimated energy requirement for ages 3–18, IOM (2005) DRI for energy (growth allowance +20 / +25 kcal). */
+export function childEnergy(p: Pick<Profile, "ageYears" | "sex" | "weightKg" | "heightCm" | "activity">): number {
+  const pa = CHILD_PA[p.sex][CHILD_PA_INDEX[p.activity]];
+  const h = p.heightCm / 100;
+  const growth = p.ageYears <= 8 ? 20 : 25;
+  const eer = p.sex === "male" ? 88.5 - 61.9 * p.ageYears + pa * (26.7 * p.weightKg + 903 * h) : 135.3 - 30.8 * p.ageYears + pa * (10.0 * p.weightKg + 934 * h);
+  return Math.round(eer + growth);
+}
+
 function energy(p: Profile, notes: string[]): number {
+  if (isChild(p)) {
+    const kcal = childEnergy(p);
+    notes.push(`${kcal} kcal from the IOM energy equation for age ${p.ageYears}; children never get a deficit.`);
+    return kcal;
+  }
   const bmr = 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.ageYears + (p.sex === "male" ? 5 : -161);
   const hasHours = (p.training === "endurance" || p.training === "mixed") && (p.trainingHoursPerWeek ?? 0) > 0;
   // Activity levels describe training days; when training hours are given, count non-exercise activity
@@ -107,6 +136,8 @@ function energy(p: Profile, notes: string[]): number {
 }
 
 function protein(p: Profile, scope: boolean): number {
+  // Children: the protein RDA (0.95 g/kg at 4–13, 0.85 g/kg at 14–18); no levels or overrides.
+  if (isChild(p)) return Math.round((p.ageYears <= 13 ? 0.95 : 0.85) * p.weightKg);
   if (p.overrides?.proteinGPerDay) return Math.round(p.overrides.proteinGPerDay);
   let gkg = p.overrides?.proteinGPerKg ?? (scope ? PROTEIN_G_PER_KG.standard : PROTEIN_G_PER_KG[p.proteinLevel]);
   // RDA: 1.1 g/kg in pregnancy, 1.3 g/kg while breastfeeding.
@@ -115,10 +146,12 @@ function protein(p: Profile, scope: boolean): number {
   return Math.round(gkg * p.weightKg);
 }
 
-export function computeTargets(p: Profile, dri: DriRow[]): Targets {
+/** One person's targets (adult or child). */
+export function personTargets(p: Profile, dri: DriRow[]): Targets {
   const notes: string[] = [];
   const scopeMode = p.managesCondition;
-  const kcalTotal = p.overrides?.kcal ? Math.round(p.overrides.kcal) : energy(p, notes);
+  const child = isChild(p);
+  const kcalTotal = p.overrides?.kcal && !child ? Math.round(p.overrides.kcal) : energy(p, notes);
   const outside = Math.max(0, Math.min(p.kcalOutsideBasket ?? 0, kcalTotal * 0.6));
   const kcalBasket = Math.round(kcalTotal - outside);
   if (outside) notes.push(`${Math.round(outside)} kcal/day come from outside this list; nutrients from those calories aren't counted.`);
@@ -157,7 +190,8 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
     { nutrient: "protein_g", min: proteinG, basis: p.overrides?.proteinGPerDay || p.overrides?.proteinGPerKg ? "override" : "guideline", counted: true, bucket: "protein", ruleIds: ["protein.level"] },
     { nutrient: "fiber_g", min: Math.round((14 * kcalTotal) / 100) / 10, basis: "AI", counted: true, bucket: "micros", ruleIds: ["fiber.ai"] },
     // No plant food reliably supplies EPA/DHA, so for plant-based patterns it's an alert (algae oil), not a food target.
-    { nutrient: "epa_dha_mg", min: 250, basis: "guideline", counted: !plantBased, bucket: "micros", ruleIds: ["epa_dha.guideline"] },
+    // Children: no established EPA+DHA amount, so no food target (seafood still allowed within FDA/EPA child servings).
+    { nutrient: "epa_dha_mg", min: child ? 0 : 250, basis: "guideline", counted: !plantBased && !child, bucket: "micros", ruleIds: ["epa_dha.guideline"] },
   ];
   for (const r of rows) {
     const t: NutrientTarget = { nutrient: r.nutrient, basis: r.basis === "CDRR" ? "CDRR" : r.basis === "AI" ? "AI" : r.basis === "RDA" ? "RDA" : "guideline", counted: r.min !== undefined, bucket: "micros", ruleIds: [`dri.${r.nutrient}`] };
@@ -168,7 +202,7 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
       t.ruleIds.push("iron.plant_based_1.8x");
     }
     // Age 18 falls in the 14–18 DRI group for a few nutrients (adult tables start at 19).
-    if (p.ageYears < 19 && t.min !== undefined) {
+    if (!child && p.ageYears < 19 && t.min !== undefined) {
       const teen: Partial<Record<NutrientId, number>> = p.sex === "male" ? { calcium_mg: 1300, phosphorus_mg: 1250, magnesium_mg: 410 } : { calcium_mg: 1300, phosphorus_mg: 1250, magnesium_mg: 360, iron_mg: plantBased ? 27 : 15 };
       const v = teen[r.nutrient];
       if (v !== undefined && p.lifeStage === "none") t.min = v;
@@ -211,5 +245,106 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
     notes,
     scopeMode,
     weeks: weeksFor(p.budget.period),
+  };
+}
+
+/** A member as a full profile: household-wide settings come from the primary person. */
+export function memberProfile(primary: Profile, m: HouseholdMember): Profile {
+  const child = isChild(m);
+  return {
+    ...primary,
+    ageYears: m.ageYears,
+    sex: m.sex,
+    heightCm: m.heightCm,
+    weightKg: m.weightKg,
+    activity: m.activity,
+    lifeStage: child ? "none" : m.lifeStage,
+    ...(m.trimester !== undefined && !child ? { trimester: m.trimester } : { trimester: undefined }),
+    couldBecomePregnant: !child && m.couldBecomePregnant === true,
+    managesCondition: !child && m.managesCondition === true,
+    goal: child ? "maintain" : m.goal,
+    training: "none",
+    trainingHoursPerWeek: undefined,
+    proteinLevel: child ? "standard" : m.proteinLevel,
+    supplements: m.supplements,
+    kcalOutsideBasket: m.kcalOutsideBasket ?? 0,
+    overrides: undefined,
+    members: [],
+  };
+}
+
+const pregnantLikeOf = (p: Profile) => !isChild(p) && (p.lifeStage !== "none" || p.couldBecomePregnant === true);
+
+/** FDA/EPA child serving sizes (oz) by age: 2 oz at 4–7, 3 oz at 8–10, 4 oz at 11+. */
+const childFishServingOz = (age: number) => (age <= 7 ? 2 : age <= 10 ? 3 : 4);
+
+/**
+ * Household targets (SPEC §5.10). Minimums are summed; each person's upper limits and seafood caps are checked
+ * against their energy share of the basket. A household of one returns that person's targets unchanged.
+ */
+export function computeTargets(p: Profile, dri: DriRow[]): Targets {
+  const people: Array<{ id: string; label: string; profile: Profile }> = [
+    { id: "me", label: "You", profile: p },
+    ...(p.members ?? []).filter((m) => m.ageYears >= MIN_MEMBER_AGE).map((m) => ({ id: m.id, label: m.label, profile: memberProfile(p, m) })),
+  ];
+  const per = people.map((x) => ({ ...x, t: personTargets(x.profile, dri) }));
+  const K = per.reduce((a, x) => a + x.t.kcalBasket, 0);
+  const persons: PersonSummary[] = per.map((x) => ({ id: x.id, label: x.label, child: isChild(x.profile), kcal: x.t.kcalBasket, proteinG: x.t.proteinG, pregnantLike: pregnantLikeOf(x.profile) }));
+  // Seafood caps (g/day for the whole basket): this person's share k_i/K of the basket's seafood stays within their limit.
+  let seafood: number | undefined;
+  for (const x of per) {
+    const limitWeek = isChild(x.profile) ? 3 * childFishServingOz(x.profile.ageYears) * 28.35 : pregnantLikeOf(x.profile) ? 340 : undefined;
+    if (limitWeek === undefined) continue;
+    const cap = (limitWeek / 7) * (K / Math.max(x.t.kcalBasket, 1));
+    seafood = seafood === undefined ? cap : Math.min(seafood, cap);
+  }
+  const household: HouseholdTargets = { persons, scale: K / Math.max(per[0]!.t.kcalBasket, 1), weightKg: per.reduce((a, x) => a + x.profile.weightKg, 0), ...(seafood !== undefined ? { seafoodMaxGPerDay: seafood } : {}) };
+  if (per.length === 1) return { ...per[0]!.t, household };
+
+  const sum = (fn: (t: Targets) => number) => per.reduce((a, x) => a + fn(x.t), 0);
+  const ids = [...new Set(per.flatMap((x) => x.t.nutrients.map((n) => n.nutrient)))];
+  const nutrients: NutrientTarget[] = ids.map((id) => {
+    const rows = per.map((x) => ({ k: x.t.kcalBasket, n: x.t.nutrients.find((n) => n.nutrient === id) }));
+    const first = rows.find((r) => r.n)!.n!;
+    // A person counts toward the minimum unless a supplement covers it for them.
+    const contributing = rows.filter((r) => r.n && r.n.min !== undefined && !r.n.coveredBySupplement && (r.n.counted || r.n.min > 0));
+    const min = contributing.reduce((a, r) => a + (r.n!.min ?? 0), 0);
+    const maxes = rows.filter((r) => r.n?.max !== undefined).map((r) => (r.n!.max! * K) / Math.max(r.k, 1));
+    const t: NutrientTarget = { nutrient: id, basis: first.basis, counted: rows.some((r) => r.n?.counted), bucket: first.bucket, ruleIds: [...new Set(rows.flatMap((r) => r.n?.ruleIds ?? []))] };
+    if (min > 0) t.min = Math.round(min * 10) / 10;
+    if (maxes.length) {
+      t.max = Math.floor(Math.min(...maxes) * 10) / 10; // round down: never above anyone's limit
+      if (maxes.length > 1 || per.length > 1) t.ruleIds.push("household.ul_by_energy_share");
+    }
+    if (rows.every((r) => !r.n || r.n.coveredBySupplement)) t.coveredBySupplement = true;
+    if (t.min !== undefined && t.max !== undefined && t.min > t.max) {
+      t.min = t.max;
+      t.ruleIds.push("min.capped_at_ul");
+    }
+    if (t.min === undefined && t.max === undefined) t.counted = false;
+    return t;
+  });
+  const kcalTotal = sum((t) => t.kcalTotal);
+  const w = (fn: (t: Targets) => number) => per.reduce((a, x) => a + fn(x.t) * x.t.kcalBasket, 0) / Math.max(K, 1);
+  const notes = [
+    ...per[0]!.t.notes,
+    `Household of ${per.length}: ${per.map((x) => `${x.label} ${x.t.kcalBasket} kcal`).join(", ")}.`,
+    "Upper limits assume food is shared in proportion to each person's calories.",
+  ];
+  return {
+    kcalTotal,
+    kcalBasket: K,
+    proteinG: sum((t) => t.proteinG),
+    carbPct: w((t) => t.carbPct),
+    fatPct: w((t) => t.fatPct),
+    carbMinPct: w((t) => t.carbMinPct),
+    satFatMaxPct: 0.1,
+    addedSugarMaxPct: 0.1,
+    nutrients,
+    plantsTarget: 30,
+    notes,
+    scopeMode: per.some((x) => x.t.scopeMode),
+    weeks: weeksFor(p.budget.period),
+    household,
   };
 }

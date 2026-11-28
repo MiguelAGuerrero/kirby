@@ -38,6 +38,53 @@ export interface Profile {
   budget: { amount: number; period: Period };
   priorities: Priority[];
   conservativeMode: boolean;
+  /** Other people this basket feeds (SPEC §5.10). The profile itself is the primary person. */
+  members?: HouseholdMember[];
+  /** Shopping trips and storage (SPEC §5.9). */
+  shopping?: Shopping;
+}
+
+export interface Shopping {
+  tripsPerWeek: 1 | 2;
+  freezer: boolean;
+}
+
+/** A household member. Children (4–17) use child DRIs and energy equations; life stages are for adults only. */
+export interface HouseholdMember {
+  id: string;
+  label: string;
+  ageYears: number;
+  sex: "female" | "male";
+  heightCm: number;
+  weightKg: number;
+  activity: Profile["activity"];
+  lifeStage: Profile["lifeStage"];
+  trimester?: 1 | 2 | 3;
+  couldBecomePregnant?: boolean;
+  managesCondition?: boolean;
+  goal: Profile["goal"];
+  proteinLevel: ProteinLevel;
+  supplements: SupplementKind[];
+  kcalOutsideBasket?: number;
+}
+
+export interface PersonSummary {
+  id: string;
+  label: string;
+  child: boolean;
+  /** Basket kcal for this person. */
+  kcal: number;
+  proteinG: number;
+  pregnantLike: boolean;
+}
+
+export interface HouseholdTargets {
+  persons: PersonSummary[];
+  /** Household basket kcal ÷ primary person's basket kcal; scales per-food caps. */
+  scale: number;
+  /** Seafood cap in g/day for the whole basket, from pregnant-like adults' and children's shares. */
+  seafoodMaxGPerDay?: number;
+  weightKg: number;
 }
 
 export interface UserPriceSource {
@@ -88,6 +135,7 @@ export interface Targets {
   notes: string[];
   scopeMode: boolean;
   weeks: 1 | 2 | 4;
+  household?: HouseholdTargets;
 }
 
 export interface TemplateTargets {
@@ -105,6 +153,14 @@ export interface BlueprintItem {
   cost: number;
   checkoutCost: number;
   priceSource: "user" | "default";
+  /** Days the food keeps after a trip, when it's short-lived (< 7 days) (SPEC §5.9). */
+  useWithinDays?: number;
+  /** Freezable short-lived food: suggest freezing part on day 1. */
+  freezeTip?: boolean;
+  /** Per-trip display quantities when shopping twice a week. */
+  trips?: Array<{ trip: 1 | 2; displayQty: string }>;
+  /** Weekly cost of package grams that can't be eaten before they spoil. */
+  spoilageCost?: number;
 }
 
 export interface CoverageRow {
@@ -122,7 +178,10 @@ export interface Blueprint {
   period: Period;
   weeks: 1 | 2 | 4;
   items: BlueprintItem[];
-  totals: { cost: number; checkoutCost: number; kcal: number; proteinG: number; carbG: number; fatG: number; satFatG: number };
+  totals: { cost: number; checkoutCost: number; kcal: number; proteinG: number; carbG: number; fatG: number; satFatG: number; spoilageCost: number };
+  tripsPerWeek: 1 | 2;
+  /** Set when the plan is a "Change it up" variation. */
+  variation?: { avoided: string[] };
   coverage: CoverageRow[];
   targetsMet: number;
   targetsCounted: number;

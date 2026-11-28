@@ -138,3 +138,5 @@ summary::-webkit-details-marker { display: none; }
 summary::before { content: "▸"; display: inline-block; width: 1.1em; color: var(--muted); transition: transform 0.15s; }
 details[open] > summary::before { transform: rotate(90deg); }
 .warn-line { color: var(--short-ink); font-weight: 600; }
+
+fieldset.card { margin: 0; min-width: 0; border: 1px solid var(--line, rgba(0,0,0,0.12)); }

@@ -7,9 +7,34 @@ import { ALLERGENS, EATING_PATTERNS, FOOD_GROUPS } from "../data/schema";
 import { defaultProfile } from "../engine/targets";
 import type { Profile } from "../engine/types";
 
-export const STATE_VERSION = 1;
+/** v2 adds household members, shopping settings and the saved variation (SPEC §5.9–5.11). */
+export const STATE_VERSION = 2;
 
 const num = (lo: number, hi: number) => z.number().finite().min(lo).max(hi);
+
+const MemberZ = z.object({
+  id: z.string().max(40),
+  label: z.string().max(40),
+  ageYears: num(4, 120),
+  sex: z.enum(["female", "male"]),
+  heightCm: num(80, 250),
+  weightKg: num(12, 350),
+  activity: z.enum(["sedentary", "light", "moderate", "very", "extra"]),
+  lifeStage: z.enum(["none", "pregnant", "breastfeeding"]),
+  trimester: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  couldBecomePregnant: z.boolean().optional(),
+  managesCondition: z.boolean().optional(),
+  goal: z.enum(["lose", "maintain", "gain"]),
+  proteinLevel: z.enum(["standard", "active", "high", "very_high"]),
+  supplements: z.array(z.enum(["b12", "vit_d", "prenatal", "calcium", "fish_oil", "multivitamin", "iron"])),
+  kcalOutsideBasket: num(0, 5000).optional(),
+});
+
+/** Members that are invalid are dropped one by one, never the whole household. */
+const MembersZ = z.array(z.unknown()).max(12).transform((xs) => xs.flatMap((x) => {
+  const m = MemberZ.safeParse(x);
+  return m.success ? [m.data] : [];
+}));
 
 const ProfileFieldsZ = z.object({
   ageYears: num(18, 120),
@@ -45,6 +70,8 @@ const ProfileFieldsZ = z.object({
   budget: z.object({ amount: num(1, 100_000), period: z.enum(["weekly", "biweekly", "monthly"]) }),
   priorities: z.array(z.enum(["protein", "micros", "variety", "budget"])).length(4),
   conservativeMode: z.boolean(),
+  members: MembersZ,
+  shopping: z.object({ tripsPerWeek: z.union([z.literal(1), z.literal(2)]), freezer: z.boolean() }),
 });
 
 /** Returns a valid profile, or null when the input isn't recognisably a profile. Invalid fields take defaults. */
@@ -65,5 +92,14 @@ export function sanitizeProfile(raw: unknown): Profile | null {
   if (p.sex === "male") p.lifeStage = "none";
   if (p.lifeStage !== "none" && p.goal === "lose") p.goal = "maintain";
   if (new Set(p.priorities).size !== 4) p.priorities = base.priorities;
+  // Life stages are for adult women; children never get a deficit (SPEC §5.10).
+  p.members = (p.members ?? []).map((m) => {
+    const adultWoman = m.ageYears >= 18 && m.sex === "female";
+    const lifeStage = adultWoman ? m.lifeStage : "none";
+    const goal = m.ageYears < 18 || (lifeStage !== "none" && m.goal === "lose") ? "maintain" : m.goal;
+    const out = { ...m, lifeStage, goal, couldBecomePregnant: adultWoman && m.couldBecomePregnant === true };
+    if (lifeStage !== "pregnant") delete out.trimester;
+    return out;
+  });
   return p;
 }

@@ -4,7 +4,7 @@ import { loadData, type AppData } from "../data/load";
 import { requestPlan, subscribe, type WorkerEvent } from "../engine/client";
 import type { Cause, CompromiseOption } from "../engine/explain";
 import type { Blueprint, Profile, Targets, UserPriceSource } from "../engine/types";
-import { clearAll, exportState, importState, loadKey, reviveSaved, saveKey } from "./persist";
+import { clearAll, exportState, importState, loadKey, reviveSaved, saveKey, type Variation } from "./persist";
 import { STATE_VERSION } from "./profile";
 
 export type PlanStatus = "idle" | "planning" | "refining" | "ready" | "error";
@@ -32,7 +32,9 @@ interface State {
   tradeoffsPending: boolean;
   causes: Partial<Record<NutrientId, Cause>>;
   change: Change | null;
-  history: Array<{ profile: Profile; userPrices: UserPriceSource[] }>;
+  history: Array<{ profile: Profile; userPrices: UserPriceSource[]; variation?: Variation | null }>;
+  /** The current "Change it up" variation (SPEC §5.11). */
+  variation: Variation | null;
   init: () => Promise<void>;
   finishOnboarding: (p: Profile) => void;
   updateProfile: (patch: Partial<Profile>, opts?: { replan?: boolean; record?: boolean }) => void;
@@ -40,6 +42,8 @@ interface State {
   replan: (userInitiated?: boolean) => void;
   undo: () => void;
   applyTradeoff: (mode: CompromiseOption["mode"]) => void;
+  changeItUp: () => void;
+  backToUsual: () => void;
   exportJson: () => string;
   importJson: (text: string) => void;
   reset: () => Promise<void>;
@@ -71,8 +75,8 @@ export const useKirby = create<State>((set, get) => {
   });
 
   const persist = () => {
-    const { profile, userPrices, onboarded } = get();
-    void saveKey("state", { v: STATE_VERSION, profile, userPrices, onboarded });
+    const { profile, userPrices, onboarded, variation } = get();
+    void saveKey("state", { v: STATE_VERSION, profile, userPrices, onboarded, variation });
   };
 
   return {
@@ -91,6 +95,7 @@ export const useKirby = create<State>((set, get) => {
     causes: {},
     change: null,
     history: [],
+    variation: null,
     async init() {
       try {
         const [data, raw] = await Promise.all([loadData(), loadKey<unknown>("state")]);
@@ -102,7 +107,7 @@ export const useKirby = create<State>((set, get) => {
       }
     },
     finishOnboarding(p) {
-      set({ profile: p, onboarded: true, change: null, history: [] });
+      set({ profile: p, onboarded: true, change: null, history: [], variation: null });
       persist();
       get().replan(false);
     },
@@ -129,18 +134,18 @@ export const useKirby = create<State>((set, get) => {
       get().replan(true);
     },
     replan(isUser = false) {
-      const { profile, userPrices, blueprint } = get();
+      const { profile, userPrices, blueprint, variation } = get();
       if (!profile) return;
       userInitiated = isUser;
       previous = blueprint;
       set({ status: "planning", error: null, ...(isUser ? {} : { change: null }) });
-      requestPlan(profile, userPrices);
+      requestPlan(profile, userPrices, variation ?? undefined);
     },
     undo() {
       const { history } = get();
       const last = history[history.length - 1];
       if (!last) return;
-      set({ profile: last.profile, userPrices: last.userPrices, history: history.slice(0, -1), change: null });
+      set({ profile: last.profile, userPrices: last.userPrices, history: history.slice(0, -1), change: null, ...(last.variation !== undefined ? { variation: last.variation } : {}) });
       persist();
       get().replan(false);
     },
@@ -150,13 +155,31 @@ export const useKirby = create<State>((set, get) => {
       previous = get().blueprint;
       set({ blueprint: opt.blueprint, change: diff(previous, opt.blueprint) });
     },
+    changeItUp() {
+      const { blueprint, profile, userPrices, history, variation } = get();
+      if (!blueprint || !profile || !blueprint.items.length) return;
+      // Avoid this plan's foods (weighted by their share of grams) plus the plan before it (SPEC §5.11).
+      const total = blueprint.items.reduce((s2, i) => s2 + i.gramsPerDay, 0) || 1;
+      const avoid = new Map(blueprint.items.map((i) => [i.foodId, 1 + i.gramsPerDay / total]));
+      for (const a of variation?.avoid ?? []) if (!avoid.has(a.foodId)) avoid.set(a.foodId, 1);
+      set({ variation: { avoid: [...avoid].map(([foodId, weight]) => ({ foodId, weight })) }, history: [...history.slice(-19), { profile, userPrices, variation }] });
+      persist();
+      get().replan(true);
+    },
+    backToUsual() {
+      const { profile, userPrices, history, variation } = get();
+      if (!variation || !profile) return;
+      set({ variation: null, history: [...history.slice(-19), { profile, userPrices, variation }] });
+      persist();
+      get().replan(true);
+    },
     exportJson() {
       const { profile, userPrices, onboarded } = get();
       return exportState({ profile, userPrices, onboarded });
     },
     importJson(text) {
       const s = importState(text);
-      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [] });
+      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], variation: null });
       persist();
       if (s.onboarded && s.profile) get().replan(false);
     },
@@ -164,7 +187,7 @@ export const useKirby = create<State>((set, get) => {
       await clearAll();
       if (debounce) clearTimeout(debounce);
       debounce = null;
-      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], status: "idle" });
+      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], variation: null, status: "idle" });
     },
   };
 });

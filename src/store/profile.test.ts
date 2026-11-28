@@ -31,3 +31,29 @@ describe("importState limits", () => {
     expect(() => importState(JSON.stringify({ app: "kirby", userPrices: new Array(2001).fill({}) }))).toThrow(/too many/);
   });
 });
+
+describe("v2 profile fields", () => {
+  it("keeps valid household members and shopping, drops invalid members, and fixes child life stages", () => {
+    const p = sanitizeProfile({
+      ...defaultProfile({ ageYears: 40 }),
+      shopping: { tripsPerWeek: 2, freezer: false },
+      members: [
+        { id: "a", label: "Kid", ageYears: 9, sex: "female", heightCm: 135, weightKg: 30, activity: "moderate", lifeStage: "pregnant", goal: "lose", proteinLevel: "standard", supplements: [] },
+        { id: "b", label: "Toddler", ageYears: 2, sex: "male", heightCm: 88, weightKg: 13, activity: "light", lifeStage: "none", goal: "maintain", proteinLevel: "standard", supplements: [] },
+        "junk",
+      ],
+    })!;
+    expect(p.shopping).toEqual({ tripsPerWeek: 2, freezer: false });
+    expect(p.members).toHaveLength(1);
+    expect(p.members![0]!.lifeStage).toBe("none");
+    expect(p.members![0]!.goal).toBe("maintain");
+  });
+  it("fills v1 saves with the new defaults", () => {
+    const v1 = { ...defaultProfile({ ageYears: 40 }) } as Record<string, unknown>;
+    delete v1.members;
+    delete v1.shopping;
+    const p = sanitizeProfile(v1)!;
+    expect(p.members).toEqual([]);
+    expect(p.shopping).toEqual({ tripsPerWeek: 1, freezer: true });
+  });
+});

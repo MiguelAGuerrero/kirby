@@ -18,9 +18,9 @@ export interface Onboard {
 export async function onboard(page: Page, o: Onboard = {}) {
   await page.goto("/");
   await page.getByRole("link", { name: "Get started" }).click();
-  if (o.age) await page.getByLabel("Age").fill(String(o.age));
+  if (o.age) await page.getByLabel("Age", { exact: true }).fill(String(o.age));
   if (o.weightLb) await page.getByLabel("Weight in pounds").fill(String(o.weightLb));
-  await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: o.sex ?? "Male" }).click();
+  await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: o.sex ?? "Male", exact: true }).click();
   await page.getByLabel("Activity").selectOption({ label: o.activity ?? "Moderate (training 3–5 days a week)" });
   if (o.lifeStage) await page.getByRole("group", { name: "Life stage" }).getByRole("button", { name: o.lifeStage }).click();
   if (o.condition) await page.getByRole("group", { name: "Health condition" }).getByRole("button", { name: "Yes" }).click();

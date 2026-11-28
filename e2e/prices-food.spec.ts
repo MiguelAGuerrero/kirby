@@ -7,10 +7,10 @@ test.describe("prices and foods", () => {
     await page.getByRole("link", { name: "My prices" }).click();
     await page.getByRole("button", { name: "Add a price" }).click();
     const sheet = page.getByRole("dialog", { name: "Add a price" });
-    await sheet.getByLabel("Price").fill("-3");
+    await sheet.getByLabel("Price", { exact: true }).fill("-3");
     await sheet.getByRole("button", { name: "Save and update my week" }).click();
     await expect(sheet.getByRole("alert")).toBeVisible();
-    await sheet.getByLabel("Price").fill("0.99");
+    await sheet.getByLabel("Price", { exact: true }).fill("0.99");
     await sheet.getByLabel("Store").fill("Discount store");
     await sheet.getByRole("button", { name: "Save and update my week" }).click();
     await expect(page.getByRole("region", { name: "Your prices" })).toContainText("Discount store");

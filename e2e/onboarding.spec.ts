@@ -19,7 +19,7 @@ test.describe("onboarding", () => {
 
   test("under-18 users get a stop screen and no plan", async ({ page }) => {
     await page.goto("/#/start/1");
-    await page.getByLabel("Age").fill("16");
+    await page.getByLabel("Age", { exact: true }).fill("16");
     await page.getByLabel("Activity").selectOption({ label: "Light (walking, 1–2 workouts a week)" });
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("heading", { name: "Kirby is built for adults" })).toBeVisible();
@@ -53,8 +53,9 @@ test.describe("onboarding", () => {
 
   test("allergens never appear in the list and the cross-contact note shows", async ({ page }) => {
     await onboard(page, { allergies: ["Peanuts", "Tree nuts", "Milk", "Eggs"], budget: 80 });
-    const names = (await groceryNames(page)).join(" | ").toLowerCase();
-    for (const bad of ["peanut", "almond", "walnut", "milk", "yogurt", "cheese", "egg"]) expect(names).not.toContain(bad);
+    // "soy milk" is dairy-free; strip it before checking for dairy words
+    const names = (await groceryNames(page)).join(" | ").toLowerCase().replace(/soy milk/g, "soy beverage");
+    for (const bad of ["peanut", "almond", "walnut", "pecan", "cashew", "milk", "yogurt", "cheese", "egg", "butter,"]) expect(names).not.toContain(bad);
     await expect(page.getByText(/may contain/i).first()).toBeVisible();
   });
 });

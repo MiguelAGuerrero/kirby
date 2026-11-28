@@ -108,6 +108,7 @@ export const useKirby = create<State>((set, get) => {
       set({ profile: { ...profile, ...patch }, history: record ? [...history.slice(-19), { profile, userPrices }] : history });
       persist();
       if (opts.replan ?? true) {
+        set({ status: "planning" }); // show "updating" immediately; the solve starts after the debounce
         if (debounce) clearTimeout(debounce);
         debounce = setTimeout(() => get().replan(true), 250);
       }

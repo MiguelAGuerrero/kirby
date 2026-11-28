@@ -11,7 +11,7 @@ test.describe("report", () => {
     await page.getByRole("tab", { name: "Nutrients" }).click();
     await expect(page.getByText(/Needs attention/)).toBeVisible();
     await page.getByRole("button", { name: /targets met/ }).click();
-    await expect(page.getByText("Vitamin C")).toBeVisible();
+    await expect(page.getByRole("tabpanel", { name: "Nutrients" }).getByText("Vitamin C", { exact: true })).toBeVisible();
   });
 
   test("a tight budget surfaces trade-offs with costs", async ({ page }) => {

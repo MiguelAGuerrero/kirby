@@ -14,7 +14,7 @@ test("capture screens", async ({ page }, info) => {
   await shot("00-welcome");
   await page.getByRole("link", { name: "Get started" }).click();
   await page.getByLabel("Activity").selectOption({ label: "Moderate (training 3–5 days a week)" });
-  await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Male" }).click();
+  await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Male", exact: true }).click();
   await shot("01-about");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("group", { name: "Training" }).getByRole("button", { name: "Strength" }).click();
@@ -40,7 +40,7 @@ test("capture screens", async ({ page }, info) => {
   await page.goto("/#/prices");
   await shot("14-prices");
   await page.getByRole("button", { name: "Add a price" }).click();
-  await page.getByRole("dialog", { name: "Add a price" }).getByLabel("Price").fill("1.99");
+  await page.getByRole("dialog", { name: "Add a price" }).getByLabel("Price", { exact: true }).fill("1.99");
   await shot("15-add-price", false);
   await page.goto("/#/foods");
   await shot("16-food-library", false);

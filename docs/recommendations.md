@@ -10,6 +10,8 @@ Written at the end of the v1 build, after the four audits (`docs/audits/`), the 
 4. **Supplement doses.** v1 marks a supplement's nutrients as covered and stops there. The v1.5 supplement database should store doses, so a dose counts toward the UL (a prenatal adds about 27 mg iron and 400–800 µg folic acid) and "covered" can become "met".
 5. **Deterministic matrix builds.** The time limits make cell results depend on the machine (backend audit P0-4). For the build, use iteration or node limits instead of seconds, and diff the cells against the previous build in CI.
 
+6. **Vegan precomputed baskets.** In the rebuilt matrix, 59 of the 108 vegan "full" variants still miss at least one target, against 2 each for omnivore and pescatarian; 145 of 864 variants score under 80 on HEI-2020. These are only first results, and the on-device refine step re-solves with the user's real prices. Even so, find which nutrients the vegan variants miss (most likely vitamin D, calcium or iodine) and add fortified staples to the food set before tightening the build gate to require `driMet` on full variants.
+
 ## 2. Biggest product wins
 
 1. **First-trip mode.** The audit's main UX finding was that the "weekly share" and the real checkout total differ, by about $27 for the lifter profile, because whole packages last more than one week. The new trip stage and "First trip ≈ $X" line narrow this. The fuller answer is a toggle: *plan for my first shop* (a hard Σ package price ≤ budget row) versus *plan for the steady state* (weekly share). Under a tight budget, first-trip mode should drop the 30-plant variety target first.

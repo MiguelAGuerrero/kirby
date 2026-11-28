@@ -40,7 +40,7 @@ The main consequence is that **US (National Academies) Tolerable Upper Intake Le
 
 ### JSON schema
 
-`data/health-dimensions.json` (schema_version 1.0) has these top-level keys: `schema_version`, `generated`, `population`, `grading`, `dimensions[]` (17), `nutrients[]` (41), `food_categories[]` (50), `cautions[]` (58), `sources[]` (204) and `unverified[]` (111). The excerpt below is generated from the real file, with one entry per array.
+`data/health-dimensions.json` (schema_version 1.0) has these top-level keys: `schema_version`, `generated`, `population`, `grading`, `dimensions[]` (17), `nutrients[]` (41), `food_categories[]` (50), `cautions[]` (58), `sources[]` (206), `unverified[]` (111) and `app_integration`. The excerpt below is generated from the real file, with one entry per array.
 
 Conventions:
 
@@ -51,6 +51,7 @@ Conventions:
 - **Nutrient reference values.** `rda_ai` holds a `basis` (RDA, AI, CDRR, AMDR or DGA goal) and keys by sex and age band: `women_19_30`, `men_31_50`, `women_51_plus`, `men_71_plus`, `pregnancy`, `lactation` and so on. `ul` is the US Tolerable Upper Intake Level where one exists, otherwise the EFSA value, with `ul_basis` saying which. `ul_scope` says what it covers (total intake, supplements only or preformed only), and `ul_verified` says whether it was confirmed against a fetched source. The EFSA value is stored separately in `efsa_ul` and `efsa_ul_verified`. US ULs were checked against the National Academies DRI tables on 2026-11-28 [205]. **Treat any remaining `ul_verified: false` value as provisional.** Nutrients with no US UL (for example potassium, vitamin K and B12) carry `ul: null` with `ul_basis: "US (none set)"`. `direction` is `floor` for nutrients to meet and `ceiling` for nutrients to limit.
 - **Cautions.** Each caution carries `affects {nutrients, foods, food_categories, populations}`, plus an `action` field that says what the optimizer should do (cap, flag or block).
 - **Unverified items.** `unverified[]` rows are `{statement, reason, related_dimension, related_dimension_ids, status, source_ids}`. `status` copies the Status column of the "Unverified claims" section, including whether the item was verified elsewhere.
+- **App integration.** Each nutrient has `app_field`, the Kirby app's per-100 g nutrient column (for example `calcium_mg` or `vit_b12_ug`), or null if the app doesn't track it yet. Each food category has `app_template_groups`, the matching USDA Food Pattern template groups (for example `legumes` or `veg_dark_green`), or an empty list when it needs a food tag instead. The top-level `app_integration.untracked_nutrients` lists the nutrients the app can't act on yet: iodine, ALA, linoleic acid, lutein/zeaxanthin, beta-carotene, caffeine, alcohol, water and others.
 - **Extra fields.** Several objects carry optional fields such as `note`, `source_ids` and `contested`.
 
 ```json

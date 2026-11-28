@@ -4648,7 +4648,8 @@
         "S160"
       ],
       "note": "RDA equals 0.8 g/kg/day. Adults over 65: 1.0-1.2 g/kg/day [90, 91]; resistance trainers up to about 1.6 g/kg/day [93]. No UL set (not verified); no EFSA UL.",
-      "rda_per_kg_body_weight": 0.8
+      "rda_per_kg_body_weight": 0.8,
+      "app_field": "protein_g"
     },
     {
       "id": "fiber",
@@ -4677,7 +4678,8 @@
         "S46"
       ],
       "note": "14 g per 1,000 kcal [1]; 25-29 g/day or more for disease risk [46]; WCRF target 30 g/day [29]. No UL.",
-      "per_1000_kcal": 14
+      "per_1000_kcal": 14,
+      "app_field": "fiber_g"
     },
     {
       "id": "calcium",
@@ -4713,7 +4715,8 @@
       ],
       "note": "US UL 2,500 mg ages 19-50 and 2,000 mg ages 51+ (verified via IOM summary [81] and NASEM tables [205]); 2,500 mg in pregnancy and lactation at ages 19-50 [205]. Pregnancy/lactation 1,000 mg at ages 19-50 (1,300 mg at ages 14-18). Do not reward intake above the RDA [84].",
       "ul_51_plus": 2000,
-      "ul_pregnancy_lactation": 2500
+      "ul_pregnancy_lactation": 2500,
+      "app_field": "calcium_mg"
     },
     {
       "id": "iron",
@@ -4745,7 +4748,8 @@
         "S205"
       ],
       "note": "EFSA sets no UL but a safe level of 40 mg/day [2]. Vegetarians may need 1.8 times the RDA (secondary citation) [171].",
-      "efsa_safe_level": 40
+      "efsa_safe_level": 40,
+      "app_field": "iron_mg"
     },
     {
       "id": "magnesium",
@@ -4773,7 +4777,8 @@
         "S2",
         "S205"
       ],
-      "note": "US UL 350 mg applies to magnesium from supplements or drugs only, never to food or water magnesium [205]. EFSA UL 250 mg covers supplements, water and added magnesium [2]."
+      "note": "US UL 350 mg applies to magnesium from supplements or drugs only, never to food or water magnesium [205]. EFSA UL 250 mg covers supplements, water and added magnesium [2].",
+      "app_field": "magnesium_mg"
     },
     {
       "id": "phosphorus",
@@ -4804,7 +4809,8 @@
       "note": "US UL 4,000 mg (ages 19-70), 3,000 mg (71+), 3,500 mg pregnancy, 4,000 mg lactation; adverse effect hyperphosphatemia [205]. Becomes a clinician-set cap with CKD [22].",
       "ul_71_plus": 3000,
       "ul_pregnancy": 3500,
-      "ul_lactation": 4000
+      "ul_lactation": 4000,
+      "app_field": "phosphorus_mg"
     },
     {
       "id": "potassium",
@@ -4835,7 +4841,8 @@
         "S22",
         "S205"
       ],
-      "note": "Floor for general users; a clinician-set cap for users with CKD or on ACE inhibitors, ARBs or potassium-sparing diuretics [22]. NASEM 2019: a UL cannot be established [205]; EFSA: no UL (insufficient data)."
+      "note": "Floor for general users; a clinician-set cap for users with CKD or on ACE inhibitors, ARBs or potassium-sparing diuretics [22]. NASEM 2019: a UL cannot be established [205]; EFSA: no UL (insufficient data).",
+      "app_field": "potassium_mg"
     },
     {
       "id": "sodium",
@@ -4864,7 +4871,8 @@
         "S3"
       ],
       "note": "Treat as a ceiling, not a target. WHO: below 2,000 mg/day [3]. EFSA: no UL (insufficient data).",
-      "who_limit": 2000
+      "who_limit": 2000,
+      "app_field": "sodium_mg"
     },
     {
       "id": "zinc",
@@ -4894,7 +4902,8 @@
         "S2",
         "S205"
       ],
-      "note": null
+      "note": null,
+      "app_field": "zinc_mg"
     },
     {
       "id": "selenium",
@@ -4924,7 +4933,8 @@
         "S205",
         "S206"
       ],
-      "note": "RDA and UL verified [205]. One ounce of Brazil nuts provides about 544 µg selenium, above the 400 µg UL [206]."
+      "note": "RDA and UL verified [205]. One ounce of Brazil nuts provides about 544 µg selenium, above the 400 µg UL [206].",
+      "app_field": "selenium_ug"
     },
     {
       "id": "iodine",
@@ -4954,7 +4964,8 @@
         "S2",
         "S205"
       ],
-      "note": "Adult RDA 150 µg and UL 1,100 µg verified [205]; pregnancy/lactation 220/290 µg [1]."
+      "note": "Adult RDA 150 µg and UL 1,100 µg verified [205]; pregnancy/lactation 220/290 µg [1].",
+      "app_field": null
     },
     {
       "id": "copper",
@@ -4973,7 +4984,8 @@
         "S2",
         "S205"
       ],
-      "note": "US UL 10 mg (liver damage) [205]; EFSA UL 5 mg [2]. US RDA not verified."
+      "note": "US UL 10 mg (liver damage) [205]; EFSA UL 5 mg [2]. US RDA not verified.",
+      "app_field": "copper_mg"
     },
     {
       "id": "vitamin_a",
@@ -5002,7 +5014,8 @@
         "S135",
         "S205"
       ],
-      "note": "US UL 3,000 µg preformed retinol verified [205] (matches EFSA). Never apply the UL to beta-carotene from plants [2]."
+      "note": "US UL 3,000 µg preformed retinol verified [205] (matches EFSA). Never apply the UL to beta-carotene from plants [2].",
+      "app_field": "vit_a_ug"
     },
     {
       "id": "vitamin_d",
@@ -5035,7 +5048,8 @@
         "S81",
         "S205"
       ],
-      "note": "800 IU from age 71 [81]. EFSA UL 100 µg (4,000 IU). Corresponds to serum 25(OH)D of at least 20 ng/mL [81]."
+      "note": "800 IU from age 71 [81]. EFSA UL 100 µg (4,000 IU). Corresponds to serum 25(OH)D of at least 20 ng/mL [81].",
+      "app_field": "vit_d_ug"
     },
     {
       "id": "vitamin_e",
@@ -5062,7 +5076,8 @@
         "S1",
         "S2"
       ],
-      "note": "US UL 1,000 mg applies to any form of supplemental alpha-tocopherol, from supplements or fortified foods; not to vitamin E naturally in food [205]."
+      "note": "US UL 1,000 mg applies to any form of supplemental alpha-tocopherol, from supplements or fortified foods; not to vitamin E naturally in food [205].",
+      "app_field": "vit_e_mg"
     },
     {
       "id": "vitamin_c",
@@ -5090,7 +5105,8 @@
         "S2",
         "S205"
       ],
-      "note": "EFSA sets no UL. US UL 2,000 mg verified [205]. Smokers need 35 mg/day more than nonsmokers [205]."
+      "note": "EFSA sets no UL. US UL 2,000 mg verified [205]. Smokers need 35 mg/day more than nonsmokers [205].",
+      "app_field": "vit_c_mg"
     },
     {
       "id": "niacin",
@@ -5119,7 +5135,8 @@
         "S205"
       ],
       "note": null,
-      "efsa_ul_nicotinamide": 900
+      "efsa_ul_nicotinamide": 900,
+      "app_field": "niacin_mg"
     },
     {
       "id": "thiamin",
@@ -5138,7 +5155,8 @@
         "S129",
         "S205"
       ],
-      "note": "Included only because excess-water rice cooking strips thiamin from enriched rice [129]; no RDA or UL given in the report. NASEM: no US UL established [205]."
+      "note": "Included only because excess-water rice cooking strips thiamin from enriched rice [129]; no RDA or UL given in the report. NASEM: no US UL established [205].",
+      "app_field": "thiamin_mg"
     },
     {
       "id": "vitamin_b6",
@@ -5166,7 +5184,8 @@
         "S2",
         "S205"
       ],
-      "note": "US UL 100 mg (verified [205]) conflicts with EFSA 12 mg; the choice matters only for supplements and heavily fortified foods."
+      "note": "US UL 100 mg (verified [205]) conflicts with EFSA 12 mg; the choice matters only for supplements and heavily fortified foods.",
+      "app_field": "vit_b6_mg"
     },
     {
       "id": "vitamin_b12",
@@ -5196,7 +5215,8 @@
         "S158",
         "S205"
       ],
-      "note": "EFSA: no UL. Older adults, vegans, and metformin/PPI users should get fortified sources [1, 156, 157, 158]. NASEM: no US UL established [205]."
+      "note": "EFSA: no UL. Older adults, vegans, and metformin/PPI users should get fortified sources [1, 156, 157, 158]. NASEM: no US UL established [205].",
+      "app_field": "vit_b12_ug"
     },
     {
       "id": "folate",
@@ -5226,7 +5246,8 @@
         "S2",
         "S205"
       ],
-      "note": "Folic acid supplement of 400-800 µg for anyone who could become pregnant (USPSTF, as cited by DGA) [1]."
+      "note": "Folic acid supplement of 400-800 µg for anyone who could become pregnant (USPSTF, as cited by DGA) [1].",
+      "app_field": "folate_ug"
     },
     {
       "id": "choline",
@@ -5255,7 +5276,8 @@
         "S1",
         "S205"
       ],
-      "note": "EFSA UL not listed."
+      "note": "EFSA UL not listed.",
+      "app_field": "choline_mg"
     },
     {
       "id": "vitamin_k",
@@ -5283,7 +5305,8 @@
         "S88",
         "S205"
       ],
-      "note": "EFSA: no UL. Fracture benefit from food levels off near 120 µg/day (grade C) [88]. NASEM: no US UL established [205]."
+      "note": "EFSA: no UL. Fracture benefit from food levels off near 120 µg/day (grade C) [88]. NASEM: no US UL established [205].",
+      "app_field": "vit_k_ug"
     },
     {
       "id": "linoleic_acid",
@@ -5309,7 +5332,8 @@
       "source_ids": [
         "S1"
       ],
-      "note": null
+      "note": null,
+      "app_field": null
     },
     {
       "id": "ala",
@@ -5335,7 +5359,8 @@
       "source_ids": [
         "S1"
       ],
-      "note": "The DGA table mislabels this row as 'Linoleic acid'."
+      "note": "The DGA table mislabels this row as 'Linoleic acid'.",
+      "app_field": null
     },
     {
       "id": "saturated_fat",
@@ -5357,7 +5382,8 @@
         "S1",
         "S37"
       ],
-      "note": "Below 10% of calories, replaced with unsaturated (preferably polyunsaturated) oils, not refined carbohydrate [37]."
+      "note": "Below 10% of calories, replaced with unsaturated (preferably polyunsaturated) oils, not refined carbohydrate [37].",
+      "app_field": "satfat_g"
     },
     {
       "id": "added_sugars",
@@ -5378,7 +5404,8 @@
       "source_ids": [
         "S1"
       ],
-      "note": null
+      "note": null,
+      "app_field": "added_sugar_g"
     },
     {
       "id": "molybdenum",
@@ -5397,7 +5424,8 @@
         "S2",
         "S205"
       ],
-      "note": "US UL 2 mg (reproductive effects in rats) [205]; EFSA UL 0.6 mg [2]. US RDA not verified."
+      "note": "US UL 2 mg (reproductive effects in rats) [205]; EFSA UL 0.6 mg [2]. US RDA not verified.",
+      "app_field": null
     },
     {
       "id": "manganese",
@@ -5417,7 +5445,8 @@
         "S205"
       ],
       "note": "US UL 11 mg (elevated blood manganese, neurotoxicity) [205]; EFSA gives a safe level of 8 mg (not a UL) [2].",
-      "efsa_safe_level": 8
+      "efsa_safe_level": 8,
+      "app_field": "manganese_mg"
     },
     {
       "id": "water",
@@ -5441,7 +5470,8 @@
         "S1",
         "S169"
       ],
-      "note": "AI reflects median intakes, not minimums (verified via verbatim secondary quotation [170]). Caffeinated drinks and food water count [169, 1]. No UL."
+      "note": "AI reflects median intakes, not minimums (verified via verbatim secondary quotation [170]). Caffeinated drinks and food water count [169, 1]. No UL.",
+      "app_field": null
     },
     {
       "id": "epa_dha",
@@ -5461,7 +5491,8 @@
         "S57",
         "S48"
       ],
-      "note": "No RDA. Get from fish as part of the at-least-8-oz/week seafood pattern [12]; supplements not recommended for prevention in healthy adults [48]."
+      "note": "No RDA. Get from fish as part of the at-least-8-oz/week seafood pattern [12]; supplements not recommended for prevention in healthy adults [48].",
+      "app_field": "epa_dha_mg"
     },
     {
       "id": "epa",
@@ -5480,7 +5511,8 @@
         "S182",
         "S184"
       ],
-      "note": "1-2 g/day net EPA only as a clinician-supervised adjunct for diagnosed depression [184]."
+      "note": "1-2 g/day net EPA only as a clinician-supervised adjunct for diagnosed depression [184].",
+      "app_field": null
     },
     {
       "id": "beta_glucan",
@@ -5499,7 +5531,8 @@
         "S8",
         "S43"
       ],
-      "note": "FDA qualifying amount at least 3 g/day [8]."
+      "note": "FDA qualifying amount at least 3 g/day [8].",
+      "app_field": null
     },
     {
       "id": "psyllium_fiber",
@@ -5517,7 +5550,8 @@
       "source_ids": [
         "S8"
       ],
-      "note": "FDA qualifying amount at least 7 g/day [8]."
+      "note": "FDA qualifying amount at least 7 g/day [8].",
+      "app_field": null
     },
     {
       "id": "soy_protein",
@@ -5536,7 +5570,8 @@
         "S9",
         "S45"
       ],
-      "note": "FDA qualifying amount at least 25 g/day [9]; FDA proposed revoking the claim in 2017, not finalized per FDA page [6]."
+      "note": "FDA qualifying amount at least 25 g/day [9]; FDA proposed revoking the claim in 2017, not finalized per FDA page [6].",
+      "app_field": null
     },
     {
       "id": "cereal_fiber",
@@ -5555,7 +5590,8 @@
         "S67",
         "S74"
       ],
-      "note": "Most consistent protective fiber type."
+      "note": "Most consistent protective fiber type.",
+      "app_field": null
     },
     {
       "id": "lutein_zeaxanthin",
@@ -5573,7 +5609,8 @@
       "source_ids": [
         "S103"
       ],
-      "note": "No numeric target; each extra 300 µg/day associated with about 3% lower nuclear cataract risk [103]."
+      "note": "No numeric target; each extra 300 µg/day associated with about 3% lower nuclear cataract risk [103].",
+      "app_field": null
     },
     {
       "id": "beta_carotene",
@@ -5595,7 +5632,8 @@
         "S102",
         "S205"
       ],
-      "note": "Food beta-carotene is not subject to the vitamin A UL [2]; supplements raise lung cancer risk in smokers [136, 137]. NASEM: no US UL established [205]."
+      "note": "Food beta-carotene is not subject to the vitamin A UL [2]; supplements raise lung cancer risk in smokers [136, 137]. NASEM: no US UL established [205].",
+      "app_field": null
     },
     {
       "id": "carbohydrate",
@@ -5613,7 +5651,8 @@
       "source_ids": [
         "S161"
       ],
-      "note": "Athletes in heavy training: 8-12 g/kg/day [161]."
+      "note": "Athletes in heavy training: 8-12 g/kg/day [161].",
+      "app_field": "carb_g"
     },
     {
       "id": "caffeine",
@@ -5633,7 +5672,8 @@
         "S162",
         "S198"
       ],
-      "note": "FDA: 400 mg/day is not generally associated with negative effects in most adults [19] (not a formal UL). Ask a provider in pregnancy."
+      "note": "FDA: 400 mg/day is not generally associated with negative effects in most adults [19] (not a formal UL). Ask a provider in pregnancy.",
+      "app_field": null
     },
     {
       "id": "alcohol",
@@ -5652,7 +5692,8 @@
         "S1",
         "S4"
       ],
-      "note": "DGA: at most 2 drinks/day (men), 1 (women) on drinking days [1]; WHO Europe: no safe amount [4]. Never add alcohol to optimize nutrients."
+      "note": "DGA: at most 2 drinks/day (men), 1 (women) on drinking days [1]; WHO Europe: no safe amount [4]. Never add alcohol to optimize nutrients.",
+      "app_field": null
     }
   ],
   "food_categories": [
@@ -5680,6 +5721,9 @@
         "Split peas, dry",
         "Split peas, cooked",
         "Black-eyed peas"
+      ],
+      "app_template_groups": [
+        "legumes"
       ]
     },
     {
@@ -5701,6 +5745,9 @@
         "Rice, brown, cooked",
         "Barley, pearled, dry",
         "Pasta, whole-wheat"
+      ],
+      "app_template_groups": [
+        "grain_whole"
       ]
     },
     {
@@ -5718,6 +5765,10 @@
         "Psyllium husk",
         "Apples, raw",
         "Pears, raw"
+      ],
+      "app_template_groups": [
+        "grain_whole",
+        "fruit"
       ]
     },
     {
@@ -5740,7 +5791,10 @@
         "Trout, rainbow, farmed",
         "Tuna, light, canned in water"
       ],
-      "note": "Follow FDA/EPA low-mercury advice; light tuna is lower in omega-3."
+      "note": "Follow FDA/EPA low-mercury advice; light tuna is lower in omega-3.",
+      "app_template_groups": [
+        "seafood"
+      ]
     },
     {
       "id": "canned_fish_with_bones",
@@ -5753,6 +5807,9 @@
       "example_foods": [
         "Sardines, canned in oil, with bones",
         "Salmon, pink, canned, with bones"
+      ],
+      "app_template_groups": [
+        "seafood"
       ]
     },
     {
@@ -5765,7 +5822,10 @@
         "Oil, olive",
         "Oil, olive, extra virgin"
       ],
-      "note": "Scored as a replacement for saturated fat."
+      "note": "Scored as a replacement for saturated fat.",
+      "app_template_groups": [
+        "oils"
+      ]
     },
     {
       "id": "nuts_seeds",
@@ -5784,7 +5844,10 @@
         "Sunflower seed kernels",
         "Pumpkin seeds"
       ],
-      "note": "LDL evidence covers tree nuts only; peanut-specific LDL evidence unverified."
+      "note": "LDL evidence covers tree nuts only; peanut-specific LDL evidence unverified.",
+      "app_template_groups": [
+        "nuts_seeds"
+      ]
     },
     {
       "id": "vegetables",
@@ -5803,6 +5866,12 @@
         "Broccoli, frozen",
         "Peas, green, frozen",
         "Mixed vegetables, frozen"
+      ],
+      "app_template_groups": [
+        "veg_dark_green",
+        "veg_red_orange",
+        "veg_starchy",
+        "veg_other"
       ]
     },
     {
@@ -5819,6 +5888,9 @@
         "Collards, frozen",
         "Turnip greens",
         "Broccoli"
+      ],
+      "app_template_groups": [
+        "veg_dark_green"
       ]
     },
     {
@@ -5834,7 +5906,10 @@
         "Bok choy",
         "Broccoli, frozen"
       ],
-      "note": "Spinach calcium is poorly absorbed (oxalate)."
+      "note": "Spinach calcium is poorly absorbed (oxalate).",
+      "app_template_groups": [
+        "veg_dark_green"
+      ]
     },
     {
       "id": "fruit",
@@ -5850,6 +5925,9 @@
         "Pears, raw",
         "Prunes, dried",
         "Berries, frozen"
+      ],
+      "app_template_groups": [
+        "fruit"
       ]
     },
     {
@@ -5859,6 +5937,9 @@
       "example_foods": [
         "Blueberries, frozen",
         "Strawberries, frozen"
+      ],
+      "app_template_groups": [
+        "fruit"
       ]
     },
     {
@@ -5880,7 +5961,8 @@
         "Yogurt, plain, low fat",
         "Cantaloupe, raw",
         "Carrots, raw"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "soy_foods",
@@ -5898,6 +5980,9 @@
         "Soymilk, fortified",
         "Edamame, frozen",
         "Soybeans, dry"
+      ],
+      "app_template_groups": [
+        "soy"
       ]
     },
     {
@@ -5919,6 +6004,9 @@
         "Cheese, cheddar",
         "Cottage cheese, low fat",
         "Milk, dry, nonfat"
+      ],
+      "app_template_groups": [
+        "dairy"
       ]
     },
     {
@@ -5936,7 +6024,8 @@
         "Cheese, cheddar",
         "Sauerkraut, canned"
       ],
-      "note": "Canned and pasteurized versions typically lack live cultures and are high in sodium; a fermented food is not automatically a probiotic."
+      "note": "Canned and pasteurized versions typically lack live cultures and are high in sodium; a fermented food is not automatically a probiotic.",
+      "app_template_groups": []
     },
     {
       "id": "resistant_starch_foods",
@@ -5946,6 +6035,11 @@
         "Potatoes, boiled, cooled",
         "Bananas, green",
         "Rice, white, cooked and cooled"
+      ],
+      "app_template_groups": [
+        "veg_starchy",
+        "grain_refined",
+        "fruit"
       ]
     },
     {
@@ -5958,7 +6052,8 @@
         "Leeks",
         "Asparagus",
         "Jerusalem artichokes"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "unsweetened_drinks",
@@ -5972,7 +6067,8 @@
         "Coffee, brewed",
         "Coffee, brewed, black",
         "Tea, brewed, unsweetened"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "plain_water",
@@ -5982,7 +6078,8 @@
       ],
       "example_foods": [
         "Water, tap"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "sugar_sweetened_beverages",
@@ -5991,7 +6088,8 @@
         "added_sugars"
       ],
       "example_foods": [],
-      "note": "No example foods appear in the report's tables; the report's text names soft drinks, sports drinks, sweetened tea and juices [24]."
+      "note": "No example foods appear in the report's tables; the report's text names soft drinks, sports drinks, sweetened tea and juices [24].",
+      "app_template_groups": []
     },
     {
       "id": "red_meat",
@@ -6004,6 +6102,10 @@
       ],
       "example_foods": [
         "Beef, ground, 85% lean, cooked"
+      ],
+      "app_template_groups": [
+        "meat_poultry",
+        "red_processed_meat"
       ]
     },
     {
@@ -6017,6 +6119,9 @@
         "Sausage, pork",
         "Bologna",
         "Salami"
+      ],
+      "app_template_groups": [
+        "red_processed_meat"
       ]
     },
     {
@@ -6033,7 +6138,8 @@
         "Chicken, thighs",
         "Tuna, light, canned",
         "Salmon, pink, canned"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "animal_protein",
@@ -6051,6 +6157,11 @@
         "Tuna, light, canned",
         "Turkey, ground",
         "Beef, ground, 85% lean, cooked"
+      ],
+      "app_template_groups": [
+        "meat_poultry",
+        "eggs",
+        "seafood"
       ]
     },
     {
@@ -6067,6 +6178,10 @@
         "Tofu, firm",
         "Soymilk",
         "Peanut butter, smooth"
+      ],
+      "app_template_groups": [
+        "legumes",
+        "soy"
       ]
     },
     {
@@ -6086,7 +6201,8 @@
         "Tomatoes, canned",
         "Kiwifruit",
         "Strawberries, frozen"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "vitamin_d_foods",
@@ -6102,7 +6218,8 @@
         "Cereals, ready-to-eat, fortified",
         "Tuna, light, canned",
         "Mushrooms, UV-exposed"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "zinc_foods",
@@ -6116,7 +6233,8 @@
         "Oats, rolled",
         "Pumpkin seeds",
         "Cereals, ready-to-eat, fortified"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "selenium_foods",
@@ -6130,7 +6248,8 @@
         "Bread, whole-wheat",
         "Nuts, brazilnuts"
       ],
-      "note": "Cap Brazil nuts at 1-2 a day (see cautions)."
+      "note": "Cap Brazil nuts at 1-2 a day (see cautions).",
+      "app_template_groups": []
     },
     {
       "id": "vitamin_a_e_foods",
@@ -6145,7 +6264,8 @@
         "Spinach, frozen",
         "Sunflower seed kernels",
         "Peanut butter, smooth"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "b12_folate_foods",
@@ -6163,7 +6283,8 @@
         "Lentils, dry",
         "Black-eyed peas",
         "Bread, enriched"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "b12_animal_foods",
@@ -6179,6 +6300,12 @@
         "Milk, 1%, low-fat",
         "Yogurt, plain, low fat",
         "Cheese, cheddar"
+      ],
+      "app_template_groups": [
+        "meat_poultry",
+        "seafood",
+        "eggs",
+        "dairy"
       ]
     },
     {
@@ -6192,7 +6319,8 @@
         "Nutritional yeast, fortified",
         "Soymilk, fortified",
         "Almond milk, fortified"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "fortified_foods",
@@ -6208,7 +6336,8 @@
         "Milk, vitamin D fortified",
         "Oatmeal, instant, fortified",
         "Bread, whole-wheat, enriched"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "heme_iron_foods",
@@ -6226,7 +6355,11 @@
         "Clams, canned",
         "Tuna, light, canned in water"
       ],
-      "note": "Cap liver for preformed vitamin A."
+      "note": "Cap liver for preformed vitamin A.",
+      "app_template_groups": [
+        "meat_poultry",
+        "seafood"
+      ]
     },
     {
       "id": "plant_iron_foods",
@@ -6242,7 +6375,12 @@
         "Tofu, firm, prepared with calcium sulfate",
         "Spinach, frozen"
       ],
-      "note": "Pair with vitamin C-rich foods to improve absorption."
+      "note": "Pair with vitamin C-rich foods to improve absorption.",
+      "app_template_groups": [
+        "legumes",
+        "veg_dark_green",
+        "grain_whole"
+      ]
     },
     {
       "id": "lutein_other_sources",
@@ -6255,7 +6393,8 @@
         "Corn, frozen",
         "Corn, canned",
         "Eggs, whole (yolk)"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "flavanol_foods",
@@ -6266,7 +6405,8 @@
         "Tea, black, brewed",
         "Tea, green, brewed",
         "Apples, raw"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "magnesium_foods",
@@ -6281,7 +6421,8 @@
         "Beans, black, canned",
         "Oats, rolled",
         "Peanuts"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "low_caffeine_drinks",
@@ -6293,7 +6434,8 @@
         "Coffee, decaffeinated",
         "Tea, herbal"
       ],
-      "note": "Decaf coffee contains 2-15 mg caffeine per 8 fl oz [19]."
+      "note": "Decaf coffee contains 2-15 mg caffeine per 8 fl oz [19].",
+      "app_template_groups": []
     },
     {
       "id": "emerging_sleep_foods",
@@ -6304,7 +6446,8 @@
         "Tart cherry juice",
         "Kiwifruit",
         "Milk, reduced fat"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "whole_food_snacks",
@@ -6315,7 +6458,8 @@
         "Bananas, raw",
         "Peanut butter, smooth",
         "Yogurt, plain, low fat"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "recovery_foods",
@@ -6337,7 +6481,8 @@
         "Oats, rolled",
         "Pasta, dry, enriched",
         "Raisins"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "caffeinated_drinks",
@@ -6349,7 +6494,8 @@
         "Coffee, brewed",
         "Coffee, instant",
         "Tea, black, brewed"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "hydrating_foods",
@@ -6365,7 +6511,8 @@
         "Cucumber",
         "Soup, broth-based",
         "Lettuce, iceberg"
-      ]
+      ],
+      "app_template_groups": []
     },
     {
       "id": "low_certainty_performance_foods",
@@ -6376,7 +6523,8 @@
         "Tart cherry juice",
         "Beets, canned"
       ],
-      "note": "Do not market as performance boosters."
+      "note": "Do not market as performance boosters.",
+      "app_template_groups": []
     },
     {
       "id": "high_sodium_foods",
@@ -6390,7 +6538,8 @@
         "Deli meat",
         "Frozen dinners"
       ],
-      "note": "Prefer dry or rinsed no-salt-added canned beans."
+      "note": "Prefer dry or rinsed no-salt-added canned beans.",
+      "app_template_groups": []
     },
     {
       "id": "iodized_salt",
@@ -6402,7 +6551,8 @@
       "example_foods": [
         "Salt, table, iodized"
       ],
-      "note": "From the life-stage table (pregnancy, lactation, vegans); use without adding more salt."
+      "note": "From the life-stage table (pregnancy, lactation, vegans); use without adding more salt.",
+      "app_template_groups": []
     },
     {
       "id": "ala_sources",
@@ -6414,7 +6564,8 @@
         "Flaxseed, ground",
         "Walnuts"
       ],
-      "note": "From the life-stage table (vegans and vegetarians)."
+      "note": "From the life-stage table (vegans and vegetarians).",
+      "app_template_groups": []
     }
   ],
   "cautions": [
@@ -10728,5 +10879,24 @@
       "status": "Unverified",
       "source_ids": []
     }
-  ]
+  ],
+  "app_integration": {
+    "note": "app_field maps a nutrient to the Kirby app nutrient column (per 100 g); null means the app does not track it yet. app_template_groups maps a food category to USDA Food Pattern template groups; empty means it needs a food tag or has no single group.",
+    "untracked_nutrients": [
+      "ala",
+      "alcohol",
+      "beta_carotene",
+      "beta_glucan",
+      "caffeine",
+      "cereal_fiber",
+      "epa",
+      "iodine",
+      "linoleic_acid",
+      "lutein_zeaxanthin",
+      "molybdenum",
+      "psyllium_fiber",
+      "soy_protein",
+      "water"
+    ]
+  }
 }

@@ -7,6 +7,7 @@ import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
 import { money, PERIOD_LABEL, shortName, sourceLine } from "./format";
 import { PRESETS, PriorityList } from "./Stepper";
+import { StorageWarning } from "./Settings";
 import { personTargets } from "../engine/targets";
 import { ShoppingFields } from "./Household";
 import { FormPrefsEditor } from "./FormPrefs";
@@ -125,6 +126,7 @@ export function Report() {
       </header>
 
       <h1 className="sr-only">Your week</h1>
+      <StorageWarning />
       <section aria-label="At a glance" className="stack-lg">
         <div className="stack">
           <div className="between" style={{ alignItems: "baseline" }}>
@@ -132,7 +134,7 @@ export function Report() {
               <span className="num" style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>{money(spend)}</span>
               <span className="muted"> of {money(bp.budget)} / {per}</span>
             </span>
-            {usingDefaults && <a href="#/prices" className="xsmall muted">est. · national avg prices</a>}
+            {usingDefaults && <a href="#/prices" className="xsmall muted">est. · Kirby US average prices</a>}
           </div>
           <RangeBar value={spend} target={bp.budget} short={left < -0.005} label={`Spending ${money(spend)} of a ${money(bp.budget)} budget`} />
           <span className="small muted num">{left >= -0.005 ? `${money(Math.max(0, left))} left` : `${money(-left)} over`} · this {per}'s share of what you buy</span>

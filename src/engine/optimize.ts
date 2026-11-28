@@ -88,6 +88,11 @@ export interface PackOption {
  * Package sizes a trip-bound food can be bought in (SPEC §5.9): the default quote plus every available user price
  * for a package or volume unit, keeping the cheapest price per size. Lets a plan buy a half gallon instead of a gallon.
  */
+/** A user price counts when it's available and, for a sale price, its last day hasn't passed (journey audit D5). */
+export function priceIsActive(u: UserPriceSource, today = new Date().toISOString().slice(0, 10)): boolean {
+  return u.available && u.amount > 0 && (!u.validUntil || u.validUntil >= today);
+}
+
 export function packOptions(f: Food, userPrices: UserPriceSource[] = []): PackOption[] {
   const bySize = new Map<string, PackOption>();
   const add = (amount: number, unitLabel: string) => {
@@ -97,7 +102,7 @@ export function packOptions(f: Food, userPrices: UserPriceSource[] = []): PackOp
     if (!prev || amount < prev.packagePrice) bySize.set(unit.label, { label: unit.label, packageGrams: unit.grams, packagePrice: amount });
   };
   add(f.defaultPrice.amount, f.defaultPrice.unitLabel);
-  for (const u of userPrices) if (u.foodId === f.id && u.available && u.amount > 0) add(u.amount, u.unitLabel);
+  for (const u of userPrices) if (u.foodId === f.id && priceIsActive(u)) add(u.amount, u.unitLabel);
   return [...bySize.values()].sort((a, b) => a.packageGrams - b.packageGrams);
 }
 
@@ -111,7 +116,7 @@ export function priceTable(foods: Food[], userPrices: UserPriceSource[] = []): M
     };
     let best: PriceInfo = { ...quote(f.defaultPrice.amount, f.defaultPrice.unitLabel), source: "default" };
     for (const u of userPrices) {
-      if (u.foodId !== f.id || !u.available || !(u.amount > 0)) continue;
+      if (u.foodId !== f.id || !priceIsActive(u)) continue;
       const q = quote(u.amount, u.unitLabel);
       if (best.source === "default" || q.perGram < best.perGram) best = { ...q, source: "user", sourceId: u.id };
     }

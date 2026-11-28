@@ -150,6 +150,10 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         d.setAttribute("open", "");
       }
     }
+    // Focus the first field, not "Done" (audit P2); fall back to the first control in the content.
+    const content = d?.querySelector("[data-sheet-content]");
+    const first = content?.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])") ?? content?.querySelector<HTMLElement>("button:not([disabled]), a[href]");
+    first?.focus();
     return () => prev?.focus?.();
   }, []);
   return (
@@ -171,7 +175,9 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
             Done
           </button>
         </div>
-        {children}
+        <div data-sheet-content style={{ display: "contents" }}>
+          {children}
+        </div>
       </div>
     </dialog>
   );

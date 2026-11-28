@@ -125,3 +125,14 @@ describe("package sizes and the first trip (SPEC §5.9)", () => {
     for (const i of bp.items) for (const k of i.packs ?? []) expect(Number.isInteger(k.count)).toBe(true);
   });
 });
+
+import { priceIsActive } from "./optimize";
+describe("sale prices expire (journey audit D5)", () => {
+  it("a sale price stops counting after its last day", () => {
+    const u = { id: "u", foodId: "oats", storeLabel: "S", amount: 1, unitLabel: "lb", source: "user", observedDate: "2026-11-01", available: true };
+    expect(priceIsActive({ ...u, validUntil: "2026-11-27" }, "2026-11-28")).toBe(false);
+    expect(priceIsActive({ ...u, validUntil: "2026-11-28" }, "2026-11-28")).toBe(true);
+    expect(priceIsActive(u, "2026-11-28")).toBe(true);
+    expect(priceIsActive({ ...u, available: false }, "2026-11-28")).toBe(false);
+  });
+});

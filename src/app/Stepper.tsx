@@ -76,7 +76,7 @@ const BANDS = [
 
 function Progress({ step }: { step: number }) {
   return (
-    <div className="progress" role="progressbar" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step} aria-valuetext={`Step ${step} of 5`}>
+    <div className="progress" role="progressbar" aria-label="Onboarding progress" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step} aria-valuetext={`Step ${step} of 5`}>
       {[1, 2, 3, 4, 5].map((i) => (
         <span key={i} className={i <= step ? "on" : ""} />
       ))}

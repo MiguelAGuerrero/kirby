@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { RangeBar, Seg, SegmentedRing } from "./visuals";
+import { RangeBar, Seg, SegmentedRing, Sheet } from "./visuals";
 
 describe("visuals", () => {
   it("segmented ring draws one segment per target with a text label", () => {
@@ -24,5 +24,16 @@ describe("visuals", () => {
     fireEvent.click(screen.getByRole("button", { name: "B" }));
     expect(v).toBe("b");
     expect(screen.getByRole("button", { name: "A" }).getAttribute("aria-pressed")).toBe("true");
+  });
+  it("a sheet focuses its first field, not Done", () => {
+    render(
+      <Sheet title="Add a price" onClose={() => undefined}>
+        <label>
+          Price
+          <input />
+        </label>
+      </Sheet>,
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText("Price"));
   });
 });

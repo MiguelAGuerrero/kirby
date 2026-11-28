@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { evaluateAlerts, groupAlerts } from "./alerts";
+import { FIXTURE_FOODS } from "../engine/__fixtures__/foods";
+import { defaultProfile } from "../engine/targets";
+import type { Blueprint, CoverageRow, NutrientTarget, Targets } from "../engine/types";
+
+const tgt = (nutrient: NutrientTarget["nutrient"], min?: number, max?: number, basis: NutrientTarget["basis"] = "RDA"): NutrientTarget => ({ nutrient, min, max, basis, counted: min !== undefined, bucket: "micros", ruleIds: [] });
+const cov = (t: NutrientTarget, amount: number, status: CoverageRow["status"]): CoverageRow => ({ nutrient: t.nutrient, amount, target: t, status, pct: t.min ? amount / t.min : amount / (t.max ?? 1) });
+
+function bp(over: Partial<Blueprint> = {}): Blueprint {
+  return {
+    status: "optimal", period: "weekly", weeks: 1, items: [], budget: 60,
+    totals: { cost: 50, checkoutCost: 60, kcal: 2000, proteinG: 100, carbG: 250, fatG: 70, satFatG: 15 },
+    coverage: [], targetsMet: 20, targetsCounted: 24, plantsCount: 17, plants: [], templateDrift: {}, solveMs: 1, stages: [], ...over,
+  };
+}
+const targets = { kcalBasket: 2000, carbPct: 0.5, fatPct: 0.3 } as Targets;
+const foods = new Map(FIXTURE_FOODS.map((f) => [f.id, f]));
+
+describe("evaluateAlerts", () => {
+  it("reports AI shortfalls as 'below the Adequate Intake', not 'short'", () => {
+    const k = tgt("potassium_mg", 3400, undefined, "AI");
+    const a = evaluateAlerts({ profile: defaultProfile(), blueprint: bp({ coverage: [cov(k, 3000, "below_ai")] }), targets, foods });
+    const row = a.find((x) => x.id === "infeasible.nutrient")!;
+    expect(row.title).toMatch(/below the Adequate Intake/i);
+    expect(row.title).not.toMatch(/short/i);
+  });
+  it("shows enforced caps as info, never warning", () => {
+    const p = defaultProfile({ sex: "female", lifeStage: "pregnant", trimester: 2, eatingPattern: "pescatarian" });
+    const a = evaluateAlerts({ profile: p, blueprint: bp({ items: [{ foodId: "tuna-albacore", gramsPerDay: 16, gramsPeriod: 113, displayQty: "1 can", cost: 2, checkoutCost: 2.2, priceSource: "default" }] }), targets, foods });
+    const tuna = a.find((x) => x.id === "fish.mercury.albacore")!;
+    expect(tuna.severity).toBe("info");
+    expect(a.some((x) => x.severity === "warning" && x.enforced)).toBe(false);
+  });
+  it("collapses all eating-pattern notes into one row", () => {
+    const p = defaultProfile({ eatingPattern: "vegan" });
+    const b12 = tgt("vit_b12_ug", 2.4);
+    const a = evaluateAlerts({ profile: p, blueprint: bp({ coverage: [cov(b12, 1, "short")] }), targets, foods });
+    const rows = groupAlerts(a);
+    const vegan = rows.filter((r) => r.aggregate === "pattern:vegan");
+    expect(vegan).toHaveLength(1);
+    expect(vegan[0]!.children!.length).toBeGreaterThanOrEqual(3);
+    expect(vegan[0]!.title).toMatch(/things to know as a vegan/i);
+  });
+  it("suppresses supplement-covered alerts and repeat B12 warnings", () => {
+    const p = defaultProfile({ eatingPattern: "vegan", supplements: ["b12"] });
+    const b12 = { ...tgt("vit_b12_ug", 2.4), coveredBySupplement: true };
+    const a = evaluateAlerts({ profile: p, blueprint: bp({ coverage: [cov(b12, 0, "covered_by_supplement")] }), targets, foods });
+    expect(a.find((x) => x.id === "vegan.b12")).toBeUndefined();
+    expect(a.find((x) => x.id === "infeasible.nutrient")).toBeUndefined();
+  });
+  it("warns that vegan pregnancy needs a clinician's plan", () => {
+    const p = defaultProfile({ sex: "female", lifeStage: "pregnant", trimester: 2, eatingPattern: "vegan" });
+    expect(evaluateAlerts({ profile: p, blueprint: bp(), targets, foods }).find((x) => x.id === "pregnancy.vegan")!.severity).toBe("warning");
+  });
+  it("adds the cross-contact note when the user has allergies, and the scope note in scope mode", () => {
+    const a = evaluateAlerts({ profile: defaultProfile({ allergens: ["peanut"], managesCondition: true }), blueprint: bp(), targets, foods });
+    expect(a.some((x) => x.id === "allergen.crosscontact")).toBe(true);
+    expect(a.some((x) => x.id === "scope.condition")).toBe(true);
+  });
+  it("flags limits near the upper limit", () => {
+    const na = tgt("sodium_mg", undefined, 2300, "CDRR");
+    const a = evaluateAlerts({ profile: defaultProfile(), blueprint: bp({ coverage: [cov(na, 2200, "met")] }), targets, foods });
+    expect(a.find((x) => x.id === "ul.near")!.title).toMatch(/Sodium/);
+  });
+  it("never uses scare words or 'fine for many people'", () => {
+    const p = defaultProfile({ eatingPattern: "vegan", allergens: ["milk"], lifeStage: "pregnant", sex: "female", trimester: 3 });
+    const all = evaluateAlerts({ profile: p, blueprint: bp({ totals: { ...bp().totals, carbG: 100 } }), targets, foods });
+    for (const a of all) expect(`${a.title} ${a.message}`).not.toMatch(/toxic|spike|danger|fine for many people|in moderation/i);
+  });
+});

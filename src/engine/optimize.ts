@@ -1,0 +1,509 @@
+/**
+ * The Kirby optimizer (SPEC §5.2): a lexicographic mixed-integer program over generic foods.
+ * Decision variables are grams per day. Period amounts are derived at the end.
+ */
+import type { DriRow, Food, FoodGroup, NutrientId, TemplateGroupId } from "../data/schema";
+import { loadHighs } from "./highs";
+import { LpBuilder } from "./lp";
+import { computeTargets } from "./targets";
+import { displayQuantity, checkoutCost } from "./rounding";
+import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
+
+export type PlanMode = "default" | "balanced" | "stretch";
+
+export interface PlanRequest {
+  profile: Profile;
+  foods: Food[];
+  dri: DriRow[];
+  userPrices?: UserPriceSource[];
+  template?: TemplateTargets;
+  mode?: PlanMode;
+  /** Fixed-set LP: only these foods, continuous amounts, no integer structure (SPEC §5.8 step 2). */
+  fixedSet?: string[];
+  /** Neighbourhood MIP: restrict candidate foods to this set (SPEC §5.8 step 3). */
+  neighbourhood?: string[];
+  /** Warm start: grams/day by food id (e.g. from the fixed-set LP). */
+  warmStart?: Map<string, number>;
+  minDistinct?: number;
+  timeLimitSec?: number;
+  /** Cost tolerance for the template stage (τ). */
+  templateTolerance?: number;
+  /** Cost tolerance for stages ranked below "budget". */
+  budgetTolerance?: number;
+  /** Precomputed targets (avoids recomputation in the matrix builder). */
+  targets?: Targets;
+}
+
+export interface PriceInfo {
+  perGram: number;
+  source: "user" | "default";
+  sourceId?: string;
+  packageGrams: number;
+  packagePrice: number;
+  kind: Food["purchaseUnits"][number]["kind"];
+}
+
+const PLANT_BASED: Profile["eatingPattern"][] = ["vegetarian", "vegan"];
+
+export function allowedFoods(p: Profile, foods: Food[]): Food[] {
+  const pregnantLike = p.lifeStage !== "none" || p.couldBecomePregnant === true;
+  return foods.filter((f) => {
+    if (!f.tags.patternOk.includes(p.eatingPattern)) return false;
+    if (f.tags.allergens.some((a) => p.allergens.includes(a))) return false;
+    if (p.excludeFoodIds.includes(f.id) || p.bannedFoodIds.includes(f.id)) return false;
+    if (p.excludeGroups.includes(f.group)) return false;
+    if (p.lifeStage === "pregnant" && (f.tags.pregnancyCaution || f.tags.liver)) return false;
+    if (pregnantLike && f.tags.fishMercury === "avoid") return false;
+    return true;
+  });
+}
+
+export function priceTable(foods: Food[], userPrices: UserPriceSource[] = []): Map<string, PriceInfo> {
+  const out = new Map<string, PriceInfo>();
+  for (const f of foods) {
+    const edible = 1 - f.refusePct / 100;
+    const quote = (amount: number, unitLabel: string) => {
+      const unit = f.purchaseUnits.find((u) => u.label === unitLabel) ?? f.purchaseUnits[0]!;
+      return { perGram: amount / unit.grams / edible, packageGrams: unit.grams, packagePrice: amount, kind: unit.kind };
+    };
+    let best: PriceInfo = { ...quote(f.defaultPrice.amount, f.defaultPrice.unitLabel), source: "default" };
+    for (const u of userPrices) {
+      if (u.foodId !== f.id || !u.available || !(u.amount > 0)) continue;
+      const q = quote(u.amount, u.unitLabel);
+      if (best.source === "default" || q.perGram < best.perGram) best = { ...q, source: "user", sourceId: u.id };
+    }
+    out.set(f.id, best);
+  }
+  return out;
+}
+
+function nutrientPerGram(f: Food, n: NutrientId, bound: "mid" | "low" | "high"): number {
+  const band = f.bands?.[n];
+  const v = bound === "low" && band ? band.p10 : bound === "high" && band ? band.p90 : f.per100g[n];
+  return (v ?? 0) / 100;
+}
+
+interface Built {
+  lp: LpBuilder;
+  x: Map<string, number>;
+  y: Map<string, number>;
+  slackBy: Map<NutrientId, number>;
+  costTerms: Array<[number, number]>;
+  feasibilityTerms: Array<[number, number]>;
+  varietyCol?: number;
+  templateTerms: Array<[number, number]>;
+  prefTerms: Array<[number, number]>;
+  budgetDay: number;
+  foods: Food[];
+  integer: boolean;
+}
+
+const PROTEINISH: TemplateGroupId[] = ["meat_poultry", "eggs", "seafood", "nuts_seeds", "soy", "legumes", "dairy"];
+
+function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>): Built {
+  const p = req.profile;
+  const integer = !req.fixedSet;
+  const mode = req.mode ?? "default";
+  const lp = new LpBuilder();
+  const E = t.kcalBasket;
+  const budgetDay = p.budget.amount / (t.weeks * 7);
+  const x = new Map<string, number>();
+  const y = new Map<string, number>();
+  const ub = new Map<string, number>();
+  const locked = new Set(p.likedFoods.filter((l) => l.locked).map((l) => l.foodId));
+
+  for (const f of foods) {
+    const max = Math.min(f.caps.maxGPerDay, f.caps.maxGPerWeek ? f.caps.maxGPerWeek / 7 : Infinity);
+    ub.set(f.id, max);
+    // Weekly-capped foods (e.g. albacore) may be eaten in smaller daily averages than one serving.
+    const minDay = f.caps.maxGPerWeek ? Math.min(f.caps.minServingG / 7 * 2, max) : f.caps.minServingG;
+    x.set(f.id, lp.addCol(`x_${f.id}`, 0, max));
+    if (integer) {
+      const yi = lp.addCol(`y_${f.id}`, locked.has(f.id) ? 1 : 0, 1, true);
+      y.set(f.id, yi);
+      lp.addRow(`ub_${f.id}`, [[x.get(f.id)!, 1], [yi, -max]], -Infinity, 0);
+      lp.addRow(`lb_${f.id}`, [[x.get(f.id)!, 1], [yi, -Math.min(minDay, max)]], 0, Infinity);
+    } else if (locked.has(f.id)) {
+      lp.cols[x.get(f.id)!]!.lb = Math.min(f.caps.minServingG, max);
+    }
+  }
+
+  const feasibilityTerms: Array<[number, number]> = [];
+  const elastic = (name: string, weight: number) => {
+    const c = lp.addCol(`el_${name}`, 0, Infinity);
+    feasibilityTerms.push([c, weight]);
+    return c;
+  };
+  const sumBy = (fn: (f: Food) => number): Array<[number, number]> => foods.map((f) => [x.get(f.id)!, fn(f)]);
+
+  // Energy ±3% (elastic, weighted per kcal relative to target)
+  const eRow = sumBy((f) => f.per100g.energy_kcal / 100);
+  const eLo = elastic("energy_lo", 100 / E);
+  const eHi = elastic("energy_hi", 100 / E);
+  lp.addRow("energy_lo", [...eRow, [eLo, 1]], 0.97 * E, Infinity);
+  lp.addRow("energy_hi", [...eRow, [eHi, -1]], -Infinity, 1.03 * E);
+
+  // Macro bands ±5 percentage points of basket energy
+  const band = (name: string, kcalPerG: number, nut: NutrientId, pct: number) => {
+    const row = sumBy((f) => (kcalPerG * f.per100g[nut]) / 100);
+    const lo = elastic(`${name}_lo`, 50 / E);
+    const hi = elastic(`${name}_hi`, 50 / E);
+    lp.addRow(`${name}_lo`, [...row, [lo, 1]], Math.max(0, pct - 0.05) * E, Infinity);
+    lp.addRow(`${name}_hi`, [...row, [hi, -1]], -Infinity, (pct + 0.05) * E);
+  };
+  band("carb", 4, "carb_g", t.carbPct);
+  band("fat", 9, "fat_g", t.fatPct);
+  const sat = elastic("satfat", 20 / E);
+  lp.addRow("satfat", [...sumBy((f) => (9 * f.per100g.satfat_g) / 100), [sat, -1]], -Infinity, t.satFatMaxPct * E);
+  lp.addRow("added_sugar", sumBy((f) => (4 * f.per100g.added_sugar_g) / 100), -Infinity, t.addedSugarMaxPct * E);
+
+  // Nutrient minimums (soft, bucketed) and maximums (hard)
+  const slackBy = new Map<NutrientId, number>();
+  const conservative = p.conservativeMode;
+  const stretch = mode === "stretch";
+  for (const nt of t.nutrients) {
+    const hasSource = foods.some((f) => f.per100g[nt.nutrient] > 0);
+    if (nt.min !== undefined && nt.min > 0 && nt.counted && !nt.coveredBySupplement && hasSource) {
+      const s = lp.addCol(`s_${nt.nutrient}`, 0, 1);
+      slackBy.set(nt.nutrient, s);
+      lp.addRow(`min_${nt.nutrient}`, [...sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "low" : "mid")), [s, nt.min]], nt.min, Infinity);
+      // Diversity: no food supplies > 40% of a nutrient, unless fewer than 3 meaningful sources (SPEC §5.2)
+      if (integer) {
+        const meaningful = foods.filter((f) => nutrientPerGram(f, nt.nutrient, "mid") * ub.get(f.id)! >= 0.1 * nt.min);
+        if (meaningful.length >= 3) {
+          for (const f of meaningful) {
+            const a = nutrientPerGram(f, nt.nutrient, "mid");
+            if (a * ub.get(f.id)! <= 0.4 * nt.min) continue;
+            const sl = elastic(`share_${nt.nutrient}_${f.id}`, 2 / nt.min);
+            const entries: Array<[number, number]> = foods.map((g) => [x.get(g.id)!, -0.4 * nutrientPerGram(g, nt.nutrient, "mid")]);
+            entries.push([x.get(f.id)!, a], [sl, -1]);
+            lp.addRow(`share_${nt.nutrient}_${f.id}`, entries, -Infinity, 0);
+          }
+        }
+      }
+    }
+    if (nt.max !== undefined) {
+      lp.addRow(`max_${nt.nutrient}`, sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "high" : "mid")), -Infinity, nt.max);
+    }
+  }
+  void stretch;
+
+  // Red & processed meat ≤ 350 g/week (NNR 2023)
+  const red = foods.filter((f) => f.tags.redMeat || f.tags.processedMeat);
+  if (red.length) lp.addRow("red_meat", red.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, 50);
+  // FDA/EPA: 8–12 oz seafood a week for pregnant, breastfeeding or could-become-pregnant users (340 g/week)
+  const fish = foods.filter((f) => f.tags.allergens.includes("fish") || f.tags.allergens.includes("shellfish"));
+  if (fish.length && (p.lifeStage !== "none" || p.couldBecomePregnant)) lp.addRow("seafood_lifestage", fish.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, 340 / 7);
+
+  // Anti-collapse: kcal share ≤ 25% (and cost share ≤ 25%) per food
+  for (const f of foods) {
+    const e = f.per100g.energy_kcal / 100;
+    if (e * ub.get(f.id)! > 0.25 * E) {
+      const sl = elastic(`kshare_${f.id}`, 5 / E);
+      lp.addRow(`kshare_${f.id}`, [...foods.map((g) => [x.get(g.id)!, -0.25 * (g.per100g.energy_kcal / 100)] as [number, number]), [x.get(f.id)!, e], [sl, -1]], -Infinity, 0);
+    }
+    const pg = prices.get(f.id)!.perGram;
+    if (pg * ub.get(f.id)! > 0.25 * Math.min(budgetDay, 3)) {
+      const sl = elastic(`cshare_${f.id}`, 5 / Math.max(budgetDay, 1));
+      lp.addRow(`cshare_${f.id}`, [...foods.map((g) => [x.get(g.id)!, -0.25 * prices.get(g.id)!.perGram] as [number, number]), [x.get(f.id)!, pg], [sl, -1]], -Infinity, 0);
+    }
+  }
+
+  // Integer structure: distinct foods, groups, plants
+  let varietyCol: number | undefined;
+  if (integer) {
+    const minDistinct = Math.min(req.minDistinct ?? 15, foods.length);
+    const dShort = elastic("distinct", 3);
+    lp.addRow("distinct", [...foods.map((f) => [y.get(f.id)!, 1] as [number, number]), [dShort, 1]], minDistinct, Infinity);
+    const groups = new Map<FoodGroup, Food[]>();
+    for (const f of foods) groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
+    const wCols: Array<[number, number]> = [];
+    for (const [g, fs] of groups) {
+      const w = lp.addCol(`w_${g}`, 0, 1, true);
+      wCols.push([w, 1]);
+      for (const f of fs) lp.addRow(`wg_${f.id}`, [[y.get(f.id)!, 1], [w, -1]], -Infinity, 0);
+      lp.addRow(`wmin_${g}`, [...fs.map((f) => [y.get(f.id)!, 1] as [number, number]), [w, -Math.min(2, fs.length)]], 0, Infinity);
+    }
+    const gShort = elastic("groups", 3);
+    lp.addRow("groups", [...wCols, [gShort, 1]], Math.min(4, groups.size), Infinity);
+    // Plants: distinct plant keys
+    const keys = new Map<string, Food[]>();
+    for (const f of foods) if (f.tags.plantKey) keys.set(f.tags.plantKey, [...(keys.get(f.tags.plantKey) ?? []), f]);
+    const zCols: Array<[number, number]> = [];
+    for (const [k, fs] of keys) {
+      const z = lp.addCol(`z_${k}`, 0, 1, true);
+      zCols.push([z, 1]);
+      lp.addRow(`z_${k}`, [[z, 1], ...fs.map((f) => [y.get(f.id)!, -1] as [number, number])], -Infinity, 0);
+    }
+    varietyCol = lp.addCol("v_plants", 0, t.plantsTarget);
+    lp.addRow("plants", [...zCols, [varietyCol, 1]], t.plantsTarget, Infinity);
+  }
+
+  // Budget (hard via heavy elastic penalty; removed in stretch mode)
+  const costTerms: Array<[number, number]> = foods.map((f) => [x.get(f.id)!, prices.get(f.id)!.perGram]);
+  if (mode !== "stretch") {
+    const b = elastic("budget", 200 / Math.max(budgetDay, 0.5));
+    lp.addRow("budget", [...costTerms, [b, -1]], -Infinity, budgetDay);
+  }
+
+  // Template deviation (SPEC §5.7): asymmetric, relative to the target amount
+  const templateTerms: Array<[number, number]> = [];
+  if (req.template) {
+    const highProtein = t.proteinG / p.weightKg > 1.2;
+    for (const [g, target] of Object.entries(req.template.daily) as Array<[TemplateGroupId, number]>) {
+      if (!(target > 0)) continue;
+      const contributors = foods.filter((f) => (f.equiv[g] ?? 0) > 0);
+      if (!contributors.length) continue; // group emptied by restrictions: drop the term
+      const dU = lp.addCol(`tu_${g}`, 0, Infinity);
+      const dO = lp.addCol(`to_${g}`, 0, Infinity);
+      lp.addRow(`tmpl_${g}`, [...contributors.map((f) => [x.get(f.id)!, (f.equiv[g] ?? 0) / 100] as [number, number]), [dU, 1], [dO, -1]], target, target);
+      const overW = g === "red_processed_meat" ? 2 : highProtein && PROTEINISH.includes(g) ? 0 : 0.5;
+      templateTerms.push([dU, 1 / target], [dO, overW / target]);
+    }
+  }
+
+  // Preferences: keep unlocked liked foods; discourage very large amounts
+  const prefTerms: Array<[number, number]> = [];
+  for (const f of foods) {
+    prefTerms.push([x.get(f.id)!, 0.002 / Math.max(ub.get(f.id)!, 1)]);
+    if (integer && p.likedFoods.some((l) => l.foodId === f.id && !l.locked)) prefTerms.push([y.get(f.id)!, -1]);
+  }
+
+  return { lp, x, y, slackBy, costTerms, feasibilityTerms, varietyCol, templateTerms, prefTerms, budgetDay, foods, integer };
+}
+
+interface Stage {
+  name: string;
+  terms: Array<[number, number]>;
+  relTol: number;
+  absTol: number;
+}
+
+function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
+  const mode = req.mode ?? "default";
+  const pri: Priority[] = req.profile.priorities.length ? req.profile.priorities : ["protein", "micros", "budget", "variety"];
+  const slack = (pred: (n: NutrientTarget) => boolean) =>
+    t.nutrients.filter((n) => pred(n) && b.slackBy.has(n.nutrient)).map((n) => [b.slackBy.get(n.nutrient)!, 1] as [number, number]);
+  const stages: Stage[] = [{ name: "feasibility", terms: b.feasibilityTerms, relTol: 0.001, absTol: 1e-4 }];
+  const budgetTol = req.budgetTolerance ?? 0.1;
+  if (mode === "stretch" || mode === "balanced") {
+    if (mode === "stretch") stages.push({ name: "all_targets", terms: slack(() => true), relTol: 0, absTol: 1e-4 });
+    else stages.push({ name: "balanced", terms: [], relTol: 0.01, absTol: 1e-4 }); // max-shortfall handled in solve()
+  }
+  let costDone = false;
+  for (const pr of pri) {
+    if (pr === "protein") stages.push({ name: "protein", terms: slack((n) => n.bucket === "protein"), relTol: 0.01, absTol: 1e-4 });
+    else if (pr === "micros") stages.push({ name: "micros", terms: slack((n) => n.bucket === "micros"), relTol: 0.01, absTol: 1e-3 });
+    else if (pr === "variety" && b.varietyCol !== undefined) stages.push({ name: "variety", terms: [[b.varietyCol, 1 / 30]], relTol: 0.0, absTol: 0.5 / 30 });
+    else if (pr === "budget") {
+      stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
+      costDone = true;
+    }
+  }
+  if (!costDone) stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
+  if (b.templateTerms.length) stages.push({ name: "template", terms: b.templateTerms, relTol: 0.02, absTol: 1e-3 });
+  stages.push({ name: "preferences", terms: b.prefTerms, relTol: 0, absTol: 0 });
+  return stages;
+}
+
+export async function plan(req: PlanRequest): Promise<Blueprint> {
+  const t0 = performance.now();
+  const highs = await loadHighs();
+  const t = req.targets ?? computeTargets(req.profile, req.dri);
+  let foods = allowedFoods(req.profile, req.foods);
+  if (req.fixedSet) foods = foods.filter((f) => req.fixedSet!.includes(f.id));
+  else if (req.neighbourhood) {
+    const keep = new Set([...req.neighbourhood, ...req.profile.likedFoods.filter((l) => l.locked).map((l) => l.foodId)]);
+    foods = foods.filter((f) => keep.has(f.id));
+  }
+  const prices = priceTable(foods, req.userPrices);
+  if (!foods.length) return emptyBlueprint(req, t, t0);
+
+  let result = runModel(highs, build(req, t, foods, prices), t, req);
+  // Fixed-set LP: drop foods below their minimum serving and re-solve once (SPEC §5.8)
+  if (req.fixedSet) {
+    const small = result.amounts.filter(([id, g]) => g > 0 && g < foods.find((f) => f.id === id)!.caps.minServingG * 0.5).map(([id]) => id);
+    if (small.length && small.length < foods.length - 3) {
+      foods = foods.filter((f) => !small.includes(f.id));
+      result = runModel(highs, build(req, t, foods, prices), t, req);
+    }
+  }
+  return toBlueprint(req, t, foods, prices, result, t0);
+}
+
+interface RunResult {
+  amounts: Array<[string, number]>;
+  stages: Blueprint["stages"];
+  ok: boolean;
+}
+
+function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Targets, req: PlanRequest): RunResult {
+  const nCols = b.lp.cols.length;
+  const model = b.lp.toModel(highs, new Float64Array(nCols));
+  const stagesOut: Blueprint["stages"] = [];
+  const limit = req.timeLimitSec ?? 4;
+  try {
+    model.options.set({ output_flag: false, mip_rel_gap: 0.01, presolve: "on" });
+    const stages = stagesFor(b, t, req);
+    let last: Float64Array | null = null;
+    if (req.warmStart && b.integer) {
+      const idx: number[] = [];
+      const val: number[] = [];
+      for (const [id, g] of req.warmStart) {
+        const yi = b.y.get(id);
+        if (yi !== undefined) {
+          idx.push(yi);
+          val.push(g > 0 ? 1 : 0);
+        }
+      }
+      if (idx.length) {
+        const order = idx.map((v, i) => [v, val[i]!] as const).sort((a, b2) => a[0] - b2[0]);
+        model.setSolution({ indices: order.map((o) => o[0]), values: order.map((o) => o[1]) });
+      }
+    }
+    const perStage = Math.max(0.3, limit / stages.length);
+    let ok = false;
+    for (const st of stages) {
+      const s0 = performance.now();
+      let terms = st.terms;
+      if (st.name === "balanced") {
+        // minimize the maximum normalized shortfall: m ≥ s_n for all n
+        model.addCol(0, 0, 1, { indices: [], values: [] });
+        const m = model.getDimensions().numCols - 1;
+        for (const s of b.slackBy.values()) model.addRow(-highs.infinity, 0, { indices: [Math.min(s, m), Math.max(s, m)], values: s < m ? [1, -1] : [-1, 1] });
+        terms = [[m, 1]];
+      }
+      if (!terms.length) continue;
+      const cost = new Float64Array(model.getDimensions().numCols);
+      for (const [c, w] of terms) cost[c] += w;
+      model.changeColsCost({ kind: "range", from: 0, to: cost.length - 1 }, cost);
+      model.options.set({ time_limit: perStage });
+      if (last) model.setSolution({ colValue: padTo(last, cost.length) });
+      const r = model.run();
+      const statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);
+      const sol = model.getSolution();
+      const hasSol = model.info.get("primal_solution_status") === 2;
+      stagesOut.push({ name: st.name, objective: hasSol ? model.getObjectiveValue() : NaN, ms: Math.round(performance.now() - s0), status: statusName });
+      if (!hasSol) {
+        if (!last) break;
+        continue;
+      }
+      ok = true;
+      last = sol.colValue;
+      // Lock this stage: objective ≤ opt + tolerance
+      if (st.name !== "preferences") {
+        const opt = model.getObjectiveValue();
+        const entries = new Map<number, number>();
+        for (const [c, w] of terms) entries.set(c, (entries.get(c) ?? 0) + w);
+        const sorted = [...entries.entries()].sort((a, b2) => a[0] - b2[0]);
+        model.addRow(-highs.infinity, opt + Math.max(st.absTol, Math.abs(opt) * st.relTol), { indices: sorted.map((e) => e[0]), values: sorted.map((e) => e[1]) });
+      }
+    }
+    const amounts: Array<[string, number]> = last ? b.foods.map((f) => [f.id, Math.max(0, last![b.x.get(f.id)!]!)]) : [];
+    return { amounts, stages: stagesOut, ok };
+  } finally {
+    model.dispose();
+  }
+}
+
+function padTo(v: Float64Array, n: number): Float64Array {
+  if (v.length === n) return v;
+  const out = new Float64Array(n);
+  out.set(v.subarray(0, Math.min(v.length, n)));
+  return out;
+}
+
+function emptyBlueprint(req: PlanRequest, t: Targets, t0: number): Blueprint {
+  return {
+    status: "infeasible",
+    period: req.profile.budget.period,
+    weeks: t.weeks,
+    items: [],
+    totals: { cost: 0, checkoutCost: 0, kcal: 0, proteinG: 0, carbG: 0, fatG: 0, satFatG: 0 },
+    coverage: [],
+    targetsMet: 0,
+    targetsCounted: t.nutrients.filter((n) => n.counted).length,
+    plantsCount: 0,
+    plants: [],
+    budget: req.profile.budget.amount,
+    templateDrift: {},
+    solveMs: Math.round(performance.now() - t0),
+    stages: [],
+  };
+}
+
+export function coverageFor(t: Targets, foods: Food[], gramsPerDay: Map<string, number>): CoverageRow[] {
+  return t.nutrients.map((nt) => {
+    let amount = 0;
+    for (const f of foods) amount += ((gramsPerDay.get(f.id) ?? 0) * f.per100g[nt.nutrient]) / 100;
+    let status: CoverageRow["status"] = "met";
+    if (nt.coveredBySupplement) status = "covered_by_supplement";
+    else if (nt.max !== undefined && amount > nt.max * 1.001) status = "over";
+    else if (nt.min !== undefined && amount < nt.min * 0.995) status = nt.basis === "AI" ? "below_ai" : "short";
+    const pct = nt.min ? amount / nt.min : nt.max ? amount / nt.max : 1;
+    return { nutrient: nt.nutrient, amount, target: nt, status, pct };
+  });
+}
+
+function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>, r: RunResult, t0: number): Blueprint {
+  if (!r.ok) return emptyBlueprint(req, t, t0);
+  const days = t.weeks * 7;
+  const grams = new Map(r.amounts.filter(([, g]) => g > 0.5));
+  const items: BlueprintItem[] = [];
+  for (const f of foods) {
+    const g = grams.get(f.id);
+    if (!g) continue;
+    const pr = prices.get(f.id)!;
+    const gramsPeriod = g * days;
+    items.push({
+      foodId: f.id,
+      gramsPerDay: g,
+      gramsPeriod,
+      displayQty: displayQuantity(f, gramsPeriod),
+      cost: gramsPeriod * pr.perGram,
+      checkoutCost: checkoutCost(f, gramsPeriod, pr),
+      priceSource: pr.source,
+    });
+  }
+  items.sort((a, b) => b.cost - a.cost);
+  const sum = (n: NutrientId) => foods.reduce((s, f) => s + ((grams.get(f.id) ?? 0) * f.per100g[n]) / 100, 0);
+  const coverage = coverageFor(t, foods, grams);
+  const counted = coverage.filter((c) => c.target.counted);
+  const plantKeys = [...new Set(foods.filter((f) => grams.has(f.id) && f.tags.plantKey).map((f) => f.tags.plantKey!))];
+  const drift: Blueprint["templateDrift"] = {};
+  if (req.template) {
+    for (const [g, target] of Object.entries(req.template.daily) as Array<[TemplateGroupId, number]>) {
+      if (!(target > 0)) continue;
+      const actual = foods.reduce((s, f) => s + ((grams.get(f.id) ?? 0) * (f.equiv[g] ?? 0)) / 100, 0);
+      drift[g] = { actual, target, ratio: actual / target };
+    }
+  }
+  const approx = r.stages.some((s) => s.status === "timeLimit");
+  return {
+    status: req.fixedSet || approx ? "approximate" : "optimal",
+    period: req.profile.budget.period,
+    weeks: t.weeks,
+    items,
+    totals: {
+      cost: items.reduce((s, i) => s + i.cost, 0),
+      checkoutCost: items.reduce((s, i) => s + i.checkoutCost, 0),
+      kcal: sum("energy_kcal"),
+      proteinG: sum("protein_g"),
+      carbG: sum("carb_g"),
+      fatG: sum("fat_g"),
+      satFatG: sum("satfat_g"),
+    },
+    coverage,
+    targetsMet: counted.filter((c) => c.status === "met" || c.status === "covered_by_supplement").length,
+    targetsCounted: counted.length,
+    plantsCount: plantKeys.length,
+    plants: plantKeys,
+    budget: req.profile.budget.amount,
+    ...(req.template ? { templateId: req.template.templateId } : {}),
+    templateDrift: drift,
+    solveMs: Math.round(performance.now() - t0),
+    stages: r.stages,
+  };
+}
+
+export { PLANT_BASED };

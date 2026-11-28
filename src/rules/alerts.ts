@@ -1,0 +1,145 @@
+/**
+ * Alert catalog (SPEC §6) and the severity/aggregation rules (§6.1).
+ * Conditions are typed predicates over the plan context; every alert lists its citations.
+ */
+import type { Food, NutrientId } from "../data/schema";
+import type { Blueprint, Profile, Targets } from "../engine/types";
+import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
+
+export interface AlertContext {
+  profile: Profile;
+  blueprint: Blueprint;
+  targets: Pick<Targets, "kcalBasket" | "carbPct" | "fatPct">;
+  foods: Map<string, Food>;
+  /** Optional cause per short nutrient from the explainer (§5.6). */
+  causes?: Partial<Record<NutrientId, string>>;
+}
+
+export type Severity = "warning" | "caution" | "info";
+
+export interface FiredAlert {
+  id: string;
+  category: "A" | "B" | "C" | "D" | "E" | "F" | "scope";
+  severity: Severity;
+  enforced?: boolean;
+  aggregate?: string;
+  title: string;
+  message: string;
+  citationIds: string[];
+  action?: { label: string; op: "showTradeoffs" | "lockFood" | "addSupplement"; arg?: string };
+  children?: FiredAlert[];
+}
+
+const pregnantLike = (p: Profile) => p.lifeStage !== "none" || p.couldBecomePregnant === true;
+const plantBased = (p: Profile) => p.eatingPattern === "vegan" || p.eatingPattern === "vegetarian";
+const inPlan = (c: AlertContext, pred: (f: Food) => boolean) => c.blueprint.items.some((i) => { const f = c.foods.get(i.foodId); return f ? pred(f) : false; });
+const PATTERN_NOUN: Record<Profile["eatingPattern"], string> = { omnivore: "omnivore", pescatarian: "pescatarian", vegetarian: "vegetarian", vegan: "vegan" };
+
+export function evaluateAlerts(c: AlertContext): FiredAlert[] {
+  const p = c.profile;
+  const out: FiredAlert[] = [];
+  const add = (a: FiredAlert) => out.push(a.enforced ? { ...a, severity: "info" } : a);
+  const agg = `pattern:${p.eatingPattern}`;
+
+  // A: shortfalls (counted, not covered by a supplement)
+  for (const row of c.blueprint.coverage) {
+    if (!row.target.counted || (row.status !== "short" && row.status !== "below_ai")) continue;
+    const label = NUTRIENT_LABEL[row.nutrient];
+    const pct = Math.round(row.pct * 100);
+    const title = row.status === "below_ai" ? `${label} below the Adequate Intake (${pct}%)` : `${label} at ${pct}% of target`;
+    const cause = c.causes?.[row.nutrient];
+    add({
+      id: "infeasible.nutrient", category: "A", severity: "warning", title,
+      message: cause ?? `${formatAmount(row.nutrient, row.amount)} of ${formatAmount(row.nutrient, row.target.min ?? 0)} a day.`,
+      citationIds: ["nasem-dri"], action: { label: "See trade-offs", op: "showTradeoffs" },
+    });
+  }
+  // B: near upper limits
+  for (const row of c.blueprint.coverage) {
+    const max = row.target.max;
+    if (max === undefined || row.amount <= 0.9 * max) continue;
+    add({ id: "ul.near", category: "B", severity: "caution", title: `${NUTRIENT_LABEL[row.nutrient]} ${formatAmount(row.nutrient, row.amount)} of ${formatAmount(row.nutrient, max)}`, message: row.nutrient === "sodium_mg" ? "Close to the daily limit, mostly from canned and packaged foods. Rinsing canned beans lowers it." : "Close to the safe upper limit.", citationIds: row.nutrient === "sodium_mg" ? ["nasem-sodium-2019"] : ["nasem-dri"] });
+  }
+  if (p.supplements.length) add({ id: "ul.supplement", category: "B", severity: "info", title: "Your supplements count toward upper limits", message: "Kirby doesn't know your dose. Check the label so food plus supplement stays under the safe upper limit.", citationIds: ["nasem-dri"] });
+
+  // B/C: fish, liver, Brazil nuts — enforced caps
+  if (pregnantLike(p) && inPlan(c, (f) => f.tags.fishMercury === "good")) add({ id: "fish.mercury.albacore", category: "C", severity: "warning", enforced: true, title: "Albacore kept to 1 serving a week", message: "FDA/EPA advice for pregnancy and breastfeeding. Light tuna, salmon and sardines are lower in mercury.", citationIds: ["fda-epa-fish"] });
+  if (pregnantLike(p) && inPlan(c, (f) => f.group === "protein" && f.tags.allergens.includes("fish"))) add({ id: "seafood.lifestage", category: "C", severity: "info", enforced: true, title: "Seafood kept to 8–12 oz a week", message: "Within FDA/EPA amounts for pregnancy and breastfeeding, from lower-mercury choices.", citationIds: ["fda-epa-fish"] });
+  if (!pregnantLike(p) && inPlan(c, (f) => f.tags.fishMercury === "avoid")) add({ id: "fish.mercury.general", category: "B", severity: "caution", title: "Rotate fish types", message: "Prefer lower-mercury choices such as salmon, sardines and light tuna.", citationIds: ["fda-epa-fish"] });
+  if (inPlan(c, (f) => f.tags.liver === true)) add({ id: "liver.vitA", category: "B", severity: "caution", enforced: true, title: "Liver kept to small portions", message: "It's very high in preformed vitamin A.", citationIds: ["nih-ods-vitamin-a"] });
+  if (inPlan(c, (f) => f.id.includes("brazil"))) add({ id: "brazilnut.selenium", category: "B", severity: "info", enforced: true, title: "Brazil nuts kept to 1–2 a day", message: "That covers your selenium without going over the upper limit.", citationIds: ["nih-ods-selenium"] });
+
+  // C: life stage
+  if (p.lifeStage === "pregnant") {
+    add({ id: "pregnancy.foodsafety", category: "C", severity: "info", title: "Foods to avoid in pregnancy are left out", message: "At home: choose pasteurized dairy, and cook fish, eggs and meat through.", citationIds: ["cdc-listeria-pregnancy"] });
+    if (!p.supplements.includes("prenatal")) add({ id: "pregnancy.folate", category: "C", severity: "info", title: "Folate needs rise in pregnancy", message: "A prenatal supplement is commonly recommended. Ask your clinician.", citationIds: ["nih-ods-folate"] });
+    if (p.eatingPattern === "vegan") add({ id: "pregnancy.vegan", category: "C", severity: "warning", title: "Vegan eating in pregnancy needs a clinician's plan", message: "Kirby's vegan guidance covers non-pregnant adults.", citationIds: ["and-vegetarian-position"] });
+  }
+
+  // D/E: eating-pattern notes (aggregated into one row)
+  const b12 = c.blueprint.coverage.find((r) => r.nutrient === "vit_b12_ug");
+  if (p.eatingPattern === "vegan" && !p.supplements.includes("b12") && b12 && b12.status !== "met" && b12.status !== "covered_by_supplement") add({ id: "vegan.b12", category: "D", severity: "warning", aggregate: agg, title: "B12 needs fortified foods or a supplement", message: "No plant food reliably supplies vitamin B12.", citationIds: ["nih-ods-b12", "and-vegetarian-position"], action: { label: "Show fortified options", op: "lockFood", arg: "fortified:vit_b12_ug" } });
+  if (plantBased(p) && !p.supplements.includes("fish_oil")) add({ id: "vegan.epa_dha", category: "D", severity: "info", aggregate: agg, title: "Long-chain omega-3s", message: "Plant ALA converts poorly to EPA/DHA; algae oil is an option.", citationIds: ["nih-ods-omega3"] });
+  if (plantBased(p)) add({ id: "plant.iron", category: "D", severity: "info", aggregate: agg, title: "Iron target raised 1.8×", message: "Pair beans and greens with vitamin C foods.", citationIds: ["nasem-dri", "nih-ods-iron"] });
+  if (p.eatingPattern === "vegan") add({ id: "vegan.iodine", category: "D", severity: "info", aggregate: agg, title: "Iodine", message: "Few plant foods supply iodine; use iodized salt. Seaweed's iodine varies widely, so Kirby counts only foods with a measured value.", citationIds: ["nih-ods-iodine"] });
+  if (plantBased(p)) add({ id: "protein.complementary", category: "E", severity: "info", aggregate: agg, title: "Mix your proteins over the day", message: "Eat a mix of legumes, grains, nuts and seeds over the day; they don't need to be combined in the same meal.", citationIds: ["and-vegetarian-position"] });
+
+  // E: pairing
+  const share = (n: NutrientId) => {
+    const total = c.blueprint.coverage.find((r) => r.nutrient === n)?.amount ?? 0;
+    if (!total) return 0;
+    return Math.max(0, ...c.blueprint.items.map((i) => { const f = c.foods.get(i.foodId); return f ? (i.gramsPerDay * f.per100g[n]) / 100 / total : 0; }));
+  };
+  if (share("iron_mg") > 0.3 && share("calcium_mg") > 0.3) add({ id: "iron.calcium.timing", category: "E", severity: "info", title: "Space calcium and iron apart", message: "Calcium can reduce iron absorption; space them apart when you can.", citationIds: ["nih-ods-iron"] });
+
+  // B: AMDR (actual split)
+  const kcal = c.blueprint.totals.kcal || 1;
+  const carb = (4 * c.blueprint.totals.carbG) / kcal;
+  const fat = (9 * c.blueprint.totals.fatG) / kcal;
+  if (c.blueprint.items.length && (carb < 0.45 || carb > 0.65 || fat < 0.2 || fat > 0.35)) add({ id: "macro.outside_amdr", category: "B", severity: "info", title: "Outside the typical carb/fat range", message: "This split is outside the typical range (AMDR). Here's what that means.", citationIds: ["nasem-dri"] });
+
+  // Allergen cross-contact, scope, perishables
+  if (p.allergens.length) add({ id: "allergen.crosscontact", category: "C", severity: "info", title: "Check labels for 'may contain'", message: "Kirby can't see cross-contact on packaging.", citationIds: ["fda-falcpa"] });
+  if (p.managesCondition) add({ id: "scope.condition", category: "scope", severity: "info", title: "A general plan, not condition-specific", message: "Kirby can't account for health conditions or medications. Please check this list with your clinician or a registered dietitian.", citationIds: [] });
+  const days = c.blueprint.weeks * 7;
+  if (days > 7) {
+    for (const i of c.blueprint.items) {
+      const f = c.foods.get(i.foodId);
+      if (f && f.perishability.shelfDays < days) {
+        add({ id: "perishable.period", category: "F", severity: "info", aggregate: "perishables", title: `Buy ${f.name.split(",")[0]} weekly`, message: f.perishability.frozenAltId ? "Or use the frozen version." : "It won't keep for the whole period.", citationIds: [] });
+      }
+    }
+  }
+  return out;
+}
+
+const SEVERITY_ORDER: Record<Severity, number> = { warning: 0, caution: 1, info: 2 };
+
+/** Aggregate alerts sharing a key into one row and sort by severity (§6.1). */
+export function groupAlerts(alerts: FiredAlert[], pattern?: Profile["eatingPattern"]): FiredAlert[] {
+  const rows: FiredAlert[] = [];
+  const groups = new Map<string, FiredAlert[]>();
+  for (const a of alerts) {
+    if (!a.aggregate) rows.push(a);
+    else groups.set(a.aggregate, [...(groups.get(a.aggregate) ?? []), a]);
+  }
+  for (const [key, list] of groups) {
+    if (list.length === 1) {
+      rows.push(list[0]!);
+      continue;
+    }
+    const sev = list.map((a) => a.severity).sort((a, b) => SEVERITY_ORDER[a] - SEVERITY_ORDER[b])[0]!;
+    const noun = key.startsWith("pattern:") ? PATTERN_NOUN[(key.slice(8) as Profile["eatingPattern"]) ?? pattern ?? "omnivore"] : null;
+    rows.push({
+      id: `group.${key}`,
+      category: "D",
+      severity: sev,
+      aggregate: key,
+      title: noun ? `${list.length} things to know as a ${noun}` : `${list.length} foods to buy weekly`,
+      message: list.map((a) => a.title).join(" · "),
+      citationIds: [...new Set(list.flatMap((a) => a.citationIds))],
+      children: list,
+    });
+  }
+  return rows.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+}

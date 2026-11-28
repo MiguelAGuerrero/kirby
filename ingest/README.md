@@ -24,7 +24,7 @@ data/raw/…  ──ingest/adapters/*──►  data/canonical/<kind>.json  ─�
 |---|---|---|---|
 | nutrients (+ portions) | `usda.fdc.sr-legacy.2018-04` | `data/raw/fdc-sr-legacy/2018-04/*.csv`, `source.json` | Filtered to curated fdcIds and Kirby-tracked nutrients; `source.json` holds the upstream zip sha256. `--refresh` downloads the zip to `data/.download/` (gitignored), unzips with fflate, re-filters. EPA (629) + DHA (621) g → `epa_dha_mg`. Absent nutrients → 0 and are listed in `record.missing` and the provenance locator. |
 | pattern-table | `usda.dga.2020-2025.food-patterns` | `data/raw/dga-2020-2025/appendix3.yaml` | Hand transcription of Tables A3-2/A3-4/A3-5, cells exactly as printed. All mapping (ranges → midpoint, eggs, legumes, nuts/soy split) is in the adapter. |
-| dri | `nasem.dri.summary` | `data/raw/dri-nasem/summary/dri.yaml` | Each value names its source: DGA Appendix 1 (verified) or `recalled`. Supplement-only ULs become `ulNote` with no applied `ul`. |
+| dri | `nasem.dri.summary` | `data/raw/dri-nasem/summary/dri.yaml` | Each value names its source: DGA Appendix 1 (verified) or `recalled`. Supplement-only ULs become `ulNote` with no applied `ul`. Child groups (`c4_8`, `m/f9_13`, `m/f14_18`) are never matched by `all` or `m*`/`f*` and must be named; a part with adult values but a missing child group fails the build. |
 
 ## Adding or swapping an adapter
 

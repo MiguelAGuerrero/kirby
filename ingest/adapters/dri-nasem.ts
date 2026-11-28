@@ -1,5 +1,5 @@
 /**
- * National Academies Dietary Reference Intakes for adults 19+, pregnancy and lactation.
+ * National Academies Dietary Reference Intakes for children 4-18, adults 19+, pregnancy and lactation (19-50).
  *
  * Raw snapshot: data/raw/dri-nasem/summary/dri.yaml — a transcription where every value names its source:
  *  - "dga-a1": RDA/AI/CDRR values as printed in DGA 2020-2025 Appendix 1 (Tables A1-2/3/4), which reproduce the
@@ -9,6 +9,9 @@
  *
  * Group keys in the YAML: an exact DRI group ("m19_30"), a space-separated list ("m71p f71p"),
  * a prefix wildcard ("m*", "f*", "preg*", "lact*") or "all". More specific keys win.
+ * "all" and the wildcards cover adult groups (19+, pregnancy, lactation) only: child groups (CHILD_GROUPS) must be
+ * named explicitly, and a part with adult values but no value for some child group is an error, so adult values
+ * never leak into children's targets.
  */
 import { basename } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -18,17 +21,24 @@ import { weakestStatus, type Canonical, type Provenance, type RawFile, type Sour
 
 export const DRI_DIR = "data/raw/dri-nasem/summary";
 
+/** DRI groups under 19. Never matched by "all" or a prefix wildcard. */
+export const CHILD_GROUPS = ["c4_8", "m9_13", "f9_13", "m14_18", "f14_18"] as const satisfies readonly DriGroup[];
+const isChild = (g: DriGroup) => (CHILD_GROUPS as readonly DriGroup[]).includes(g);
+
 type Status = Provenance["status"];
 interface SourceDef {
   citationIds: string[];
   status: Status;
   retrievedAt: string;
   locator?: string;
-  tables?: { adult: string; preg: string; lact: string };
+  /** child: may contain "{page}", filled from the part's `page`. */
+  tables?: { adult: string; preg: string; lact: string; child?: string };
 }
 interface Part {
   source: string;
   values: Record<string, number>;
+  /** PDF page of this row, for a source table locator with "{page}" (child columns of DGA Table A1-2). */
+  page?: number;
   sourceUnit?: string;
   factor?: number;
   notes?: Record<string, string>;
@@ -56,15 +66,33 @@ export function valueFor(values: Record<string, number>, group: DriGroup): { val
   let best: { value: number; key: string; spec: number } | undefined;
   for (const [key, value] of Object.entries(values)) {
     for (const k of key.split(/\s+/)) {
-      const match = k === "all" || k === group || (k.endsWith("*") && group.startsWith(k.slice(0, -1)));
+      const wild = !isChild(group) && (k === "all" || (k.endsWith("*") && group.startsWith(k.slice(0, -1))));
+      const match = wild || k === group;
       if (match && (!best || specificity(k) >= best.spec)) best = { value, key, spec: specificity(k) };
     }
   }
   return best && { value: best.value, key: best.key };
 }
 
-const tableFor = (src: SourceDef, group: DriGroup) =>
-  src.tables ? (group.startsWith("preg") ? src.tables.preg : group.startsWith("lact") ? src.tables.lact : src.tables.adult) : src.locator ?? "";
+function tableFor(src: SourceDef, part: Part, group: DriGroup, where: string): string {
+  if (!src.tables) return src.locator ?? "";
+  if (group.startsWith("preg")) return src.tables.preg;
+  if (group.startsWith("lact")) return src.tables.lact;
+  if (!isChild(group)) return src.tables.adult;
+  const t = src.tables.child;
+  if (!t) throw new Error(`${where}: source "${part.source}" has no child table locator`);
+  if (!t.includes("{page}")) return t;
+  if (part.page === undefined) throw new Error(`${where}: source "${part.source}" needs a page for child groups`);
+  return t.replace("{page}", String(part.page));
+}
+
+/** A part that has adult values must name a value for every child group (wildcards don't reach them). */
+function checkChildCoverage(nutrient: string, label: string, part: Part | undefined) {
+  if (!part) return;
+  const hasAdult = DRI_GROUPS.some((g) => !isChild(g) && valueFor(part.values, g));
+  const missing = CHILD_GROUPS.filter((g) => !valueFor(part.values, g));
+  if (hasAdult && missing.length) throw new Error(`${nutrient} ${label}: no value for child group(s) ${missing.join(", ")}`);
+}
 
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
 
@@ -83,6 +111,8 @@ function normalizeDri(raw: DriRaw, edition: string): Canonical<DriRow>[] {
     if (!s) throw new Error(`${raw.nutrient}: unknown source "${p.source}"`);
     return s;
   };
+  checkChildCoverage(raw.nutrient, "min", raw.def.min);
+  checkChildCoverage(raw.nutrient, "UL", raw.def.ul);
   for (const group of DRI_GROUPS) {
     const statuses: Status[] = [];
     const locs: string[] = [];
@@ -100,7 +130,7 @@ function normalizeDri(raw: DriRaw, edition: string): Canonical<DriRow>[] {
       retrieved.push(s.retrievedAt);
       const note = part.notes?.[group] ? ` (${part.notes[group]})` : "";
       const conv = part.factor ? ` [${fmt(v.value)} ${part.sourceUnit} × ${part.factor}]` : "";
-      locs.push(`${label} [${status}]: ${tableFor(s, group)}${note}${conv}`);
+      locs.push(`${label} [${status}]: ${tableFor(s, part, group, `${raw.nutrient} ${label} ${group}`)}${note}${conv}`);
       return converted;
     };
     const min = resolve(raw.def.min, "min");

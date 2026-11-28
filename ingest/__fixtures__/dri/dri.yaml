@@ -7,6 +7,7 @@ sources:
       adult: "DGA 2020-2025 Appendix 1, Table A1-2, pp. 133-134"
       preg: "DGA 2020-2025 Appendix 1, Table A1-3, pp. 135-136"
       lact: "DGA 2020-2025 Appendix 1, Table A1-4, pp. 137-138"
+      child: "DGA 2020-2025 Table A1-2, PDF page {page}"
   recalled:
     citationIds: [nasem-dri]
     status: recalled
@@ -15,19 +16,19 @@ sources:
 nutrients:
   calcium_mg:
     basis: RDA
-    min: { source: dga-a1, values: { all: 1000, f51_70: 1200, f71p: 1200, m71p: 1200 }, notes: { m71p: "footnote b" } }
-    ul: { source: recalled, values: { all: 2500, "m51_70 m71p f51_70 f71p": 2000 } }
+    min: { source: dga-a1, page: 146, values: { all: 1000, f51_70: 1200, f71p: 1200, m71p: 1200, c4_8: 1000, "m9_13 f9_13 m14_18 f14_18": 1300 }, notes: { m71p: "footnote b" } }
+    ul: { source: recalled, values: { all: 2500, "m51_70 m71p f51_70 f71p": 2000, c4_8: 2500, "m9_13 f9_13 m14_18 f14_18": 3000 } }
   vit_d_ug:
     basis: RDA
-    min: { source: dga-a1, sourceUnit: IU, factor: 0.025, values: { all: 600, "m71p f71p": 800 } }
-    ul: { source: recalled, values: { all: 100 } }
+    min: { source: dga-a1, page: 147, sourceUnit: IU, factor: 0.025, values: { all: 600, "m71p f71p": 800, "c4_8 m9_13 f9_13 m14_18 f14_18": 600 } }
+    ul: { source: recalled, values: { all: 100, c4_8: 75, "m9_13 f9_13 m14_18 f14_18": 100 } }
   folate_ug:
     basis: RDA
-    min: { source: dga-a1, values: { all: 400, "preg*": 600, "lact*": 500 } }
-    ul: { source: recalled, values: { all: 1000 }, appliesTo: "folic acid from supplements and fortified foods" }
+    min: { source: dga-a1, page: 147, values: { all: 400, "preg*": 600, "lact*": 500, c4_8: 200, "m9_13 f9_13": 300, "m14_18 f14_18": 400 } }
+    ul: { source: recalled, values: { all: 1000, c4_8: 400, "m9_13 f9_13": 600, "m14_18 f14_18": 800 }, appliesTo: "folic acid from supplements and fortified foods" }
   sodium_mg:
     basis: CDRR
-    ul: { source: dga-a1, values: { all: 2300 } }
+    ul: { source: dga-a1, page: 146, values: { all: 2300, c4_8: 1500, "m9_13 f9_13": 1800, "m14_18 f14_18": 2300 } }
   copper_mg:
     basis: RDA
-    min: { source: recalled, values: { all: 0.9, "preg*": 1.0, "lact*": 1.3 } }
+    min: { source: recalled, values: { all: 0.9, "preg*": 1.0, "lact*": 1.3, c4_8: 0.44, "m9_13 f9_13": 0.7, "m14_18 f14_18": 0.89 } }

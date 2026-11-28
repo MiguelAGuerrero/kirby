@@ -67,5 +67,5 @@ servings → cup/oz-eq factors, each with its own provenance) and one line in `d
 - The vitamin A UL (3,000 µg adults) applies to preformed vitamin A only; Kirby's `vit_a_ug` is RAE, so on `vit_a_ug` it
   is a `ulNote` (not applied) and it is enforced as the `ul` of `retinol_ug` (FDC 319). Likewise the folate UL applies to
   folic acid only: `ulNote` on `folate_ug` (DFE), `ul` on `folic_acid_ug` (FDC 431). Both rows have no minimum.
-- Iodine: SR Legacy has none; 49 of 92 foods have a value from the iodine database (`data/iodine-map.yaml`), the rest are
+- Iodine: SR Legacy has none; 52 of 95 foods have a value from the iodine database (`data/iodine-map.yaml`), the rest are
   0. Many database foods are cooked while Kirby's are raw or dry; no yield conversion is applied, so those stay unmapped.

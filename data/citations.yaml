@@ -48,7 +48,7 @@ citations:
     claimType: method
     verified: true
     claim: "Release 4.0 gives mean iodine per 100 g (with SD, range and sample size) for 478 foods analyzed by ICP-MS from USDA samples and the FDA Total Diet Study, mostly collected in 2016 or later, with SR Legacy NDB numbers for many foods."
-    caveat: "Downloaded 2026-11-28 from the ARS iodine page (zip sha256 bf8eab1c…77c2eb); the per-100 g sheet is snapshotted as CSV in data/raw/usda-iodine/release-4. Kirby maps 49 of its 92 foods (30 by NDB number, 19 by description, see data/iodine-map.yaml); the rest have iodine 0 (no value in the same state)."
+    caveat: "Downloaded 2026-11-28 from the ARS iodine page (zip sha256 bf8eab1c…77c2eb); the per-100 g sheet is snapshotted as CSV in data/raw/usda-iodine/release-4. Kirby maps 52 of its 95 foods (30 by NDB number, 22 by description, see data/iodine-map.yaml); the rest have iodine 0 (no value in the same state)."
   - id: fsis-foodkeeper
     title: "FoodKeeper data (FSIS FoodKeeper app dataset)"
     org: USDA Food Safety and Inspection Service

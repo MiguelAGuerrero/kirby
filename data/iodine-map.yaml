@@ -91,6 +91,8 @@ foods:
   zucchini: { unmapped: "only boiled in the database (DB_ID 205); Kirby's food is raw" }
   cucumber: { dbId: 79, match: description, note: "cucumber, raw: the database food is peeled; Kirby's is with peel" } # Cucumber, peeled, raw: 0.5
   mushrooms-white: { dbId: 141, match: ndb } # SR 11260 → Mushrooms, raw: 0.3
+  mushrooms-white-uv: { dbId: 141, match: description, note: "the database's raw mushrooms list SR 11260 (white, not UV-exposed); same species and state, UV exposure raises vitamin D only" } # Mushrooms, raw: 0.3
+  mushrooms-crimini-uv: { dbId: 141, match: description, note: "the database's raw mushrooms list SR 11260 (white); crimini are the same species (Agaricus bisporus), raw; UV exposure raises vitamin D only" } # Mushrooms, raw: 0.3
   avocado: { dbId: 67, match: description, note: "avocado, raw: the database lists SR 09037 (all commercial varieties); Kirby's is SR 09038 (California)" } # Avocado, raw: 0.2
   bananas: { dbId: 56, match: ndb } # SR 09040 → Banana, raw: 0.2
   apples: { dbId: 54, match: ndb } # SR 09003 → Apple, red, with peel, raw: 0.1
@@ -100,6 +102,7 @@ foods:
   raisins: { dbId: 66, match: ndb } # SR 09298 → Raisins: 1.7
   grapes: { dbId: 63, match: ndb } # SR 09132 → Grapes, seedless, red/green, raw: 0.4
   peaches-canned: { unmapped: "the database's canned peaches are in syrup (DB_ID 345); Kirby's are juice pack" }
+  orange-juice-fortified: { dbId: 174, match: description, note: "the database's bottled/carton orange juice (it lists SR 09207, canned unsweetened); Kirby's is chilled carton juice with added calcium and vitamin D (SR 09210). Wide spread in the database (1.6-24.2, n 10)" } # Juice, orange, bottle/carton: 8.5
   olive-oil: { dbId: 182, match: ndb } # SR 04053 → Oil, olive: 0.2
   canola-oil: { unmapped: "no canola oil in the database (DB_ID 183 \"Oil, vegetable\" lists SR 04044, soybean oil)" }
   butter: { dbId: 91, match: ndb } # SR 01001 → Butter, salted: 4.6

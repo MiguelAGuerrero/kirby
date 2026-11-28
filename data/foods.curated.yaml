@@ -359,6 +359,16 @@ foods:
       units: [["8-oz package", 227, package]], refuse: 3, caps: [35, 300], shelf: 5,
       pat: all, allergens: [], plantKey: mushroom, eq: { veg_other: 70 }, eqNote: "FDC 1 cup pieces = 70 g",
       price: [2.29, "8-oz package"] }
+  - { id: mushrooms-white-uv, name: "Mushrooms, white, UV-exposed (high in vitamin D)", fdcId: 169376, group: vegetable,
+      units: [["8-oz package", 227, package]], refuse: 3, caps: [35, 150], shelf: 5,
+      pat: all, allergens: [], plantKey: mushroom, fortified: [vit_d_ug],
+      eq: { veg_other: 70 }, eqNote: "FDC 1 cup pieces or slices = 70 g; vitamin D comes from UV exposure, so maxGPerDay is held to about 2 cups",
+      price: [2.79, "8-oz package"] }
+  - { id: mushrooms-crimini-uv, name: "Mushrooms, baby bella, UV-exposed (high in vitamin D)", fdcId: 168557, group: vegetable,
+      units: [["8-oz package", 227, package]], refuse: 3, caps: [35, 150], shelf: 5,
+      pat: all, allergens: [], plantKey: mushroom, fortified: [vit_d_ug],
+      eq: { veg_other: 72 }, eqNote: "FDC 1 cup sliced = 72 g; vitamin D comes from UV exposure, so maxGPerDay is held to about 2 cups",
+      price: [3.29, "8-oz package"] }
   - { id: avocado, name: "Avocado, Hass", fdcId: 171706, group: vegetable,
       units: [[avocado, 200, item]], refuse: 32, caps: [50, 200], shelf: 4,
       pat: all, allergens: [], plantKey: avocado, eq: { veg_other: 150 }, eqStatus: estimate, eqNote: "1 cup cubed ≈ 150 g (FDC: fruit without skin and seed = 136 g)",
@@ -397,6 +407,11 @@ foods:
       units: [["15-oz can", 425, package]], refuse: 0, caps: [100, 400], shelf: 730,
       pat: all, allergens: [], plantKey: peach, eq: { fruit: 250 }, eqNote: "FDC 1 cup = 250 g (fruit and juice)",
       price: [1.49, "15-oz can"] }
+  - { id: orange-juice-fortified, name: "Orange juice, with added calcium and vitamin D", fdcId: 169101, group: fruit,
+      units: [["52-oz carton", 1617, volume]], refuse: 0, caps: [124, 249], shelf: 7,
+      pat: all, allergens: [], plantKey: orange, fortified: [calcium_mg, vit_d_ug],
+      eq: { fruit: 249 }, eqNote: "100% juice counts as fruit (DGA), but at least half of fruit should be whole fruit, so maxGPerDay is 1 cup; FDC 1 cup = 249 g, 1 fl oz = 31.1 g; no added sugar",
+      price: [3.99, "52-oz carton"] }
 
   # ---------------- fats and oils ----------------
   - { id: olive-oil, name: "Olive oil", fdcId: 171413, group: fat-oil,

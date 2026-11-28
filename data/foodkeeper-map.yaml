@@ -103,6 +103,8 @@ foods:
   zucchini: { product: 547, fk: "Zucchini, fresh, whole", storage: fridge, why: "specific zucchini row: fridge 1 week (summer squash 302: 4-5 days)" }
   cucumber: { product: 283, fk: "Cucumbers", storage: fridge, why: "fridge 4-6 days, freezing not recommended" }
   mushrooms-white: { product: 292, fk: "Mushrooms", storage: fridge, why: "fresh mushrooms: fridge 3-7 days" }
+  mushrooms-white-uv: { product: 292, fk: "Mushrooms", storage: fridge, why: "fresh mushrooms (UV exposure doesn't change storage): fridge 3-7 days" }
+  mushrooms-crimini-uv: { product: 292, fk: "Mushrooms", storage: fridge, why: "fresh mushrooms (UV exposure doesn't change storage): fridge 3-7 days" }
   avocado: { product: 250, fk: "Avocados", storage: pantry, shelfDays: 4, why: "ripens on the counter ('When Ripe', no day count), then fridge 3-4 days; kept the curated 4 days. Freezing not recommended" }
   # ---------------- fruit ----------------
   bananas: { product: 251, fk: "Bananas", storage: pantry, shelfDays: 5, why: "counter until ripe ('When Ripe', no day count; fridge 3 days once ripe); kept the curated 5 days. Freezer 2-3 months" }
@@ -113,6 +115,7 @@ foods:
   raisins: { product: 379, fk: "Fruits, dried, raisins", storage: pantry, why: "dried fruit: pantry 6 months" }
   grapes: { product: 261, fk: "Grapes", storage: fridge, why: "fridge 1 week (counter 1 day), freezer 1 month" }
   peaches-canned: { product: 373, fk: "Canned goods, high acid", storage: pantry, why: "canned fruit is high-acid canned goods: unopened 12-18 months" }
+  orange-juice-fortified: { unmapped: true, why: "the matching product, 455 'Orange juice, commercially packaged carton', has only a freezer range in the v128 mirror (no refrigerator range), so it can't set a fridge shelfDays; kept the curated 7 days, the same after-opening planning value as milk and soy milk" }
   # ---------------- fats and oils ----------------
   olive-oil: { product: 227, fk: "Oils, olive or vegetable", storage: pantry, why: "olive oil: pantry 6-12 months" }
   canola-oil: { product: 520, fk: "Canola oil", storage: pantry, why: "exact product: pantry 1 year" }

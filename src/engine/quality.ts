@@ -46,11 +46,14 @@ export function hei2020(grams: Grams, foods: Map<string, Food>): HeiResult {
   const protein = (e.meat_poultry ?? 0) + (e.eggs ?? 0) + (e.seafood ?? 0) + (e.nuts_seeds ?? 0) + (e.soy ?? 0) + legumeOz;
   const seaPlant = (e.seafood ?? 0) + (e.nuts_seeds ?? 0) + (e.soy ?? 0) + legumeOz;
   const fruit = e.fruit ?? 0;
+  // HEI "Whole fruits" excludes 100% juice (it still counts toward Total fruits).
+  let juice = 0;
+  for (const [id, g] of grams) { const f = foods.get(id); if (f && id.includes("juice")) juice += (g * (f.equiv.fruit ?? 0)) / 100; }
   const pufaMufa = Math.max(0, t.fat - t.sat);
   const faRatio = t.sat > 0 ? pufaMufa / t.sat : 10;
   const components = [
     { name: "Total fruits", score: linear(per(fruit), 0, 0.8, 5), max: 5 },
-    { name: "Whole fruits", score: linear(per(fruit), 0, 0.4, 5), max: 5 },
+    { name: "Whole fruits", score: linear(per(fruit - juice), 0, 0.4, 5), max: 5 },
     { name: "Total vegetables", score: linear(per(veg), 0, 1.1, 5), max: 5 },
     { name: "Greens and beans", score: linear(per(greensBeans), 0, 0.2, 5), max: 5 },
     { name: "Whole grains", score: linear(per(e.grain_whole), 0, 1.5, 10), max: 10 },

@@ -7,7 +7,7 @@ test.describe("report", () => {
     await onboard(page, { budget: 70 });
     const glance = page.getByRole("region", { name: "At a glance" });
     await expect(glance.getByText(/ of \$70\.00 \/ week/)).toBeVisible();
-    await expect(glance.getByText(/at checkout/)).toBeVisible();
+    await expect(glance.getByText(/First trip ≈ \$[\d.]+ in whole packages/)).toBeVisible();
     await page.getByRole("tab", { name: "Nutrients" }).click();
     await expect(page.getByText(/Needs attention/)).toBeVisible();
     await page.getByRole("button", { name: /targets met/ }).click();

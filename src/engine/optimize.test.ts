@@ -66,7 +66,7 @@ describe("plan (default mode)", () => {
     for (const i of bp.items) {
       const f = FIXTURE_FOODS.find((x) => x.id === i.foodId)!;
       expect(i.gramsPerDay).toBeLessThanOrEqual(f.caps.maxGPerDay + 0.01);
-      expect(i.gramsPerDay).toBeGreaterThanOrEqual(f.caps.minServingG - 0.01);
+      expect(i.gramsPerDay).toBeGreaterThanOrEqual((f.caps.minServingG * 2) / 7 - 0.01);
       if (f.caps.maxGPerWeek) expect(i.gramsPerDay * 7).toBeLessThanOrEqual(f.caps.maxGPerWeek + 0.1);
     }
   });
@@ -78,6 +78,14 @@ describe("plan (default mode)", () => {
     expect(microsFirst.totals.cost).toBeLessThanOrEqual(28.01);
     expect(proteinFirst.totals.proteinG).toBeGreaterThanOrEqual(microsFirst.totals.proteinG - 0.5);
     expect(proteinFirst.totals.proteinG / 128).toBeGreaterThan(0.93);
+  });
+  it("lets weekly foods (e.g. fish 2× a week) in under a tight seafood cap", async () => {
+    const preg = defaultProfile({ ageYears: 32, sex: "female", heightCm: 165, weightKg: 65, lifeStage: "pregnant", trimester: 2, eatingPattern: "pescatarian", budget: { amount: 80, period: "weekly" } });
+    const bp = await plan({ profile: preg, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
+    const fishG = bp.items.filter((i) => FIXTURE_FOODS.find((f) => f.id === i.foodId)!.tags.allergens.includes("fish")).reduce((s, i) => s + i.gramsPerDay * 7, 0);
+    expect(fishG).toBeGreaterThan(0);
+    expect(fishG).toBeLessThanOrEqual(340 + 1);
+    expect(bp.coverage.find((c) => c.nutrient === "epa_dha_mg")!.status).toBe("met");
   });
   it("scales period amounts and costs for monthly plans", async () => {
     const m = await plan({ profile: { ...lifter, budget: { amount: 300, period: "monthly" } }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });

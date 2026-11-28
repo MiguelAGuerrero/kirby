@@ -62,6 +62,8 @@ export interface FdcRaw {
   amounts: Record<string, number>;
   portions: Portion[];
   checksum: string;
+  /** From source.json when present in the snapshot. */
+  retrievedAt?: string;
 }
 
 function file(files: RawFile[], name: string): string {
@@ -78,10 +80,12 @@ function parseFdc(files: RawFile[]): FdcRaw[] {
   const units = new Map(parseCsv(file(files, "measure_unit.csv")).map((u) => [u.id!, u.name!]));
   const nbrById = new Map(nutrients.map((n) => [n.id!, String(n.nutrient_nbr).replace(/\.0+$/, "")]));
   const checksum = sha256(fnText);
+  const src = files.find((x) => basename(x.path) === "source.json");
+  const retrievedAt = src ? (JSON.parse(src.data.toString("utf8")) as { retrievedAt?: string }).retrievedAt : undefined;
 
   const byId = new Map<string, FdcRaw>();
   for (const f of foods) {
-    byId.set(f.fdc_id!, { fdcId: Number(f.fdc_id), description: f.description!, dataType: f.data_type!, amounts: {}, portions: [], checksum });
+    byId.set(f.fdc_id!, { fdcId: Number(f.fdc_id), description: f.description!, dataType: f.data_type!, amounts: {}, portions: [], checksum, retrievedAt });
   }
   for (const r of parseCsv(fnText)) {
     const food = byId.get(r.fdc_id!);
@@ -128,7 +132,7 @@ function normalizeFdc(raw: FdcRaw, edition: string, retrievedAt: string): Canoni
         sourceId: "usda.fdc.sr-legacy",
         edition,
         locator: `FDC SR Legacy fdcId ${raw.fdcId} "${raw.description}"` + (notes.length ? `; ${notes.join("; ")}` : ""),
-        retrievedAt,
+        retrievedAt: raw.retrievedAt ?? retrievedAt,
         rawChecksum: raw.checksum,
         status: "verified",
       },
@@ -136,7 +140,7 @@ function normalizeFdc(raw: FdcRaw, edition: string, retrievedAt: string): Canoni
   ];
 }
 
-function readSourceJson(root: string): { retrievedAt?: string } {
+function readSourceJson(root: string): { retrievedAt?: string; zipSha256?: string } {
   const p = join(root, FDC_SR_DIR, "source.json");
   return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
 }
@@ -148,7 +152,7 @@ export function makeFdcSrLegacyAdapter(retrievedAt = "unknown"): SourceAdapter<F
     kind: "nutrients",
     sourceId: "usda.fdc.sr-legacy",
     edition,
-    rawFiles: FDC_SNAPSHOT_FILES.map((f) => `${FDC_SR_DIR}/${f}`),
+    rawFiles: [...FDC_SNAPSHOT_FILES, "source.json"].map((f) => `${FDC_SR_DIR}/${f}`),
     recordSchema: NutrientProfileZ,
     parse: parseFdc,
     normalize: (raw) => normalizeFdc(raw, edition, retrievedAt),
@@ -159,8 +163,8 @@ export function makeFdcSrLegacyAdapter(retrievedAt = "unknown"): SourceAdapter<F
 /** Adapter instance for tests / fixtures. scripts/ingest.ts builds one with the snapshot's retrievedAt. */
 export const fdcSrLegacyAdapter = makeFdcSrLegacyAdapter("fixture");
 
-export function fdcSrLegacyAdapterFor(root: string) {
-  return makeFdcSrLegacyAdapter(readSourceJson(root).retrievedAt ?? "unknown");
+export function fdcSrLegacyAdapterFor(_root: string) {
+  return makeFdcSrLegacyAdapter("unknown"); // retrievedAt comes from the snapshot's source.json
 }
 
 /**
@@ -209,7 +213,7 @@ async function refreshFdc(ctx: AdapterContext): Promise<{ changedFiles: string[]
   ];
   const foundIds = new Set(parseCsv(readFileSync(join(outDir, "food.csv"), "utf8")).map((r) => r.fdc_id!));
   const notFound = [...fdcIds].filter((id) => !foundIds.has(id));
-  const prev = readSourceJson(ctx.root) as { zipSha256?: string };
+  const prev = readSourceJson(ctx.root);
   const source = {
     url: FDC_SR_URL,
     zipSha256: zipSha,

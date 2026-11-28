@@ -16,6 +16,15 @@ export function displayQuantity(f: Food, grams: number): string {
   if (f.group === "fat-oil") return `${Math.max(1, Math.round(grams / G_PER_TBSP_OIL))} tbsp`;
   const unit = f.purchaseUnits[0]!;
   if (unit.kind === "item") return String(Math.max(1, Math.round(grams / unit.grams)));
+  const containers = f.purchaseUnits.filter((u) => u.kind === "volume").sort((a, b) => b.grams - a.grams);
+  if (containers.length) {
+    const fit = containers.find((u) => grams / u.grams >= 0.75);
+    if (fit) {
+      const k = Math.max(1, Math.round(grams / fit.grams));
+      return `${k} ${plural(fit.label, k)}`;
+    }
+    return `${Math.max(1, Math.round(grams / 240))} cups`;
+  }
   if (unit.kind === "package") {
     const n = grams / unit.grams;
     if (n >= 0.75) {

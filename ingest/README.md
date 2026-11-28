@@ -1,0 +1,66 @@
+# Ingest pipeline
+
+Every external dataset reaches the app through a **source adapter** (SPEC §3.4). Adapters read a committed snapshot
+under `data/raw/<source>/<edition>/`, emit canonical records (`Canonical<T> = { record, provenance }`) validated with
+Zod, and `scripts/build-data.ts` turns those into `public/data/foods.v1.json` and `public/data/reference.v1.json`.
+
+```
+data/raw/…  ──ingest/adapters/*──►  data/canonical/<kind>.json  ──scripts/build-data.ts──►  public/data/*.v1.json
+                    ▲                                                   ▲
+            data/sources.yaml                      data/foods.curated.yaml, data/citations.yaml
+```
+
+| Command | What it does |
+|---|---|
+| `npm run data` | `scripts/build-all.ts`: ingest from snapshots (offline), then build. Prints a warning count for recalled values / unverified citations. |
+| `KIRBY_STRICT=1 npm run data` | Same, but fails on any `recalled` provenance or any referenced citation with `verified: false`. |
+| `npm run data:ingest` | Adapters only → `data/canonical/`. |
+| `npm run data:ingest -- --refresh <adapterId>` | Re-download that source, rewrite its snapshot (prints which files changed), then ingest. |
+| `npx vitest run ingest scripts` | Adapter and build tests (fixtures in `ingest/__fixtures__/`). |
+
+## Active adapters
+
+| Kind | Adapter id | Snapshot | Notes |
+|---|---|---|---|
+| nutrients (+ portions) | `usda.fdc.sr-legacy.2018-04` | `data/raw/fdc-sr-legacy/2018-04/*.csv`, `source.json` | Filtered to curated fdcIds and Kirby-tracked nutrients; `source.json` holds the upstream zip sha256. `--refresh` downloads the zip to `data/.download/` (gitignored), unzips with fflate, re-filters. EPA (629) + DHA (621) g → `epa_dha_mg`. Absent nutrients → 0 and are listed in `record.missing` and the provenance locator. |
+| pattern-table | `usda.dga.2020-2025.food-patterns` | `data/raw/dga-2020-2025/appendix3.yaml` | Hand transcription of Tables A3-2/A3-4/A3-5, cells exactly as printed. All mapping (ranges → midpoint, eggs, legumes, nuts/soy split) is in the adapter. |
+| dri | `nasem.dri.summary` | `data/raw/dri-nasem/summary/dri.yaml` | Each value names its source: DGA Appendix 1 (verified) or `recalled`. Supplement-only ULs become `ulNote` with no applied `ul`. |
+
+## Adding or swapping an adapter
+
+1. **Snapshot first.** Put the raw file(s) under `data/raw/<source>/<edition>/` with a `source.json`
+   (`url`, `sha256`, `retrievedAt`). Large upstream files stay in `data/.download/`; commit only what the adapter reads
+   (filtered CSVs, or a YAML transcription whose cells are copied exactly as printed, with table/page for each row).
+2. **Write a fixture and a test** in `ingest/__fixtures__/<source>/` and `ingest/adapters/<id>.test.ts`
+   (parse → normalize → schema-valid, unit conversions, provenance status/locator). Run `npx vitest run ingest/adapters/<id>`.
+3. **Implement** `ingest/adapters/<id>.ts` exporting a `SourceAdapter<Raw, T>` (`ingest/types.ts`):
+   `parse(files)` is format-specific; `normalize(raw)` does ALL unit and id conversion and stamps `Provenance`
+   (`verified` = read from a source opened by a person/agent; `derived` = computed from verified values;
+   `estimate` = curated judgement; `recalled` = from memory, blocks strict builds). Use the kind's schema as
+   `recordSchema` (`PatternTableRowZ`, `DriRowZ`, `ingest/canonical.ts` for the rest).
+4. **Register** it in `ingest/registry.ts`, then point `data/sources.yaml` → `active.<kind>.adapters` at the new id
+   (list several for precedence; first record per entity wins). Add the provenance `sourceId` → citation id under
+   `sourceCitations`, and the citation itself in `data/citations.yaml` (verified only after opening it).
+5. `npm run data` and diff `data/canonical/<kind>.json` (one record per line) against the previous adapter's output.
+
+Example: moving templates to DGA 2025–2030 means a new `usda.dga.2025-2030.*` adapter (with documented
+servings → cup/oz-eq factors, each with its own provenance) and one line in `data/sources.yaml`.
+
+## Conventions and known gaps
+
+- `refusePct`, caps, purchase units, added sugars and prices are curated (`kirby.curation`, `kirby.price-estimate`,
+  status `estimate`). FDC's SR Legacy CSV has no refuse field (it was in SR28 `FOOD_DES`), and ERS/BLS were unreachable.
+- Food-group equivalents (`kirby.equivalents`) are DGA quantity-equivalent definitions × FDC portion weights
+  (`derived`) or use a curated factor such as a cooking yield (`estimate`). Beans/peas/lentils count only in `legumes`.
+  `red_processed_meat` is a tracking subset of `meat_poultry` (same oz-eq on both; no DGA row). US-style and
+  Mediterranean-style tables combine "Meats, Poultry, Eggs", so their `meat_poultry` rows include eggs; foods carry
+  eggs in `eggs`, and the engine should credit `eggs` to `meat_poultry` for templates without an `eggs` row.
+- US-style/Mediterranean "Nuts, Seeds, Soy Products" is split into `nuts_seeds`/`soy` using Table A3-4's soy:nuts ratio
+  at the same calorie level (`derived`). Vegetarian `legumes` = vegetable-subgroup cup-eq + protein-subgroup oz-eq / 4
+  (Table A3-4 footnote d; that row's header prints "cup eq/wk" but it only sums to the protein total as oz-eq).
+- "Limit on calories for other uses" has no slot in `PatternTableRowZ`; it is written to
+  `data/canonical/pattern-other-uses.json`.
+- `DriRowZ` has one provenance per row, so a row with a verified RDA and a recalled UL is `recalled` as a whole; the
+  locator lists each part's status.
+- The vitamin A UL (3,000 µg) applies to preformed retinol only; Kirby's `vit_a_ug` is RAE, so it is given as `ulNote`
+  (not applied). Liver is capped per serving/week instead.

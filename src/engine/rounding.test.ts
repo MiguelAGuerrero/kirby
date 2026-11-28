@@ -14,6 +14,12 @@ describe("displayQuantity", () => {
     expect(displayQuantity(get("sardines-canned"), 318)).toBe("3 cans");
     expect(displayQuantity(get("bananas"), 826)).toBe("7");
   });
+  it("shows liquids in the largest container that fits", () => {
+    const milk = { ...get("milk-lowfat"), purchaseUnits: [{ label: "gallon", grams: 3904, kind: "volume" as const }, { label: "half gallon", grams: 1952, kind: "volume" as const }] };
+    expect(displayQuantity(milk, 3060)).toBe("1 gallon");
+    expect(displayQuantity(milk, 1900)).toBe("1 half gallon");
+    expect(displayQuantity(milk, 900)).toBe("4 cups");
+  });
   it("shows oils in tablespoons", () => {
     expect(displayQuantity(get("olive-oil"), 81)).toBe("6 tbsp");
   });

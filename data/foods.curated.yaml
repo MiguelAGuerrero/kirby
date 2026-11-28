@@ -417,7 +417,7 @@ foods:
       units: [["26-oz canister", 737, package]], refuse: 0, caps: [0.5, 6], shelf: 1825,
       pat: all, allergens: [], eq: {}, eqNote: "sodium only; iodine is not a tracked nutrient (see README schema notes)",
       price: [1.29, "26-oz canister"] }
-  - { id: whey-protein, name: "Whey protein powder, isolate, unflavored (generic)", fdcId: 173177, group: protein,
+  - { id: whey-protein, name: "Whey protein powder, unflavored (generic)", fdcId: 173180, group: protein,
       units: [["2-lb tub", 907, package]], refuse: 0, caps: [20, 60], shelf: 365,
       pat: veg, allergens: [milk], cross: [soy], eq: {}, eqNote: "not credited to a DGA food group",
       price: [24.99, "2-lb tub"], pq: complete }

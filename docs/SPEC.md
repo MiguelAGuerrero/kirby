@@ -478,6 +478,14 @@ All targets are calculated per day and multiplied by the number of weeks × 7 fo
 - **Template character rules:** red and processed meat ≤ 350 g/week (Nordic Nutrition Recommendations 2023; verify raw vs cooked weight); an extra penalty on processed meat; olive or canola oil as the main added fat.
 - **Liked foods:** a small penalty for leaving out unlocked liked foods. This is the "stay close to current eating" idea from the Thrifty Food Plan, simplified.
 
+**Implementation notes (v1 build):**
+- **Minimum amounts:** an included food must reach at least **two servings a week** as a daily average (`minServingG × 2 / 7`). This lets foods eaten a few times a week (fish, cheese, liver) fit, for example under the pregnancy seafood cap. Display rounding and whole packages handle the shopping side.
+- **Template groups:** the U.S.- and Mediterranean-style tables have no separate eggs row, so eggs count toward `meat_poultry` for those templates.
+- **Elastic rules:** energy, macro bands, budget, kcal and cost shares, distinct foods and food groups are elastic with heavy penalties in a first *feasibility* stage, so a solve always returns a plan.
+- **Diversity stage:** the per-nutrient 40% share rule is its own stage, placed right after protein and micronutrients. Nutrient adequacy beats diversity.
+- **Budget tolerance:** stages ranked below "Staying under budget" may spend up to 25% more than that stage's minimum cost, never above the budget.
+- **"Approximate" label:** a plan is labelled approximate only if a time limit hits before the adequacy stages finish.
+
 **Objective: lexicographic stages.** Each stage is solved, then fixed within its tolerance before the next.
 1. **User priorities**, in ranked order (each fixed within 1%).
 2. **Cost:** minimum cost subject to stage 1 (`C_min`).

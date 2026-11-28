@@ -44,6 +44,7 @@ export interface PriceInfo {
 }
 
 const PLANT_BASED: Profile["eatingPattern"][] = ["vegetarian", "vegan"];
+export const MIN_SERVINGS_PER_WEEK = 2;
 
 export function allowedFoods(p: Profile, foods: Food[]): Food[] {
   const pregnantLike = p.lifeStage !== "none" || p.couldBecomePregnant === true;
@@ -90,6 +91,7 @@ interface Built {
   slackBy: Map<NutrientId, number>;
   costTerms: Array<[number, number]>;
   feasibilityTerms: Array<[number, number]>;
+  diversityTerms: Array<[number, number]>;
   varietyCol?: number;
   templateTerms: Array<[number, number]>;
   prefTerms: Array<[number, number]>;
@@ -115,8 +117,9 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   for (const f of foods) {
     const max = Math.min(f.caps.maxGPerDay, f.caps.maxGPerWeek ? f.caps.maxGPerWeek / 7 : Infinity);
     ub.set(f.id, max);
-    // Weekly-capped foods (e.g. albacore) may be eaten in smaller daily averages than one serving.
-    const minDay = f.caps.maxGPerWeek ? Math.min(f.caps.minServingG / 7 * 2, max) : f.caps.minServingG;
+    // A food that's included must be at least two servings a week (daily average), so foods eaten a few
+    // times a week (fish, liver, cheese) fit; display rounding and packages handle the rest.
+    const minDay = Math.min((f.caps.minServingG * MIN_SERVINGS_PER_WEEK) / 7, max);
     x.set(f.id, lp.addCol(`x_${f.id}`, 0, max));
     if (integer) {
       const yi = lp.addCol(`y_${f.id}`, locked.has(f.id) ? 1 : 0, 1, true);
@@ -124,11 +127,13 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
       lp.addRow(`ub_${f.id}`, [[x.get(f.id)!, 1], [yi, -max]], -Infinity, 0);
       lp.addRow(`lb_${f.id}`, [[x.get(f.id)!, 1], [yi, -Math.min(minDay, max)]], 0, Infinity);
     } else if (locked.has(f.id)) {
-      lp.cols[x.get(f.id)!]!.lb = Math.min(f.caps.minServingG, max);
+      lp.cols[x.get(f.id)!]!.lb = Math.min((f.caps.minServingG * MIN_SERVINGS_PER_WEEK) / 7, max);
     }
   }
 
   const feasibilityTerms: Array<[number, number]> = [];
+  // Nutrient-share diversity is solved after protein and micronutrients: adequacy beats diversity.
+  const diversityTerms: Array<[number, number]> = [];
   const elastic = (name: string, weight: number) => {
     const c = lp.addCol(`el_${name}`, 0, Infinity);
     feasibilityTerms.push([c, weight]);
@@ -175,7 +180,8 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
           for (const f of meaningful) {
             const a = nutrientPerGram(f, nt.nutrient, "mid");
             if (a * ub.get(f.id)! <= 0.4 * ntMin) continue;
-            const sl = elastic(`share_${nt.nutrient}_${f.id}`, 2 / ntMin);
+            const sl = lp.addCol(`el_share_${nt.nutrient}_${f.id}`, 0, Infinity);
+            diversityTerms.push([sl, 1 / ntMin]);
             const entries: Array<[number, number]> = foods.map((g) => [x.get(g.id)!, -0.4 * nutrientPerGram(g, nt.nutrient, "mid")]);
             entries.push([x.get(f.id)!, a], [sl, -1]);
             lp.addRow(`share_${nt.nutrient}_${f.id}`, entries, -Infinity, 0);
@@ -253,11 +259,14 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     const highProtein = t.proteinG / p.weightKg > 1.2;
     for (const [g, target] of Object.entries(req.template.daily) as Array<[TemplateGroupId, number]>) {
       if (!(target > 0)) continue;
-      const contributors = foods.filter((f) => (f.equiv[g] ?? 0) > 0);
+      // U.S.- and Mediterranean-style tables count eggs inside "meats, poultry, eggs" (no separate eggs row).
+      const eggsInMeat = g === "meat_poultry" && req.template.daily.eggs === undefined;
+      const coef = (f: Food) => ((f.equiv[g] ?? 0) + (eggsInMeat ? f.equiv.eggs ?? 0 : 0)) / 100;
+      const contributors = foods.filter((f) => coef(f) > 0);
       if (!contributors.length) continue; // group emptied by restrictions: drop the term
       const dU = lp.addCol(`tu_${g}`, 0, Infinity);
       const dO = lp.addCol(`to_${g}`, 0, Infinity);
-      lp.addRow(`tmpl_${g}`, [...contributors.map((f) => [x.get(f.id)!, (f.equiv[g] ?? 0) / 100] as [number, number]), [dU, 1], [dO, -1]], target, target);
+      lp.addRow(`tmpl_${g}`, [...contributors.map((f) => [x.get(f.id)!, coef(f)] as [number, number]), [dU, 1], [dO, -1]], target, target);
       const overW = g === "red_processed_meat" ? 2 : highProtein && PROTEINISH.includes(g) ? 0 : 0.5;
       templateTerms.push([dU, 1 / target], [dO, overW / target]);
     }
@@ -270,7 +279,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     if (integer && p.likedFoods.some((l) => l.foodId === f.id && !l.locked)) prefTerms.push([y.get(f.id)!, -1]);
   }
 
-  return { lp, x, y, slackBy, costTerms, feasibilityTerms, varietyCol, templateTerms, prefTerms, budgetDay, foods, integer };
+  return { lp, x, y, slackBy, costTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -286,12 +295,16 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   const slack = (pred: (n: NutrientTarget) => boolean) =>
     t.nutrients.filter((n) => pred(n) && b.slackBy.has(n.nutrient)).map((n) => [b.slackBy.get(n.nutrient)!, 1] as [number, number]);
   const stages: Stage[] = [{ name: "feasibility", terms: b.feasibilityTerms, relTol: 0.001, absTol: 1e-4 }];
-  const budgetTol = req.budgetTolerance ?? 0.1;
+  const budgetTol = req.budgetTolerance ?? 0.25;
   if (mode === "stretch" || mode === "balanced") {
     if (mode === "stretch") stages.push({ name: "all_targets", terms: slack(() => true), relTol: 0, absTol: 1e-4 });
     else stages.push({ name: "balanced", terms: [], relTol: 0.01, absTol: 1e-4 }); // max-shortfall handled in solve()
   }
   let costDone = false;
+  let adequacyLeft = pri.filter((x) => x === "protein" || x === "micros").length;
+  const diversity = () => {
+    if (b.diversityTerms.length) stages.push({ name: "diversity", terms: b.diversityTerms, relTol: 0.01, absTol: 1e-3 });
+  };
   for (const pr of pri) {
     if (pr === "protein") stages.push({ name: "protein", terms: slack((n) => n.bucket === "protein"), relTol: 0.01, absTol: 1e-4 });
     else if (pr === "micros") stages.push({ name: "micros", terms: slack((n) => n.bucket === "micros"), relTol: 0.01, absTol: 1e-3 });
@@ -299,6 +312,10 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     else if (pr === "budget") {
       stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
       costDone = true;
+    }
+    if (pr === "protein" || pr === "micros") {
+      adequacyLeft--;
+      if (adequacyLeft === 0) diversity();
     }
   }
   if (!costDone) stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
@@ -323,7 +340,7 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
   let result = runModel(highs, build(req, t, foods, prices), t, req);
   // Fixed-set LP: drop foods below their minimum serving and re-solve once (SPEC §5.8)
   if (req.fixedSet) {
-    const small = result.amounts.filter(([id, g]) => g > 0 && g < foods.find((f) => f.id === id)!.caps.minServingG * 0.5).map(([id]) => id);
+    const small = result.amounts.filter(([id, g]) => g > 0 && g < foods.find((f) => f.id === id)!.caps.minServingG * MIN_SERVINGS_PER_WEEK / 7 * 0.5).map(([id]) => id);
     if (small.length && small.length < foods.length - 3) {
       foods = foods.filter((f) => !small.includes(f.id));
       result = runModel(highs, build(req, t, foods, prices), t, req);
@@ -479,7 +496,8 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       drift[g] = { actual, target, ratio: actual / target };
     }
   }
-  const approx = r.stages.some((s) => s.status === "timeLimit");
+  // Only a time-out before the adequacy stages finished makes a plan approximate; later stages are refinements.
+  const approx = r.stages.some((s) => s.status === "timeLimit" && ["feasibility", "protein", "micros"].includes(s.name));
   return {
     status: req.fixedSet || approx ? "approximate" : "optimal",
     period: req.profile.budget.period,

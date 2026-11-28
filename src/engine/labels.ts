@@ -19,18 +19,21 @@ export const NUTRIENT_LABEL: Record<NutrientId, string> = {
   manganese_mg: "Manganese",
   selenium_ug: "Selenium",
   vit_a_ug: "Vitamin A",
+  retinol_ug: "Vitamin A (preformed)",
   vit_c_mg: "Vitamin C",
   thiamin_mg: "Thiamin",
   riboflavin_mg: "Riboflavin",
   niacin_mg: "Niacin",
   vit_b6_mg: "Vitamin B6",
   folate_ug: "Folate",
+  folic_acid_ug: "Folic acid (added)",
   vit_b12_ug: "Vitamin B12",
   vit_d_ug: "Vitamin D",
   vit_e_mg: "Vitamin E",
   vit_k_ug: "Vitamin K",
   choline_mg: "Choline",
   epa_dha_mg: "Omega-3 (EPA + DHA)",
+  iodine_ug: "Iodine",
 };
 
 export function unitOf(n: NutrientId): string {

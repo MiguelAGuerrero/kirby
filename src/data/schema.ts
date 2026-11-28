@@ -25,18 +25,21 @@ export const NUTRIENTS = [
   "manganese_mg", // 315
   "selenium_ug", // 317
   "vit_a_ug", // 320 (RAE)
+  "retinol_ug", // 319 (preformed vitamin A; its UL is the vitamin A UL)
   "vit_c_mg", // 401
   "thiamin_mg", // 404
   "riboflavin_mg", // 405
   "niacin_mg", // 406
   "vit_b6_mg", // 415
   "folate_ug", // 435 (DFE)
+  "folic_acid_ug", // 431 (synthetic, from fortified foods; its UL is the folate UL)
   "vit_b12_ug", // 418
   "vit_d_ug", // 328
   "vit_e_mg", // 323
   "vit_k_ug", // 430
   "choline_mg", // 421
   "epa_dha_mg", // 629 + 621 (g → mg)
+  "iodine_ug", // not in SR Legacy: USDA/FDA/ODS Iodine Database when available, else 0 (not counted)
 ] as const;
 export type NutrientId = (typeof NUTRIENTS)[number];
 export const NutrientIdZ = z.enum(NUTRIENTS);

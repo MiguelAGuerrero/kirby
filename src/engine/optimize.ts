@@ -297,7 +297,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   const stages: Stage[] = [{ name: "feasibility", terms: b.feasibilityTerms, relTol: 0.001, absTol: 1e-4 }];
   const budgetTol = req.budgetTolerance ?? 0.25;
   if (mode === "stretch" || mode === "balanced") {
-    if (mode === "stretch") stages.push({ name: "all_targets", terms: slack(() => true), relTol: 0, absTol: 1e-4 });
+    if (mode === "stretch") stages.push({ name: "all_targets", terms: slack(() => true), relTol: 0.02, absTol: 0.02 });
     else stages.push({ name: "balanced", terms: [], relTol: 0.01, absTol: 1e-4 }); // max-shortfall handled in solve()
   }
   let costDone = false;

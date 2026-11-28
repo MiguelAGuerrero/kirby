@@ -109,6 +109,11 @@ describe("micronutrients", () => {
     expect(t.nutrients.find((n) => n.nutrient === "fiber_g")!.min).toBeCloseTo(38.4, 0);
     expect(t.nutrients.find((n) => n.nutrient === "epa_dha_mg")!.min).toBe(250);
   });
+  it("doesn't count EPA+DHA as a food target for plant-based patterns (no reliable plant source)", () => {
+    const v = computeTargets({ ...lifter, eatingPattern: "vegan" }, dri);
+    expect(v.nutrients.find((n) => n.nutrient === "epa_dha_mg")!.counted).toBe(false);
+    expect(computeTargets({ ...lifter, eatingPattern: "pescatarian" }, dri).nutrients.find((n) => n.nutrient === "epa_dha_mg")!.counted).toBe(true);
+  });
   it("scales targets to the planning period", () => {
     expect(computeTargets({ ...lifter, budget: { amount: 240, period: "monthly" } }, dri).weeks).toBe(4);
   });

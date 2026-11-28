@@ -126,12 +126,13 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
   const group = driGroupFor(p);
   const rows = dri.filter((r) => r.group === group);
   const covered = new Set<NutrientId>(p.supplements.flatMap((s) => SUPPLEMENT_COVERS[s]));
-  const plantBased = p.eatingPattern === "vegan" || p.eatingPattern === "vegetarian";
 
+  const plantBased = p.eatingPattern === "vegan" || p.eatingPattern === "vegetarian";
   const nutrients: NutrientTarget[] = [
     { nutrient: "protein_g", min: proteinG, basis: p.overrides?.proteinGPerDay || p.overrides?.proteinGPerKg ? "override" : "guideline", counted: true, bucket: "protein", ruleIds: ["protein.level"] },
     { nutrient: "fiber_g", min: Math.round((14 * kcalTotal) / 100) / 10, basis: "AI", counted: true, bucket: "micros", ruleIds: ["fiber.ai"] },
-    { nutrient: "epa_dha_mg", min: 250, basis: "guideline", counted: true, bucket: "micros", ruleIds: ["epa_dha.guideline"] },
+    // No plant food reliably supplies EPA/DHA, so for plant-based patterns it's an alert (algae oil), not a food target.
+    { nutrient: "epa_dha_mg", min: 250, basis: "guideline", counted: !plantBased, bucket: "micros", ruleIds: ["epa_dha.guideline"] },
   ];
   for (const r of rows) {
     const t: NutrientTarget = { nutrient: r.nutrient, basis: r.basis === "CDRR" ? "CDRR" : r.basis === "AI" ? "AI" : r.basis === "RDA" ? "RDA" : "guideline", counted: r.min !== undefined, bucket: "micros", ruleIds: [`dri.${r.nutrient}`] };

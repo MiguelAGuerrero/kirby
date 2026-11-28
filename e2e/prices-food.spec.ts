@@ -23,6 +23,13 @@ test.describe("prices and foods", () => {
     const mine = page.getByRole("region", { name: "Your prices" });
     await expect(mine).toContainText("Discount store");
     await expect(mine).toContainText("$0.99/");
+    // Deterministic plan check: lock oats so it stays in the week, price it from its page, and look for the dot.
+    await page.goto("/#/food/oats-rolled");
+    await page.getByRole("button", { name: "Lock", exact: true }).click();
+    await page.getByRole("link", { name: "Add your price" }).click();
+    const sheet2 = page.getByRole("dialog", { name: "Add a price" });
+    await sheet2.getByLabel("Price", { exact: true }).fill("1.10");
+    await sheet2.getByRole("button", { name: "Save and update my week" }).click();
     await page.getByRole("link", { name: "Back to your week" }).click();
     await waitForPlan(page);
     await expect(page.getByRole("img", { name: "your price" }).first()).toBeVisible();

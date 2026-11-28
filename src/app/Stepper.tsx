@@ -213,18 +213,23 @@ function StepAbout({ d, set, errors }: StepProps & { errors: Partial<Record<Step
       <h1 id="step-title" tabIndex={-1}>About you</h1>
       <Seg label="Units" value={d.units} options={[{ value: "us", label: "lb · ft" }, { value: "metric", label: "kg · cm" }]} onChange={(v) => set({ units: v })} />
       <div className="grid2">
-        <label className="field">Age
-          <input id="age" className="input" type="number" inputMode="numeric" min={18} max={120} placeholder="Years" value={d.ageYears || ""} onChange={(e) => set({ ageYears: Number(e.target.value) })} {...inv("age")} />
+        {/* Errors sit outside the <label> so they don't become part of the field's name; aria-describedby links them. */}
+        <div className="stack" style={{ gap: 4 }}>
+          <label className="field">Age
+            <input id="age" className="input" type="number" inputMode="numeric" min={18} max={120} placeholder="Years" value={d.ageYears || ""} onChange={(e) => set({ ageYears: Number(e.target.value) })} {...inv("age")} />
+          </label>
           <FieldError f="age" msg={errors.age} />
-        </label>
+        </div>
+        <div className="stack" style={{ gap: 4 }}>
         <label className="field">Weight
           {metric ? (
             <span className="input-wrap"><input type="number" inputMode="decimal" aria-label="Weight in kilograms" placeholder="kg" value={d.weightLb ? Math.round(lb2kg(d.weightLb)) : ""} onChange={(e) => set({ weightLb: Number(e.target.value) ? kg2lb(Number(e.target.value)) : 0 })} {...inv("weight")} /><span className="small muted">kg</span></span>
           ) : (
             <span className="input-wrap"><input type="number" inputMode="decimal" min={60} max={700} aria-label="Weight in pounds" placeholder="lb" value={d.weightLb || ""} onChange={(e) => set({ weightLb: Number(e.target.value) })} {...inv("weight")} /><span className="small muted">lb</span></span>
           )}
-          <FieldError f="weight" msg={errors.weight} />
         </label>
+        <FieldError f="weight" msg={errors.weight} />
+        </div>
       </div>
       <div className="stack" style={{ gap: 6 }}>
         <span className="field">Height</span>
@@ -252,8 +257,8 @@ function StepAbout({ d, set, errors }: StepProps & { errors: Partial<Record<Step
           <option value="very">Very active (training 6–7 days a week)</option>
           <option value="extra">Extra (physical job plus training)</option>
         </select>
-        <FieldError f="activity" msg={errors.activity} />
       </label>
+      <FieldError f="activity" msg={errors.activity} />
       {female && (
         <div className="stack" style={{ gap: 6 }}>
           <span className="field">Pregnant or breastfeeding?</span>

@@ -78,6 +78,8 @@ export interface Targets {
   /** Macro bands as fraction of basket kcal. */
   carbPct: number;
   fatPct: number;
+  /** Carbohydrate RDA floor as a fraction of basket kcal. */
+  carbMinPct: number;
   satFatMaxPct: number;
   addedSugarMaxPct: number;
   nutrients: NutrientTarget[];

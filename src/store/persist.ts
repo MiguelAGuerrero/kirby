@@ -5,6 +5,7 @@
 import Dexie, { type Table } from "dexie";
 import { z } from "zod";
 import type { Profile, UserPriceSource } from "../engine/types";
+import { sanitizeProfile, STATE_VERSION } from "./profile";
 
 export interface SavedState {
   profile: Profile | null;
@@ -79,10 +80,20 @@ const ExportZ = z.object({
 });
 
 export function exportState(s: SavedState): string {
-  return JSON.stringify({ app: "kirby", version: 1, exportedAt: new Date().toISOString(), ...s }, null, 2);
+  return JSON.stringify({ app: "kirby", version: STATE_VERSION, exportedAt: new Date().toISOString(), ...s }, null, 2);
 }
 
 export function importState(text: string): SavedState {
   const parsed = ExportZ.parse(JSON.parse(text));
-  return { profile: parsed.profile as Profile | null, userPrices: parsed.userPrices, onboarded: parsed.onboarded };
+  const profile = sanitizeProfile(parsed.profile);
+  return { profile, userPrices: parsed.userPrices, onboarded: parsed.onboarded && profile !== null };
+}
+
+/** Validates/migrates whatever was saved on this device (unversioned saves are treated as v1). */
+export function reviveSaved(raw: unknown): SavedState | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const prices = z.array(ExportZ.shape.userPrices.element).safeParse(r.userPrices);
+  const profile = sanitizeProfile(r.profile);
+  return { profile, userPrices: prices.success ? prices.data : [], onboarded: r.onboarded === true && profile !== null };
 }

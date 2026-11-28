@@ -8,6 +8,7 @@ import { FoodDetail } from "./FoodDetail";
 import { Prices } from "./Prices";
 import { FoodLibrary } from "./FoodLibrary";
 import { Settings } from "./Settings";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 export function App() {
   const init = useKirby((s) => s.init);
@@ -22,8 +23,8 @@ export function App() {
 
   useEffect(() => {
     if (!data) return;
-    if (onboarded && (route.length === 0 || route[0] === "welcome")) go("report");
-    if (!onboarded && ["report", "food", "prices", "foods"].includes(route[0] ?? "")) go("");
+    if (onboarded && (route.length === 0 || route[0] === "welcome")) go("report", { replace: true });
+    if (!onboarded && ["report", "food", "prices", "foods"].includes(route[0] ?? "")) go("", { replace: true });
   }, [data, onboarded, route]);
 
   if (loadError)
@@ -56,5 +57,9 @@ export function App() {
   else if (r0 === "foods") view = <FoodLibrary />;
   else if (r0 === "settings") view = <Settings />;
   else view = <Welcome />;
-  return <main className="app">{view}</main>;
+  return (
+    <main className="app">
+      <ErrorBoundary>{view}</ErrorBoundary>
+    </main>
+  );
 }

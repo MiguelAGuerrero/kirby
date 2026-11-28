@@ -17,7 +17,7 @@ export type CellTuple = [EatingPattern, "standard" | "preg_lact", number, number
 
 export interface MatrixFile {
   version: number;
-  manifest: { foodsHash: string; builtAt: string; solver: string; kcalLevels: number[]; proteinBands: readonly number[] };
+  manifest: { foodsHash: string; referenceHash?: string; builtAt: string; solver: string; kcalLevels: number[]; proteinBands: readonly number[]; qa?: unknown };
   foodIds: string[];
   sets: string[];
   substitutes: number[][];
@@ -26,7 +26,7 @@ export interface MatrixFile {
 
 export const MatrixFileZ = z.object({
   version: z.number(),
-  manifest: z.object({ foodsHash: z.string(), builtAt: z.string(), solver: z.string(), kcalLevels: z.array(z.number()), proteinBands: z.array(z.number()) }),
+  manifest: z.object({ foodsHash: z.string(), referenceHash: z.string().optional(), builtAt: z.string(), solver: z.string(), kcalLevels: z.array(z.number()), proteinBands: z.array(z.number()), qa: z.unknown().optional() }),
   foodIds: z.array(z.string()),
   sets: z.array(z.string()),
   substitutes: z.array(z.array(z.number())),

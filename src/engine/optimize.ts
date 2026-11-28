@@ -55,7 +55,10 @@ export function allowedFoods(p: Profile, foods: Food[]): Food[] {
     if (f.tags.allergens.some((a) => p.allergens.includes(a))) return false;
     if (p.excludeFoodIds.includes(f.id) || p.bannedFoodIds.includes(f.id)) return false;
     if (p.excludeGroups.includes(f.group)) return false;
-    if (p.lifeStage === "pregnant" && (f.tags.pregnancyCaution || f.tags.liver)) return false;
+    if (p.lifeStage === "pregnant" && f.tags.pregnancyCaution) return false;
+    // Preformed vitamin A (retinol) isn't tracked separately from RAE, so liver is left out for anyone who is,
+    // or could become, pregnant, and while breastfeeding (data audit P1).
+    if (pregnantLike && f.tags.liver) return false;
     if (pregnantLike && f.tags.fishMercury === "avoid") return false;
     return true;
   });
@@ -97,6 +100,7 @@ interface Built {
   varietyCol?: number;
   templateTerms: Array<[number, number]>;
   prefTerms: Array<[number, number]>;
+  tripTerms: Array<[number, number]>;
   budgetDay: number;
   foods: Food[];
   integer: boolean;
@@ -151,14 +155,14 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   lp.addRow("energy_hi", [...eRow, [eHi, -1]], -Infinity, 1.03 * E);
 
   // Macro bands ±5 percentage points of basket energy
-  const band = (name: string, kcalPerG: number, nut: NutrientId, pct: number) => {
+  const band = (name: string, kcalPerG: number, nut: NutrientId, pct: number, floorPct = 0) => {
     const row = sumBy((f) => (kcalPerG * f.per100g[nut]) / 100);
     const lo = elastic(`${name}_lo`, 50 / E);
     const hi = elastic(`${name}_hi`, 50 / E);
-    lp.addRow(`${name}_lo`, [...row, [lo, 1]], Math.max(0, pct - 0.05) * E, Infinity);
+    lp.addRow(`${name}_lo`, [...row, [lo, 1]], Math.max(0, pct - 0.05, floorPct) * E, Infinity);
     lp.addRow(`${name}_hi`, [...row, [hi, -1]], -Infinity, (pct + 0.05) * E);
   };
-  band("carb", 4, "carb_g", t.carbPct);
+  band("carb", 4, "carb_g", t.carbPct, t.carbMinPct ?? 0);
   band("fat", 9, "fat_g", t.fatPct);
   const sat = elastic("satfat", 20 / E);
   lp.addRow("satfat", [...sumBy((f) => (9 * f.per100g.satfat_g) / 100), [sat, -1]], -Infinity, t.satFatMaxPct * E);
@@ -178,15 +182,16 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
       // Diversity: no food supplies > 40% of a nutrient, unless fewer than 3 meaningful sources (SPEC §5.2)
       if (integer) {
         const meaningful = foods.filter((f) => nutrientPerGram(f, nt.nutrient, "mid") * ub.get(f.id)! >= 0.1 * ntMin);
-        if (meaningful.length >= 3) {
-          for (const f of meaningful) {
-            const a = nutrientPerGram(f, nt.nutrient, "mid");
-            if (a * ub.get(f.id)! <= 0.4 * ntMin) continue;
+        const capped = meaningful.filter((f) => nutrientPerGram(f, nt.nutrient, "mid") * ub.get(f.id)! > 0.4 * ntMin);
+        if (meaningful.length >= 3 && capped.length) {
+          // One helper column holds the nutrient total, so each share row has 3 entries instead of one per food
+          // (backend audit P1: share rows were 77% of nonzeros and grew with foods²).
+          const total = lp.addCol(`tot_${nt.nutrient}`, 0, Infinity);
+          lp.addRow(`tot_${nt.nutrient}`, [...sumBy((g) => nutrientPerGram(g, nt.nutrient, "mid")), [total, -1]], 0, 0);
+          for (const f of capped) {
             const sl = lp.addCol(`el_share_${nt.nutrient}_${f.id}`, 0, Infinity);
             diversityTerms.push([sl, 1 / ntMin]);
-            const entries: Array<[number, number]> = foods.map((g) => [x.get(g.id)!, -0.4 * nutrientPerGram(g, nt.nutrient, "mid")]);
-            entries.push([x.get(f.id)!, a], [sl, -1]);
-            lp.addRow(`share_${nt.nutrient}_${f.id}`, entries, -Infinity, 0);
+            lp.addRow(`share_${nt.nutrient}_${f.id}`, [[x.get(f.id)!, nutrientPerGram(f, nt.nutrient, "mid")], [total, -0.4], [sl, -1]], -Infinity, 0);
           }
         }
       }
@@ -205,16 +210,33 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   if (fish.length && (p.lifeStage !== "none" || p.couldBecomePregnant)) lp.addRow("seafood_lifestage", fish.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, 340 / 7);
 
   // Anti-collapse: kcal share ≤ 25% (and cost share ≤ 25%) per food
+  // Lazily created total columns keep the share rows sparse (3 entries each).
+  let kcalTot: number | undefined;
+  let costTot: number | undefined;
+  const kcalTotal = () => {
+    if (kcalTot === undefined) {
+      kcalTot = lp.addCol("tot_kcal", 0, Infinity);
+      lp.addRow("tot_kcal", [...sumBy((g) => g.per100g.energy_kcal / 100), [kcalTot, -1]], 0, 0);
+    }
+    return kcalTot;
+  };
+  const costTotal = () => {
+    if (costTot === undefined) {
+      costTot = lp.addCol("tot_cost", 0, Infinity);
+      lp.addRow("tot_cost", [...sumBy((g) => prices.get(g.id)!.perGram), [costTot, -1]], 0, 0);
+    }
+    return costTot;
+  };
   for (const f of foods) {
     const e = f.per100g.energy_kcal / 100;
     if (e * ub.get(f.id)! > 0.25 * E) {
       const sl = elastic(`kshare_${f.id}`, 5 / E);
-      lp.addRow(`kshare_${f.id}`, [...foods.map((g) => [x.get(g.id)!, -0.25 * (g.per100g.energy_kcal / 100)] as [number, number]), [x.get(f.id)!, e], [sl, -1]], -Infinity, 0);
+      lp.addRow(`kshare_${f.id}`, [[x.get(f.id)!, e], [kcalTotal(), -0.25], [sl, -1]], -Infinity, 0);
     }
     const pg = prices.get(f.id)!.perGram;
     if (pg * ub.get(f.id)! > 0.25 * Math.min(budgetDay, 3)) {
       const sl = elastic(`cshare_${f.id}`, 5 / Math.max(budgetDay, 1));
-      lp.addRow(`cshare_${f.id}`, [...foods.map((g) => [x.get(g.id)!, -0.25 * prices.get(g.id)!.perGram] as [number, number]), [x.get(f.id)!, pg], [sl, -1]], -Infinity, 0);
+      lp.addRow(`cshare_${f.id}`, [[x.get(f.id)!, pg], [costTotal(), -0.25], [sl, -1]], -Infinity, 0);
     }
   }
 
@@ -274,6 +296,10 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     }
   }
 
+  // First trip: each included food means buying at least one package. Among equally good plans, prefer
+  // fewer and cheaper packages so the checkout total stays close to the week's share (UI audit P0).
+  const tripTerms: Array<[number, number]> = integer ? foods.map((f) => [y.get(f.id)!, prices.get(f.id)!.packagePrice / Math.max(budgetDay * 7, 1)] as [number, number]) : [];
+
   // Preferences: keep unlocked liked foods; discourage very large amounts
   const prefTerms: Array<[number, number]> = [];
   for (const f of foods) {
@@ -281,7 +307,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     if (integer && p.likedFoods.some((l) => l.foodId === f.id && !l.locked)) prefTerms.push([y.get(f.id)!, -1]);
   }
 
-  return { lp, x, y, slackBy, costTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, budgetDay, foods, integer };
+  return { lp, x, y, slackBy, costTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -319,6 +345,8 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     else if (pr === "variety" && b.varietyCol !== undefined) stages.push({ name: "variety", terms: [[b.varietyCol, 1 / 30]], relTol: 0.0, absTol: 0.5 / 30 });
     else if (pr === "budget") {
       stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
+      // Settle the first-trip (package) spend with the budget, before lower-ranked variety (UI audit P0).
+      if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
       costDone = true;
     }
     if (pr === "protein" || pr === "micros") {
@@ -326,7 +354,10 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
       if (adequacyLeft === 0) diversity();
     }
   }
-  if (!costDone) stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
+  if (!costDone) {
+    stages.push({ name: "cost", terms: b.costTerms, relTol: budgetTol, absTol: 0.01 });
+    if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
+  }
   if (b.templateTerms.length) stages.push({ name: "template", terms: b.templateTerms, relTol: 0.02, absTol: 1e-3 });
   stages.push({ name: "preferences", terms: b.prefTerms, relTol: 0, absTol: 0 });
   return stages;
@@ -387,7 +418,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
         model.setSolution({ indices: order.map((o) => o[0]), values: order.map((o) => o[1]) });
       }
     }
-    const perStage = Math.max(0.3, limit / stages.length);
+    const perStage = Math.max(0.5, limit / stages.length);
     let ok = false;
     for (const st of stages) {
       const s0 = performance.now();
@@ -403,7 +434,9 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       const cost = new Float64Array(model.getDimensions().numCols);
       for (const [c, w] of terms) cost[c] = (cost[c] ?? 0) + w;
       model.changeColsCost({ kind: "range", from: 0, to: cost.length - 1 }, cost);
-      model.options.set({ time_limit: perStage });
+      // Adequacy stages need a tight gap; cost and trip 3%; refinements 5%. The cost stage gets double time.
+      const gap = ["feasibility", "protein", "micros", "all_targets", "balanced"].includes(st.name) ? 0.01 : st.name === "cost" || st.name === "trip" ? 0.03 : 0.05;
+      model.options.set({ time_limit: st.name === "cost" ? perStage * 2 : perStage, mip_rel_gap: gap });
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });
       const r = model.run();
       const statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);
@@ -486,7 +519,7 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       foodId: f.id,
       gramsPerDay: g,
       gramsPeriod,
-      displayQty: displayQuantity(f, gramsPeriod),
+      displayQty: displayQuantity(f, gramsPeriod / (1 - f.refusePct / 100)),
       cost: gramsPeriod * pr.perGram,
       checkoutCost: checkoutCost(f, gramsPeriod, pr),
       priceSource: pr.source,
@@ -506,7 +539,8 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
     }
   }
   // Only a time-out before the adequacy stages finished makes a plan approximate; later stages are refinements.
-  const approx = r.stages.some((s) => s.status === "timeLimit" && ["feasibility", "protein", "micros"].includes(s.name));
+  // A time-out before the adequacy and cost stages finished makes a plan approximate (backend audit P0: cost varied 54%).
+  const approx = r.stages.some((s) => s.status === "timeLimit" && ["feasibility", "protein", "micros", "all_targets", "cost"].includes(s.name));
   return {
     status: req.fixedSet || approx ? "approximate" : "optimal",
     overBudget: (req.mode ?? "default") !== "stretch" && items.reduce((s2, i) => s2 + i.cost, 0) > req.profile.budget.amount * 1.005 + 0.01,

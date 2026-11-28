@@ -37,16 +37,14 @@ export function hei2020(grams: Grams, foods: Map<string, Food>): HeiResult {
   const t = totals(grams, foods);
   const per = (v: number | undefined) => ((v ?? 0) * 1000) / t.kcal;
   const e = t.eq;
-  // Legumes: cup-eq; 1 cup-eq = 4 oz-eq protein. Count toward protein until the standard is met.
-  const proteinNoLegume = (e.meat_poultry ?? 0) + (e.eggs ?? 0) + (e.seafood ?? 0) + (e.nuts_seeds ?? 0) + (e.soy ?? 0);
-  const legumeOz = (e.legumes ?? 0) * 4;
-  const proteinStd = (2.5 * t.kcal) / 1000;
-  const legumeToProtein = Math.min(legumeOz, Math.max(0, proteinStd - proteinNoLegume));
-  const legumeVegCup = (legumeOz - legumeToProtein) / 4;
-  const veg = (e.veg_dark_green ?? 0) + (e.veg_red_orange ?? 0) + (e.veg_starchy ?? 0) + (e.veg_other ?? 0) + legumeVegCup;
-  const greensBeans = (e.veg_dark_green ?? 0) + legumeVegCup;
-  const protein = proteinNoLegume + legumeToProtein;
-  const seaPlant = (e.seafood ?? 0) + (e.nuts_seeds ?? 0) + (e.soy ?? 0) + legumeToProtein;
+  // HEI-2015/2020: legumes count toward Total vegetables and Greens & beans (cup-eq) AND toward Total protein
+  // foods and Seafood & plant proteins (1 cup-eq = 4 oz-eq) (data audit P2: the old split was HEI-2010).
+  const legumeCup = e.legumes ?? 0;
+  const legumeOz = legumeCup * 4;
+  const veg = (e.veg_dark_green ?? 0) + (e.veg_red_orange ?? 0) + (e.veg_starchy ?? 0) + (e.veg_other ?? 0) + legumeCup;
+  const greensBeans = (e.veg_dark_green ?? 0) + legumeCup;
+  const protein = (e.meat_poultry ?? 0) + (e.eggs ?? 0) + (e.seafood ?? 0) + (e.nuts_seeds ?? 0) + (e.soy ?? 0) + legumeOz;
+  const seaPlant = (e.seafood ?? 0) + (e.nuts_seeds ?? 0) + (e.soy ?? 0) + legumeOz;
   const fruit = e.fruit ?? 0;
   const pufaMufa = Math.max(0, t.fat - t.sat);
   const faRatio = t.sat > 0 ? pufaMufa / t.sat : 10;
@@ -91,14 +89,14 @@ export function kirbyMedas(grams: Grams, foods: Map<string, Food>, pattern: Eati
     if (f.group === "legume" && !id.includes("tofu") && !id.includes("soy")) legumes += g;
     if (f.tags.allergens.includes("fish") || f.tags.allergens.includes("shellfish")) fish += g;
     if (f.group === "nut-seed") nuts += g;
-    if (f.group === "protein" && !f.tags.redMeat && !f.tags.allergens.includes("fish") && !f.tags.allergens.includes("egg")) poultry += g;
+    if (f.group === "protein" && !f.tags.redMeat && !f.tags.allergens.includes("fish") && !f.tags.allergens.includes("egg") && !f.tags.allergens.includes("milk") && (f.equiv.meat_poultry ?? 0) > 0) poultry += g;
     sweets += (g * f.per100g.added_sugar_g) / 100;
   }
   const week = 7;
   const items: Array<{ name: string; met: boolean; applies: boolean }> = [
     { name: "Olive oil is the main added fat", met: oils === 0 || olive >= 0.5 * oils, applies: true },
     { name: "≥ 4 tbsp olive oil a day", met: olive >= 54, applies: true },
-    { name: "≥ 2 servings of vegetables a day (200 g)", met: veg >= 200, applies: true },
+    { name: "≥ 2 servings of vegetables a day (2 × 200 g)", met: veg >= 400, applies: true },
     { name: "≥ 3 servings of fruit a day (≈ 300 g)", met: fruit >= 300, applies: true },
     { name: "< 1 serving red or processed meat a day (100 g)", met: red < 100, applies: pattern === "omnivore" },
     { name: "< 1 serving butter or cream a day (12 g)", met: butter < 12, applies: pattern !== "vegan" },

@@ -24,11 +24,11 @@ export function FoodDetail({ foodId }: { foodId: string }) {
   const subsIds = data.matrix ? substitutesMap(data.matrix).get(foodId) ?? [] : data.foods.filter((g) => g.group === f.group && g.id !== f.id).slice(0, 3).map((g) => g.id);
   const subs = subsIds.map((id) => data.foods.find((g) => g.id === id)).filter((g): g is NonNullable<typeof g> => Boolean(g) && g!.tags.patternOk.includes(p.eatingPattern) && !g!.tags.allergens.some((a) => p.allergens.includes(a)));
   const grams = item?.gramsPeriod ?? f.caps.minServingG * 7;
-  const notes: Array<{ text: string; source: string; grade: "strong" | "moderate" }> = [];
+  const notes: Array<{ text: string; source: string; grade?: "strong" | "moderate" }> = [];
   if (f.tags.fishMercury === "best") notes.push({ text: "Low mercury · 2–3 servings a week", source: "FDA/EPA Advice about Eating Fish · “Best choice”", grade: "strong" });
   if (f.tags.fishMercury === "good") notes.push({ text: "Kept to 1 serving a week (mercury)", source: "FDA/EPA Advice about Eating Fish · “Good choice”", grade: "strong" });
   if (f.tags.liver) notes.push({ text: "Kept to small portions (vitamin A)", source: "NIH ODS Vitamin A", grade: "strong" });
-  if (f.tags.fortified?.length) notes.push({ text: `Choose a fortified version (${f.tags.fortified.map((n) => NUTRIENT_LABEL[n]).join(", ")})`, source: "Generic name includes the label attribute that matters", grade: "moderate" });
+  if (f.tags.fortified?.length) notes.push({ text: `Choose a fortified version (${f.tags.fortified.map((n) => NUTRIENT_LABEL[n]).join(", ")})`, source: "How it works: the generic name includes the label attribute that matters" });
   if (f.tags.crossContactCommon?.some((a) => p.allergens.includes(a))) notes.push({ text: "Often processed with your allergens: check the label", source: "FDA FALCPA labeling", grade: "strong" });
 
   const setLocked = (v: boolean) => s.updateProfile({ likedFoods: [...p.likedFoods.filter((l) => l.foodId !== foodId), ...(v ? [{ foodId, locked: true }] : [])] });

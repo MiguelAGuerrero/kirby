@@ -4,7 +4,8 @@ import { loadData, type AppData } from "../data/load";
 import { requestPlan, subscribe, type WorkerEvent } from "../engine/client";
 import type { Cause, CompromiseOption } from "../engine/explain";
 import type { Blueprint, Profile, Targets, UserPriceSource } from "../engine/types";
-import { clearAll, exportState, importState, loadKey, saveKey } from "./persist";
+import { clearAll, exportState, importState, loadKey, reviveSaved, saveKey } from "./persist";
+import { STATE_VERSION } from "./profile";
 
 export type PlanStatus = "idle" | "planning" | "refining" | "ready" | "error";
 
@@ -27,6 +28,8 @@ interface State {
   targets: Targets | null;
   source: "matrix" | "full" | null;
   tradeoffs: CompromiseOption[];
+  /** True between the refined plan and the trade-off options arriving (UI audit P0). */
+  tradeoffsPending: boolean;
   causes: Partial<Record<NutrientId, Cause>>;
   change: Change | null;
   history: Array<{ profile: Profile; userPrices: UserPriceSource[] }>;
@@ -63,13 +66,13 @@ export const useKirby = create<State>((set, get) => {
     if (e.kind === "error") set({ status: "error", error: e.message });
     else if (e.kind === "first" || e.kind === "refined") {
       const change = userInitiated && e.kind === "refined" ? diff(previous, e.blueprint) : get().change;
-      set({ blueprint: e.blueprint, targets: e.targets, source: e.source, status: e.kind === "first" ? "refining" : "ready", change, ...(e.kind === "first" ? { tradeoffs: [], causes: {} } : {}) });
-    } else if (e.kind === "tradeoffs") set({ tradeoffs: e.options, causes: e.causes });
+      set({ blueprint: e.blueprint, targets: e.targets, source: e.source, status: e.kind === "first" ? "refining" : "ready", change, ...(e.kind === "first" ? { tradeoffs: [], causes: {}, tradeoffsPending: true } : {}) });
+    } else if (e.kind === "tradeoffs") set({ tradeoffs: e.options, causes: e.causes, tradeoffsPending: false });
   });
 
   const persist = () => {
     const { profile, userPrices, onboarded } = get();
-    void saveKey("state", { profile, userPrices, onboarded });
+    void saveKey("state", { v: STATE_VERSION, profile, userPrices, onboarded });
   };
 
   return {
@@ -84,13 +87,15 @@ export const useKirby = create<State>((set, get) => {
     targets: null,
     source: null,
     tradeoffs: [],
+    tradeoffsPending: false,
     causes: {},
     change: null,
     history: [],
     async init() {
       try {
-        const [data, saved] = await Promise.all([loadData(), loadKey<{ profile: Profile | null; userPrices: UserPriceSource[]; onboarded: boolean }>("state")]);
-        set({ data, ...(saved ?? {}) });
+        const [data, raw] = await Promise.all([loadData(), loadKey<unknown>("state")]);
+        const saved = reviveSaved(raw);
+        set({ data, loadError: null, ...(saved ?? {}) });
         if (saved?.onboarded && saved.profile) get().replan(false);
       } catch (e) {
         set({ loadError: e instanceof Error ? e.message : String(e) });
@@ -104,13 +109,17 @@ export const useKirby = create<State>((set, get) => {
     updateProfile(patch, opts = {}) {
       const { profile, userPrices, history } = get();
       if (!profile) return;
-      const record = opts.record ?? true;
+      // One undo step per burst of edits (e.g. a whole slider drag), not per tick (frontend audit P1).
+      const record = (opts.record ?? true) && !debounce;
       set({ profile: { ...profile, ...patch }, history: record ? [...history.slice(-19), { profile, userPrices }] : history });
       persist();
       if (opts.replan ?? true) {
         set({ status: "planning" }); // show "updating" immediately; the solve starts after the debounce
         if (debounce) clearTimeout(debounce);
-        debounce = setTimeout(() => get().replan(true), 250);
+        debounce = setTimeout(() => {
+          debounce = null;
+          get().replan(true);
+        }, 300);
       }
     },
     setPrices(prices) {
@@ -147,13 +156,15 @@ export const useKirby = create<State>((set, get) => {
     },
     importJson(text) {
       const s = importState(text);
-      set({ ...s, change: null, history: [] });
+      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [] });
       persist();
       if (s.onboarded && s.profile) get().replan(false);
     },
     async reset() {
       await clearAll();
-      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], status: "idle" });
+      if (debounce) clearTimeout(debounce);
+      debounce = null;
+      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], status: "idle" });
     },
   };
 });

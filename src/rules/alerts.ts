@@ -60,11 +60,22 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
     if (max === undefined || row.amount <= 0.9 * max) continue;
     add({ id: "ul.near", category: "B", severity: "caution", title: `${NUTRIENT_LABEL[row.nutrient]} ${formatAmount(row.nutrient, row.amount)} of ${formatAmount(row.nutrient, max)}`, message: row.nutrient === "sodium_mg" ? "Close to the daily limit, mostly from canned and packaged foods. Rinsing canned beans lowers it." : "Close to the safe upper limit.", citationIds: row.nutrient === "sodium_mg" ? ["nasem-sodium-2019"] : ["nasem-dri"] });
   }
-  if (p.supplements.length) add({ id: "ul.supplement", category: "B", severity: "info", title: "Your supplements count toward upper limits", message: "Kirby doesn't know your dose. Check the label so food plus supplement stays under the safe upper limit.", citationIds: ["nasem-dri"] });
+  if (p.supplements.length) {
+    const iron = c.blueprint.coverage.find((r) => r.nutrient === "iron_mg");
+    const ironSupp = p.supplements.includes("prenatal") || p.supplements.includes("iron");
+    // A typical prenatal has ~27 mg iron; food + supplement shouldn't pass the 45 mg UL (data audit P0).
+    const ironRisk = ironSupp && iron && iron.amount + 27 > 45;
+    add({
+      id: "ul.supplement", category: "B", severity: ironRisk ? "caution" : "info",
+      title: ironRisk ? `Food iron is ${Math.round(iron!.amount)} mg; check your supplement` : "Your supplements count toward upper limits",
+      message: ironRisk ? "Many prenatal and iron supplements add about 27 mg. Food plus supplement should stay under 45 mg a day; check the label or ask your clinician." : "Kirby doesn't know your dose, so supplemented nutrients aren't counted as met. Check the label so food plus supplement stays under the safe upper limit.",
+      citationIds: ["nasem-dri"],
+    });
+  }
 
   // B/C: fish, liver, Brazil nuts — enforced caps
   if (pregnantLike(p) && inPlan(c, (f) => f.tags.fishMercury === "good")) add({ id: "fish.mercury.albacore", category: "C", severity: "warning", enforced: true, title: "Albacore kept to 1 serving a week", message: "FDA/EPA advice for pregnancy and breastfeeding. Light tuna, salmon and sardines are lower in mercury.", citationIds: ["fda-epa-fish"] });
-  if (pregnantLike(p) && inPlan(c, (f) => f.group === "protein" && f.tags.allergens.includes("fish"))) add({ id: "seafood.lifestage", category: "C", severity: "info", enforced: true, title: "Seafood kept to 8–12 oz a week", message: "Within FDA/EPA amounts for pregnancy and breastfeeding, from lower-mercury choices.", citationIds: ["fda-epa-fish"] });
+  if (pregnantLike(p) && inPlan(c, (f) => f.group === "protein" && f.tags.allergens.includes("fish"))) add({ id: "seafood.lifestage", category: "C", severity: "info", enforced: true, title: "Seafood kept within FDA/EPA amounts", message: "No more than 12 oz a week in pregnancy and breastfeeding (FDA/EPA advise 8–12 oz), from lower-mercury choices.", citationIds: ["fda-epa-fish"] });
   if (!pregnantLike(p) && inPlan(c, (f) => f.tags.fishMercury === "avoid")) add({ id: "fish.mercury.general", category: "B", severity: "caution", title: "Rotate fish types", message: "Prefer lower-mercury choices such as salmon, sardines and light tuna.", citationIds: ["fda-epa-fish"] });
   if (inPlan(c, (f) => f.tags.liver === true)) add({ id: "liver.vitA", category: "B", severity: "caution", enforced: true, title: "Liver kept to small portions", message: "It's very high in preformed vitamin A.", citationIds: ["nih-ods-vitamin-a"] });
   if (inPlan(c, (f) => f.id.includes("brazil"))) add({ id: "brazilnut.selenium", category: "B", severity: "info", enforced: true, title: "Brazil nuts kept to 1–2 a day", message: "That covers your selenium without going over the upper limit.", citationIds: ["nih-ods-selenium"] });

@@ -15,6 +15,11 @@ export function useRoute(): string[] {
   return r;
 }
 
-export function go(path: string) {
-  window.location.hash = `#/${path.replace(/^[#/]+/, "")}`;
+/** Navigate. Redirects use `replace` so the back button never bounces between screens (frontend audit P1). */
+export function go(path: string, opts: { replace?: boolean } = {}) {
+  const hash = `#/${path.replace(/^[#/]+/, "")}`;
+  if (opts.replace) {
+    window.history.replaceState(null, "", hash);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  } else window.location.hash = hash;
 }

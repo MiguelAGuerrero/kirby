@@ -1,5 +1,5 @@
 /** The visual vocabulary from docs/design/ui-audit.md §2. Every chart has a text equivalent. */
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { FoodGroup } from "../data/schema";
 
 const GREEN = "#1E6B45";
@@ -137,10 +137,33 @@ export function Seg<T extends string>({ value, options, onChange, label, cols }:
   );
 }
 
+/** Bottom sheet on a native modal <dialog>: focus moves in, is trapped, Escape closes, focus returns (frontend audit P1). */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    const prev = document.activeElement as HTMLElement | null;
+    if (d && !d.open) {
+      try {
+        d.showModal();
+      } catch {
+        d.setAttribute("open", "");
+      }
+    }
+    return () => prev?.focus?.();
+  }, []);
   return (
-    <div className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <dialog
+      ref={ref}
+      className="sheet"
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => e.target === ref.current && onClose()}
+    >
+      <div className="sheet-body">
         <div className="handle" aria-hidden="true" />
         <div className="between">
           <h2>{title}</h2>
@@ -150,6 +173,6 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </div>
-    </div>
+    </dialog>
   );
 }

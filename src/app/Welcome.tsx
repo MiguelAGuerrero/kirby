@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { useKirby } from "../store/store";
 import { Icon, SegmentedRing } from "../components/visuals";
 import { decodeSet } from "../engine/matrix";
-import { shortName } from "./format";
 
 export function Welcome() {
   const data = useKirby((s) => s.data)!;
@@ -39,7 +38,7 @@ export function Welcome() {
             {sample.foods.slice(0, 5).map((f) => (
               <div key={f!.id} className="list-row" style={{ minHeight: 40, fontSize: 15 }}>
                 <Icon name={f!.group} />
-                <span style={{ flex: 1 }}>{shortName(f!.name)}</span>
+                <span style={{ flex: 1 }}>{f!.name}</span>
               </div>
             ))}
             <div className="small muted" style={{ paddingTop: 8, borderTop: "1px solid var(--line-2)" }}>

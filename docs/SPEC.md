@@ -484,7 +484,14 @@ All targets are calculated per day and multiplied by the number of weeks × 7 fo
 - **Elastic rules:** energy, macro bands, budget, kcal and cost shares, distinct foods and food groups are elastic with heavy penalties in a first *feasibility* stage, so a solve always returns a plan.
 - **Diversity stage:** the per-nutrient 40% share rule is its own stage, placed right after protein and micronutrients. Nutrient adequacy beats diversity.
 - **Budget tolerance:** stages ranked below "Staying under budget" may spend up to 25% more than that stage's minimum cost, never above the budget.
-- **"Approximate" label:** a plan is labelled approximate only if a time limit hits before the adequacy stages finish.
+- **"Approximate" label:** a plan is labelled approximate if a time limit hits in the feasibility, protein, micronutrient or cost stage.
+- **Trip stage (audit fix):** directly after the cost stage, a *trip* stage minimizes whole-package spend (`Σ y_f · packagePrice_f`, normalized by the weekly budget), fixed within 20%. It stops the plan from adding one more food whose single package costs more than its weekly share. The report shows both numbers: "this week's share" and "First trip ≈ $X in whole packages". `overBudget` is set and flagged in the report when the share is above the budget.
+- **Per-stage gaps and time:** `mip_rel_gap` is 1% for adequacy stages, 3% for cost and trip, and 5% for the others. The cost stage gets twice the time limit (minimum 0.5 s). Helper total columns (`tot_<nutrient>`, `tot_kcal`, `tot_cost`) keep the share rows sparse.
+- **Safety floors (audit fixes):** a carbohydrate floor at the RDA (130 g; 175 g pregnant; 210 g breastfeeding) overrides the low-carb preset; when losing weight, energy never drops below max(1,500 kcal male / 1,200 female, BMR); protein is at least 1.1 g/kg when pregnant and 1.3 g/kg when breastfeeding; a minimum never exceeds its UL; with training hours entered, the non-exercise activity factor is capped at "light" so training isn't counted twice.
+- **Exclusions:** liver and "avoid" fish are excluded for pregnant, breastfeeding and could-become-pregnant users; `pregnancyCaution` foods are excluded when pregnant.
+- **Supplements:** nutrients covered by a supplement are neither pushed nor counted in "targets met". EPA+DHA isn't counted for vegetarian and vegan patterns (no reliable whole-food source); an info alert covers algae oil instead.
+- **Displayed amounts:** amounts are shown as purchased weight (`edible ÷ (1 − refusePct)`), so bananas and chicken thighs match what you buy.
+- **Stretch mode** skips the protein and micronutrient stages and allows bounded slack, to find the cheapest workable basket for the "lean" matrix variants.
 
 **Objective: lexicographic stages.** Each stage is solved, then fixed within its tolerance before the next.
 1. **User priorities**, in ranked order (each fixed within 1%).
@@ -639,6 +646,7 @@ Live slider changes skip step 1. They re-run step 2 on the current set for immed
 
 **Build and CI:**
 - `scripts/build-matrix.ts` solves every cell and variant with the full stage sequence and stores its food set. **QA runs on the reconstructed basket**: the build re-runs runtime step 2 (fixed-set LP) for the cell's reference profile and scores *that*, so what's tested is exactly what users get. Each variant must pass the §5.7 gate and the anti-collapse rules, or it must be a tombstone proven infeasible by the solver status. Reconstruction must match the full solve's priority stages within 1%.
+- **Staleness and gates (v1 build):** the manifest stores `foodsHash` and `referenceHash`, which are SHA-256 hashes of the *parsed* foods array and of the DRI + pattern rows (not the raw files, whose `generatedAt` changes every build). The app ignores a matrix whose hashes don't match and solves from scratch. The build fails if any variant has fewer than 8 foods or an HEI-2020 under 60. The manifest's `qa` block counts tombstones, variants with HEI under 80, and full variants missing a DRI target. `npm run check:citations` fails when an alert, DRI row, pattern row or food cites an unknown id; with `KIRBY_STRICT=1` (release) it also fails when an alert's citation is unverified.
 - **Property tests:**
   - *Monotonicity:* a richer variant never meets fewer targets or scores lower on HEI.
   - *Stability:* neighbouring calorie levels share most foods (Jaccard ≥ 0.7, a proposal).

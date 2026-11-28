@@ -114,6 +114,41 @@ describe("micronutrients", () => {
     expect(v.nutrients.find((n) => n.nutrient === "epa_dha_mg")!.counted).toBe(false);
     expect(computeTargets({ ...lifter, eatingPattern: "pescatarian" }, dri).nutrients.find((n) => n.nutrient === "epa_dha_mg")!.counted).toBe(true);
   });
+  it("sets a carbohydrate floor at the RDA (130 g; 175 g pregnant; 210 g breastfeeding)", () => {
+    const preg = defaultProfile({ ageYears: 30, sex: "female", heightCm: 165, weightKg: 65, lifeStage: "pregnant", trimester: 2, macro: { presetId: "low_carb", carbShareOfRemainder: 0.3 } });
+    const t = computeTargets(preg, dri);
+    expect((t.carbPct * t.kcalBasket) / 4).toBeGreaterThanOrEqual(175 - 0.5);
+    const lact = computeTargets({ ...preg, lifeStage: "breastfeeding" }, dri);
+    expect((lact.carbPct * lact.kcalBasket) / 4).toBeGreaterThanOrEqual(210 - 0.5);
+  });
+  it("never drops below an energy floor when losing weight", () => {
+    const small = defaultProfile({ ageYears: 80, sex: "female", heightCm: 150, weightKg: 45, activity: "sedentary", goal: "lose" });
+    expect(computeTargets(small, dri).kcalTotal).toBeGreaterThanOrEqual(1200);
+  });
+  it("uses 1.3 g/kg protein while breastfeeding", () => {
+    const p = defaultProfile({ ageYears: 30, sex: "female", weightKg: 70, lifeStage: "breastfeeding", proteinLevel: "standard" });
+    expect(computeTargets(p, dri).proteinG).toBe(91);
+  });
+  it("keeps supplement-covered nutrients out of the 'targets met' count", () => {
+    const t = computeTargets({ ...lifter, supplements: ["vit_d"] }, dri);
+    expect(t.nutrients.find((n) => n.nutrient === "vit_d_ug")!.counted).toBe(false);
+  });
+  it("never sets a minimum above the upper limit (vegetarian pregnancy iron)", () => {
+    const rows = [...dri, { nutrient: "iron_mg" as const, group: "preg31_50" as const, min: 27, basis: "RDA" as const, ul: 45, citationIds: ["dri"], provenance: prov }];
+    const t = computeTargets(defaultProfile({ ageYears: 32, sex: "female", lifeStage: "pregnant", trimester: 2, eatingPattern: "vegetarian" }), rows);
+    const iron = t.nutrients.find((n) => n.nutrient === "iron_mg")!;
+    expect(iron.min!).toBeLessThanOrEqual(iron.max!);
+  });
+  it("doesn't double count training: with training hours, non-exercise activity is capped at light", () => {
+    const runner = defaultProfile({ ageYears: 34, sex: "female", heightCm: 165, weightKg: 58, activity: "very", training: "endurance", trainingHoursPerWeek: 10 });
+    const t = computeTargets(runner, dri);
+    // 1280.25 × 1.375 + 580 ≈ 2340, not 1280.25 × 1.725 + 580 ≈ 2788
+    expect(t.kcalTotal).toBeLessThan(2400);
+  });
+  it("keeps the default balanced preset inside the AMDR fat range", () => {
+    const t = computeTargets(defaultProfile(), dri);
+    expect(t.fatPct).toBeLessThanOrEqual(0.35 + 1e-9);
+  });
   it("scales targets to the planning period", () => {
     expect(computeTargets({ ...lifter, budget: { amount: 240, period: "monthly" } }, dri).weeks).toBe(4);
   });

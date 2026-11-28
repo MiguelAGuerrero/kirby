@@ -1,0 +1,69 @@
+/**
+ * Profile validation and migration (frontend audit P1). Saved and imported profiles are merged onto
+ * defaults field by field; anything invalid falls back to the default instead of breaking the app.
+ */
+import { z } from "zod";
+import { ALLERGENS, EATING_PATTERNS, FOOD_GROUPS } from "../data/schema";
+import { defaultProfile } from "../engine/targets";
+import type { Profile } from "../engine/types";
+
+export const STATE_VERSION = 1;
+
+const num = (lo: number, hi: number) => z.number().finite().min(lo).max(hi);
+
+const ProfileFieldsZ = z.object({
+  ageYears: num(18, 120),
+  sex: z.enum(["female", "male"]),
+  heightCm: num(90, 250),
+  weightKg: num(25, 350),
+  activity: z.enum(["sedentary", "light", "moderate", "very", "extra"]),
+  trainingHoursPerWeek: num(0, 60).optional(),
+  lifeStage: z.enum(["none", "pregnant", "breastfeeding"]),
+  trimester: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  couldBecomePregnant: z.boolean().optional(),
+  managesCondition: z.boolean(),
+  goal: z.enum(["lose", "maintain", "gain"]),
+  training: z.enum(["none", "endurance", "strength", "mixed"]),
+  overrides: z
+    .object({
+      kcal: num(800, 8000).optional(),
+      proteinGPerKg: num(0.4, 4).optional(),
+      proteinGPerDay: num(20, 500).optional(),
+      nutrients: z.record(z.object({ min: z.number().nonnegative().optional(), max: z.number().nonnegative().optional() })).optional(),
+    })
+    .optional(),
+  kcalOutsideBasket: num(0, 5000).optional(),
+  supplements: z.array(z.enum(["b12", "vit_d", "prenatal", "calcium", "fish_oil", "multivitamin", "iron"])),
+  proteinLevel: z.enum(["standard", "active", "high", "very_high"]),
+  macro: z.object({ presetId: z.enum(["higher_carb", "balanced", "lower_carb", "low_carb"]), carbShareOfRemainder: num(0, 1) }),
+  eatingPattern: z.enum(EATING_PATTERNS),
+  allergens: z.array(z.enum(ALLERGENS)),
+  excludeFoodIds: z.array(z.string().max(80)).max(500),
+  excludeGroups: z.array(z.enum(FOOD_GROUPS)),
+  likedFoods: z.array(z.object({ foodId: z.string().max(80), locked: z.boolean() })).max(500),
+  bannedFoodIds: z.array(z.string().max(80)).max(500),
+  budget: z.object({ amount: num(1, 100_000), period: z.enum(["weekly", "biweekly", "monthly"]) }),
+  priorities: z.array(z.enum(["protein", "micros", "variety", "budget"])).length(4),
+  conservativeMode: z.boolean(),
+});
+
+/** Returns a valid profile, or null when the input isn't recognisably a profile. Invalid fields take defaults. */
+export function sanitizeProfile(raw: unknown): Profile | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.ageYears !== "number" || typeof r.weightKg !== "number") return null;
+  if (r.ageYears < 18) return null; // never revive an under-18 profile
+  const base = defaultProfile();
+  const out: Record<string, unknown> = { ...base };
+  const shape = ProfileFieldsZ.shape as Record<string, z.ZodTypeAny>;
+  for (const key of Object.keys(shape)) {
+    if (!(key in r)) continue;
+    const parsed = shape[key]!.safeParse(r[key]);
+    if (parsed.success) out[key] = parsed.data;
+  }
+  const p = out as unknown as Profile;
+  if (p.sex === "male") p.lifeStage = "none";
+  if (p.lifeStage !== "none" && p.goal === "lose") p.goal = "maintain";
+  if (new Set(p.priorities).size !== 4) p.priorities = base.priorities;
+  return p;
+}

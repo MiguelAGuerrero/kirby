@@ -77,6 +77,8 @@ export function Stepper({ step }: { step: number }) {
   const s = Math.min(5, Math.max(1, step || 1));
   const back = s === 1 ? "#/" : `#/start/${s - 1}`;
   const minor = d.ageYears > 0 && d.ageYears < 18;
+  // Everything a plan depends on is re-checked at the end, so deep links can't skip step 1 (frontend audit P1).
+  const step1Valid = d.ageYears >= 18 && d.ageYears <= 120 && d.weightLb >= 60 && d.weightLb <= 700 && d.heightFt >= 3 && d.heightFt <= 8 && d.heightIn >= 0 && d.heightIn < 12 && d.activitySet;
   const [touched, setTouched] = useState(false);
 
   if (minor && s === 1 && touched) {
@@ -85,7 +87,7 @@ export function Stepper({ step }: { step: number }) {
         <a href="#/" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back</a>
         <h1>Kirby is built for adults</h1>
         <p className="lede">For younger people, a pediatrician or registered dietitian is the right guide. Kirby won't make a plan for anyone under 18.</p>
-        <button type="button" className="btn" onClick={() => set({ ageYears: 18 })}>I'm 18 or older</button>
+        <button type="button" className="btn" onClick={() => { set({ ageYears: 0 }); setTouched(false); }}>Change my age</button>
       </div>
     );
   }
@@ -93,12 +95,15 @@ export function Stepper({ step }: { step: number }) {
   const next = () => {
     if (s === 1) {
       setTouched(true);
-      if (minor || !d.activitySet) return;
+      if (minor || !step1Valid) return;
     }
     if (s < 5) go(`start/${s + 1}`);
-    else {
+    else if (!step1Valid) {
+      setTouched(true);
+      go("start/1", { replace: true });
+    } else {
       finish(toProfile(d));
-      go("report");
+      go("report", { replace: true });
     }
   };
 
@@ -109,6 +114,7 @@ export function Stepper({ step }: { step: number }) {
         <Progress step={s} />
       </div>
       {s === 1 && <StepAbout d={d} set={set} showErrors={touched} />}
+      {s === 1 && touched && !minor && !step1Valid && d.activitySet && <p className="error" role="alert">Check your age (18+), height and weight.</p>}
       {s === 2 && <StepGoal d={d} set={set} dri={data.reference.dri} />}
       {s === 3 && <StepEat d={d} set={set} dri={data.reference.dri} />}
       {s === 4 && <StepFoods d={d} set={set} />}
@@ -285,7 +291,7 @@ function StepEat({ d, set, dri }: StepProps & { dri: Parameters<typeof computeTa
           </div>
           <span className="row xsmall muted"><span style={{ width: 16, height: 8, borderRadius: 2, background: "var(--band)" }} />Typical range (AMDR)</span>
         </div>
-        {outside && <p className="small" style={{ color: "var(--text-2)" }}>Outside the typical range (AMDR). Here's what that means: Kirby still meets your fiber and nutrient targets.</p>}
+        {outside && <p className="small" style={{ color: "var(--text-2)" }}>Outside the typical range for carbs and fat (AMDR). Kirby will still work toward your fiber and nutrient targets and show you anything it can't meet.</p>}
       </div>
       <div className="stack" style={{ gap: 6 }}>
         <span className="field">Eating pattern</span>
@@ -379,9 +385,9 @@ function StepBudget({ d, set }: StepProps) {
     <>
       <h1>Budget</h1>
       <div className="stack" style={{ gap: 10 }}>
-        <span className="field">Grocery budget per week</span>
+        <span className="field">Grocery budget per {d.budget.period === "weekly" ? "week" : d.budget.period === "biweekly" ? "2 weeks" : "month"}</span>
         <div className="chips" role="group" aria-label="Budget band">
-          {BANDS.map((b) => <button key={b.label} type="button" className="chip" aria-pressed={Math.abs(d.budget.amount / weeks - b.amount) < 1} onClick={() => set({ budget: { ...d.budget, amount: b.amount * weeks } })}>{b.label}</button>)}
+          {BANDS.map((b) => <button key={b.label} type="button" className="chip" aria-pressed={Math.abs(d.budget.amount / weeks - b.amount) < 1} onClick={() => set({ budget: { ...d.budget, amount: b.amount * weeks } })}>{b.label}{weeks > 1 ? " /wk" : ""}</button>)}
         </div>
         <label className="field" htmlFor="budget">Or an exact amount</label>
         <span className="input-wrap" style={{ height: 56 }}>

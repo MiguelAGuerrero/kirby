@@ -17,7 +17,7 @@ describe("hei2020", () => {
 
 describe("kirbyMedas", () => {
   it("scores only applicable items and drops wine and sofrito", () => {
-    const r = kirbyMedas(g({ "olive-oil": 30, spinach: 100, carrots: 120, "berries-frozen": 150, bananas: 120, oranges: 150, "lentils-dry": 50, "sardines-canned": 50, "sunflower-seeds": 20, "chicken-breast": 80 }), foods, "omnivore");
+    const r = kirbyMedas(g({ "olive-oil": 30, spinach: 200, carrots: 220, "berries-frozen": 150, bananas: 120, oranges: 150, "lentils-dry": 50, "sardines-canned": 50, "sunflower-seeds": 20, "chicken-breast": 80 }), foods, "omnivore");
     expect(r.applicable).toBe(12);
     expect(r.met).toBeGreaterThanOrEqual(8);
     const vegan = kirbyMedas(g({ "olive-oil": 30 }), foods, "vegan");

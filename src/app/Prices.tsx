@@ -4,7 +4,7 @@ import { PriceDot, Sheet } from "../components/visuals";
 import { allowedFoods, priceTable } from "../engine/optimize";
 import type { UserPriceSource } from "../engine/types";
 import { useKirby } from "../store/store";
-import { money, shortName } from "./format";
+import { money } from "./format";
 
 const RANK: Array<{ id: NutrientId; label: string; unit: string }> = [
   { id: "protein_g", label: "g protein per $", unit: "g" },
@@ -51,7 +51,7 @@ export function Prices() {
             const share = i.cost / (total || 1);
             return (
               <div key={i.foodId} className="row" style={{ minHeight: 44 }}>
-                <span style={{ width: 120, fontSize: 14 }}>{shortName(data.foods.find((f) => f.id === i.foodId)!.name)}</span>
+                <span style={{ width: 140, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={data.foods.find((f) => f.id === i.foodId)!.name}>{data.foods.find((f) => f.id === i.foodId)!.name}</span>
                 <span className="row" style={{ flex: 1, gap: 6 }} role="img" aria-label={`${Math.round(share * 100)}% of your cost`}>
                   <span style={{ width: `${Math.max(4, share * 400)}px`, maxWidth: 120, height: 10, borderRadius: 3, background: "var(--text-2)" }} />
                   <span className="xsmall muted num">{Math.round(share * 100)}%</span>
@@ -79,7 +79,7 @@ export function Prices() {
             <div key={f.id} className="stack" style={{ gap: 4, padding: "6px 0" }}>
               <span className="row small" style={{ gap: 6, flexWrap: "wrap" }}>
                 <PriceDot mine={pr.source === "user"} />
-                <span style={{ fontWeight: 500, fontSize: 14 }}>{shortName(f.name)}</span>
+                <span style={{ fontWeight: 500, fontSize: 14 }}>{f.name}</span>
                 <span className="muted">{mine ? `${mine.storeLabel} · ` : ""}{money(pr.packagePrice)}/{f.purchaseUnits.find((u) => u.grams === pr.packageGrams)?.label}</span>
                 {mine?.temporary && <span className="badge badge-ok">Sale</span>}
                 {mine && stale(mine) && <span className="badge badge-warn">Over 90 days old</span>}
@@ -99,7 +99,7 @@ export function Prices() {
           <h2 style={{ fontSize: 16, marginBottom: 6 }}>Your prices</h2>
           {s.userPrices.map((u) => (
             <div key={u.id} className="list-row">
-              <span style={{ flex: 1, fontSize: 14 }}>{shortName(data.foods.find((f) => f.id === u.foodId)?.name ?? u.foodId)} · {u.storeLabel || "store"} · {money(u.amount)}/{u.unitLabel}{!u.available ? " · unavailable" : ""}</span>
+              <span style={{ flex: 1, fontSize: 14 }}>{data.foods.find((f) => f.id === u.foodId)?.name ?? u.foodId} · {u.storeLabel || "store"} · {money(u.amount)}/{u.unitLabel}{!u.available ? " · unavailable" : ""}</span>
               <button type="button" className="btn" style={{ fontSize: 13 }} onClick={() => s.setPrices(s.userPrices.filter((x) => x.id !== u.id))}>Remove</button>
             </div>
           ))}

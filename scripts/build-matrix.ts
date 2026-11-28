@@ -139,7 +139,7 @@ async function main() {
   const nWorkers = Number(args[args.indexOf("--workers") + 1]) || Math.max(1, cpus().length);
   const foodsRaw = readFileSync(FOODS_PATH, "utf8");
   const foods = FoodsFileZ.parse(JSON.parse(foodsRaw)).foods;
-  ReferenceFileZ.parse(JSON.parse(readFileSync(REF_PATH, "utf8"))); // validate early
+  const refParsed = ReferenceFileZ.parse(JSON.parse(readFileSync(REF_PATH, "utf8")));
   const cells = grid(quick);
   console.log(`Building ${cells.length} cells with ${nWorkers} workers…`);
   const t0 = Date.now();
@@ -170,10 +170,26 @@ async function main() {
     if (!vs.length) failed++;
     cellsOut.push([r.cell.pattern, r.cell.stage, r.cell.kcal, r.cell.band, r.cell.preset, vs.length ? "ok" : "infeasible", vs]);
   }
+  // Quality gate (backend audit P0): structural failures fail the build; quality is summarized in the manifest.
+  const allVariants = results.flatMap((r) => r.variants.map((v) => ({ ...v, pattern: r.cell.pattern })));
+  const structural = allVariants.filter((v) => v.ids.length < 8 || v.hei < 60);
+  const qaSummary = {
+    variants: allVariants.length,
+    tombstones: failed,
+    heiBelow80: allVariants.filter((v) => v.hei < 80).length,
+    fullMissingDri: allVariants.filter((v) => v.variant === "full" && !v.driMet).map((v) => v.pattern).reduce<Record<string, number>>((acc, k) => ((acc[k] = (acc[k] ?? 0) + 1), acc), {}),
+  };
+  if (structural.length) {
+    console.error(`Quality gate failed: ${structural.length} variants have < 8 foods or HEI < 60`);
+    process.exit(1);
+  }
   const matrix: MatrixFile = {
     version: 1,
     manifest: {
-      foodsHash: createHash("sha256").update(foodsRaw).digest("hex").slice(0, 16),
+      // Content hashes of the parsed data (not the raw file, whose generatedAt changes every build).
+      foodsHash: createHash("sha256").update(JSON.stringify(foods)).digest("hex").slice(0, 16),
+      referenceHash: createHash("sha256").update(JSON.stringify({ dri: refParsed.dri, patterns: refParsed.patterns })).digest("hex").slice(0, 16),
+      qa: qaSummary,
       builtAt: new Date().toISOString(),
       solver: "highs-1.16.0",
       kcalLevels: [...new Set(cells.map((c) => c.kcal))].sort((a, b) => a - b),

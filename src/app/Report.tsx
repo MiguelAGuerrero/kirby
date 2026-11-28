@@ -55,12 +55,15 @@ export function Report() {
   const counted = bp.coverage.filter((c) => c.target.counted);
   const short = counted.filter((c) => c.status === "short" || c.status === "below_ai");
   const limits = bp.coverage.filter((c) => c.target.max !== undefined && c.target.min === undefined);
+  const nearLimits = limits.filter((c) => c.amount >= 0.8 * c.target.max!);
+  const okLimits = limits.filter((c) => c.amount < 0.8 * c.target.max!);
   const met = counted.filter((c) => !short.includes(c));
-  const groups = GROUP_ORDER.map((g) => ({ g, items: bp.items.filter((i) => foods.get(i.foodId)?.group === g) })).filter((x) => x.items.length);
+  const displayGroup = (id: string): FoodGroup => { const f = foods.get(id)!; return f.group === "legume" && (f.equiv.dairy ?? 0) > 0 ? "dairy" : f.group; };
+  const groups = GROUP_ORDER.map((g) => ({ g, items: bp.items.filter((i) => displayGroup(i.foodId) === g) })).filter((x) => x.items.length);
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
   const carryover = Math.max(0, bp.totals.checkoutCost - bp.totals.cost);
 
-  const shareText = groups.map(({ g, items }) => `${GROUP_LABEL[g].toUpperCase()}\n${items.map((i) => `- ${shortName(foods.get(i.foodId)!.name)}: ${i.displayQty}`).join("\n")}`).join("\n\n") + (profile.allergens.length ? "\n\nCheck labels for 'may contain' warnings." : "");
+  const shareText = groups.map(({ g, items }) => `${GROUP_LABEL[g].toUpperCase()}\n${items.map((i) => `- ${foods.get(i.foodId)!.name}: ${i.displayQty}`).join("\n")}`).join("\n\n") + (profile.allergens.length ? "\n\nCheck labels for 'may contain' warnings." : "");
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ title: "Kirby shopping list", text: shareText });
@@ -85,6 +88,7 @@ export function Report() {
           <a href="#/prices" className="btn btn-ghost" style={{ color: "var(--ink)", fontWeight: 600 }}>My prices</a>
           <a href="#/foods" className="btn btn-ghost" style={{ color: "var(--ink)", fontWeight: 600 }}>Foods</a>
           <button type="button" className="btn btn-soft" onClick={() => setAdjust(true)}>Adjust</button>
+          <a href="#/settings" className="chip-x" aria-label="Settings" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3A404A" strokeWidth="1.75" strokeLinecap="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></svg></a>
         </nav>
       </header>
 
@@ -98,9 +102,12 @@ export function Report() {
             {usingDefaults && <a href="#/prices" className="xsmall muted">est. · national avg prices</a>}
           </div>
           <RangeBar value={bp.totals.cost} target={bp.budget} short={left < -0.005} label={`Spending ${money(bp.totals.cost)} of a ${money(bp.budget)} budget`} />
-          <span className="small muted num">
-            {left >= -0.005 ? `${money(Math.max(0, left))} left` : `${money(-left)} over`} · ≈ {money(bp.totals.checkoutCost)} at checkout{carryover > 0.5 ? ` · ${money(carryover)} carries over` : ""}
-          </span>
+          <span className="small muted num">{left >= -0.005 ? `${money(Math.max(0, left))} left` : `${money(-left)} over`} · this week's share of what you buy</span>
+          {carryover > 0.5 && (
+            <span className={`small num ${bp.totals.checkoutCost > bp.budget + 0.005 ? "warn-line" : "muted"}`}>
+              First trip ≈ {money(bp.totals.checkoutCost)} in whole packages{bp.totals.checkoutCost > bp.budget + 0.005 ? " (over budget)" : ""} · {money(carryover)} of it lasts past this {per}
+            </span>
+          )}
         </div>
         <div className="grid3">
           <button type="button" className="ring-btn" onClick={() => setTab("nutrients")} aria-label={`Targets: ${bp.targetsMet} of ${bp.targetsCounted} met${short.length ? `; ${short.map((c) => NUTRIENT_LABEL[c.nutrient]).join(", ")} need attention` : ""}`}>
@@ -118,9 +125,10 @@ export function Report() {
         </div>
         <div className="stack" style={{ gap: 6 }}>
           <MacroBar p={pK} c={cK} f={fK} label={`Macros: protein ${Math.round(bp.totals.proteinG)} g, carbs ${Math.round(bp.totals.carbG)} g, fat ${Math.round(bp.totals.fatG)} g`} />
-          <span className="small num" style={{ color: "var(--text-2)" }}>P {Math.round(bp.totals.proteinG)} g · C {Math.round(bp.totals.carbG)} g · F {Math.round(bp.totals.fatG)} g · {Math.round(bp.totals.kcal).toLocaleString("en-US")} kcal/day</span>
+          <span className="small num" style={{ color: "var(--text-2)" }}>P {Math.round(bp.totals.proteinG)} g · C {Math.round(bp.totals.carbG)} g · F {Math.round(bp.totals.fatG)} g · {Math.round(bp.totals.kcal).toLocaleString("en-US")} of {targets.kcalBasket.toLocaleString("en-US")} kcal/day</span>
         </div>
-        {status !== "ready" && <span className="row small muted" role="status"><span className="spinner" aria-hidden="true" />Fine-tuning your week…</span>}
+        {status === "error" && <div className="row small" role="alert" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--warn-soft)" }}><span style={{ flex: 1 }}>Couldn't update your week{s.error ? `: ${s.error}` : ""}. Showing the last plan.</span><button type="button" className="link-btn" onClick={() => s.replan(false)}>Try again</button></div>}
+        {(status === "planning" || status === "refining") && <span className="row small muted" role="status"><span className="spinner" aria-hidden="true" />Fine-tuning your week…</span>}
         {status === "ready" && bp.status === "approximate" && <span className="small muted">Approximate: we couldn't fully tailor this plan.</span>}
         {changeText && (
           <div className="row" style={{ paddingLeft: 12, borderRadius: 12, background: "var(--surface)" }}>
@@ -203,15 +211,16 @@ export function Report() {
         ) : (
           <div className="stack-lg" role="tabpanel" aria-label="Nutrients">
             <span className="xsmall muted" style={{ fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}>Needs attention · daily average</span>
-            {short.length === 0 && <p className="small muted">Every target is met.</p>}
+            {short.length === 0 && nearLimits.length === 0 && <p className="small muted">Nothing needs attention: every target is met and nothing is near a limit.</p>}
             {short.map((c) => <NutrientRow key={c.nutrient} c={c} />)}
-            {limits.map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
+            {nearLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
             <button type="button" className="row" aria-expanded={metOpen} onClick={() => setMetOpen(!metOpen)} style={{ minHeight: 52, padding: "0 14px", border: 0, borderRadius: 12, background: "var(--surface)", cursor: "pointer" }}>
               <Icon name="check" color="#1E6B45" />
               <span style={{ flex: 1, textAlign: "left", fontSize: 15, fontWeight: 600 }}>{met.length} targets met</span>
               <Icon name="chev" style={{ transform: metOpen ? "rotate(180deg)" : undefined }} />
             </button>
             {metOpen && met.map((c) => <NutrientRow key={c.nutrient} c={c} />)}
+            {metOpen && okLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
             <span className="xsmall muted">Tick = your target · hatched = above the safe upper limit · Targets: National Academies DRIs.</span>
           </div>
         )}
@@ -249,6 +258,8 @@ const WORD: Record<string, string> = { warning: "Needs action", caution: "Near l
 
 function AlertBlock({ a, isOpen, onToggle, onTradeoffs }: { a: FiredAlert; isOpen: boolean; onToggle: () => void; onTradeoffs: () => void }) {
   const citations = useKirby((s) => s.data!.reference.citations);
+  const hasTradeoffs = useKirby((s) => s.tradeoffs.length > 0);
+  const pending = useKirby((s) => s.tradeoffsPending);
   const src = sourceLine(a.citationIds, citations);
   return (
     <AlertRow id={a.id} open={isOpen} onToggle={onToggle} severity={a.severity} title={a.title} word={a.enforced ? "Handled" : WORD[a.severity]!}>
@@ -260,8 +271,9 @@ function AlertBlock({ a, isOpen, onToggle, onTradeoffs }: { a: FiredAlert; isOpe
         <span className="small" style={{ color: "var(--text-2)", lineHeight: 1.45 }}>{a.message}</span>
       )}
       <div className="between">
-        {src ? <span className="row xsmall muted" style={{ gap: 6, flexWrap: "wrap" }}>{src.text}{a.category !== "scope" && <EvidencePips grade={src.grade} />}{!src.verified && <span className="badge badge-warn">unverified</span>}</span> : <span />}
-        {a.action?.op === "showTradeoffs" && <button type="button" className="btn btn-dark" style={{ fontSize: 13 }} onClick={onTradeoffs}>See trade-offs</button>}
+        {src ? <span className="row xsmall muted" style={{ gap: 6, flexWrap: "wrap" }}>{src.text}{a.category !== "scope" && src.verified && <EvidencePips grade={src.grade} />}{!src.verified && <span className="badge badge-warn">source not yet verified</span>}</span> : <span />}
+        {a.action?.op === "showTradeoffs" && hasTradeoffs && <button type="button" className="btn btn-dark" style={{ fontSize: 13, whiteSpace: "nowrap" }} onClick={onTradeoffs}>Trade-offs</button>}
+        {a.action?.op === "showTradeoffs" && !hasTradeoffs && pending && <span className="row xsmall muted"><span className="spinner" aria-hidden="true" />Finding trade-offs…</span>}
       </div>
     </AlertRow>
   );
@@ -299,12 +311,13 @@ function Adjust({ onClose }: { onClose: () => void }) {
       </label>
       <Seg label="Period" value={p.budget.period} options={[{ value: "weekly", label: "Weekly" }, { value: "biweekly", label: "2 weeks" }, { value: "monthly", label: "Monthly" }]} onChange={(v) => { const w = v === "weekly" ? 1 : v === "biweekly" ? 2 : 4; upd({ budget: { period: v, amount: Math.round((p.budget.amount / weeks) * w) } }); }} />
       <div className="grid2">
-        <label className="field">Calories / day<input className="input" type="number" min={1000} max={6000} defaultValue={p.overrides?.kcal ?? t.kcalTotal} onBlur={(e) => upd({ overrides: { ...p.overrides, kcal: Number(e.target.value) || undefined } })} /></label>
-        <label className="field">Protein g / day<input className="input" type="number" min={20} max={400} defaultValue={p.overrides?.proteinGPerDay ?? t.proteinG} onBlur={(e) => upd({ overrides: { ...p.overrides, proteinGPerDay: Number(e.target.value) || undefined } })} /></label>
+        <OverrideField label="Calories / day" value={p.overrides?.kcal} computed={t.kcalTotal} min={1000} max={6000} onCommit={(v) => upd({ overrides: { ...p.overrides, kcal: v } })} />
+        <OverrideField label="Protein g / day" value={p.overrides?.proteinGPerDay} computed={t.proteinG} min={20} max={400} onCommit={(v) => upd({ overrides: { ...p.overrides, proteinGPerDay: v } })} />
       </div>
+      {(p.overrides?.kcal || p.overrides?.proteinGPerDay) && <button type="button" className="link-btn" onClick={() => upd({ overrides: { ...p.overrides, kcal: undefined, proteinGPerDay: undefined } })}>Use calculated targets</button>}
       <span className="xsmall muted">{(t.proteinG / p.weightKg).toFixed(1)} g/kg · {(t.proteinG / (p.weightKg * 2.20462)).toFixed(2)} g/lb</span>
       <label className="field">Calories from outside this list (meals out, shakes) per day
-        <input className="input" type="number" min={0} max={3000} defaultValue={p.kcalOutsideBasket ?? 0} onBlur={(e) => upd({ kcalOutsideBasket: Number(e.target.value) || 0 })} />
+        <OverrideInput value={p.kcalOutsideBasket || undefined} placeholder="0" min={0} max={3000} label="Calories from outside this list" onCommit={(v) => upd({ kcalOutsideBasket: v ?? 0 })} />
       </label>
       <label className="stack" style={{ gap: 2 }}>
         <span className="between small"><span style={{ fontWeight: 500 }}>Carbs vs fat</span><span className="muted">{PRESETS.find((x) => x.id === p.macro.presetId)?.label}</span></span>
@@ -314,5 +327,32 @@ function Adjust({ onClose }: { onClose: () => void }) {
       <label className="row small" style={{ minHeight: 44 }}><input type="checkbox" checked={p.conservativeMode} onChange={(e) => upd({ conservativeMode: e.target.checked })} style={{ width: 20, height: 20 }} />Assume the low end of nutrient ranges</label>
       <a href="#/start/1" className="btn btn-ghost" onClick={onClose}>Edit my answers</a>
     </Sheet>
+  );
+}
+
+/** Empty unless the user sets a value; the calculated value is the placeholder. Commits only real, in-range changes. */
+function OverrideInput({ value, placeholder, min, max, label, onCommit }: { value?: number; placeholder: string; min: number; max: number; label: string; onCommit: (v: number | undefined) => void }) {
+  const [text, setText] = useState(value !== undefined ? String(value) : "");
+  const commit = () => {
+    const trimmed = text.trim();
+    if (trimmed === "") {
+      if (value !== undefined) onCommit(undefined);
+      return;
+    }
+    const v = Math.round(Number(trimmed));
+    if (!Number.isFinite(v)) return setText(value !== undefined ? String(value) : "");
+    const clamped = Math.min(max, Math.max(min, v));
+    setText(String(clamped));
+    if (clamped !== value) onCommit(clamped);
+  };
+  return <input className="input" type="number" inputMode="numeric" aria-label={label} min={min} max={max} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
+}
+
+function OverrideField({ label, value, computed, min, max, onCommit }: { label: string; value?: number; computed: number; min: number; max: number; onCommit: (v: number | undefined) => void }) {
+  return (
+    <label className="field">
+      {label}
+      <OverrideInput value={value} placeholder={String(computed)} min={min} max={max} label={label} onCommit={onCommit} />
+    </label>
   );
 }

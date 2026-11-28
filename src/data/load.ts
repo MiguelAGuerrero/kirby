@@ -20,21 +20,27 @@ export function loadData(base = import.meta.env?.BASE_URL ?? "/"): Promise<AppDa
   if (!cache) {
     cache = (async () => {
       const [foodsText, refText, matrixText] = await Promise.all([
-        fetch(`${base}data/foods.v1.json`).then((r) => r.text()),
-        fetch(`${base}data/reference.v1.json`).then((r) => r.text()),
+        fetch(`${base}data/foods.v1.json`).then((r) => { if (!r.ok) throw new Error(`foods data: HTTP ${r.status}`); return r.text(); }),
+        fetch(`${base}data/reference.v1.json`).then((r) => { if (!r.ok) throw new Error(`reference data: HTTP ${r.status}`); return r.text(); }),
         fetch(`${base}data/matrix.v1.json`).then((r) => (r.ok ? r.text() : "")).catch(() => ""),
       ]);
       const foods = FoodsFileZ.parse(JSON.parse(foodsText)).foods;
       const reference = ReferenceFileZ.parse(JSON.parse(refText));
-      const foodsHash = await sha16(foodsText);
+      // Content hashes match scripts/build-matrix.ts (parsed data, so rebuild timestamps don't matter).
+      const foodsHash = await sha16(JSON.stringify(foods));
+      const referenceHash = await sha16(JSON.stringify({ dri: reference.dri, patterns: reference.patterns }));
       let matrix: MatrixFile | null = null;
       if (matrixText) {
         const parsed = MatrixFileZ.safeParse(JSON.parse(matrixText));
         // A stale matrix (food data changed) is ignored: it costs speed, never correctness (SPEC §5.8).
-        if (parsed.success && parsed.data.manifest.foodsHash === foodsHash) matrix = parsed.data as MatrixFile;
+        const m = parsed.success ? parsed.data.manifest : null;
+        if (m && m.foodsHash === foodsHash && (!m.referenceHash || m.referenceHash === referenceHash)) matrix = parsed.data as MatrixFile;
       }
       return { foods, reference, matrix, foodsHash };
-    })();
+    })().catch((e) => {
+      cache = null; // let "Try again" recover
+      throw e;
+    });
   }
   return cache;
 }

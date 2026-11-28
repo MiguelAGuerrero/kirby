@@ -22,6 +22,23 @@ Release plan: a personal tool first, then released free to the public once it's 
 - Swappable ingest adapters that all produce the same data shape (§3.4).
 - Safety, honesty and accuracy fixes from the persona review (`docs/design/persona-review.md`): §1.5, §2, §5, §6.
 
+**v0.5 consolidation (proposed, 2026-11-28 review; not yet decided):** the goal is to narrow Kirby to one job: *the most nutrition per dollar*. Each item below is marked in its section with **[v0.5 proposed]**.
+- **Sharpen:**
+  - Lead the report with "meets N/N targets for $X/week". The budget is a ceiling, not the headline (§2.2).
+  - Real default prices come first: all 95 defaults are currently curated estimates (§3.2).
+  - Build "what's driving your cost" (§5.5); it is specified but not built.
+  - Add a cost-per-target view to Nutrients (§2.2).
+- **Trim from the UI:**
+  - the conservative-mode toggle, which does nothing because no food has range bands (§3.1, §5.4);
+  - the 4-item priority ranking, replaced by one choice: "cheapest" or "use more of my budget" (§2.1, §5.2);
+  - 2-week and monthly periods (§2.1).
+- **Make opt-in:** the 30-plant target. It's graded *emerging* and pulls against cost (§5.1).
+- **Park (off the roadmap, code kept):**
+  - households (§5.10);
+  - outcome packs (§7.4);
+  - the meal-by-meal view, the "more filling" control and sensitive mode (§1.4).
+- **Competitive update:** retailer AI cart builders (Kroger, Jul 2026; Instacart "Clementine", Sep 2026; Walmart Sparky) turn a budget prompt into one store's cart. None enforces nutrient targets, and reports link them to bigger baskets. Closest indie peers are Optimised Eats, CostBite and MealZo (Kroger API prices). Snippet-level evidence only.
+
 Related docs:
 - `docs/design/ui-audit.md`: the visual vocabulary.
 - `docs/design/persona-review.md`: who Kirby serves.
@@ -67,6 +84,8 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 | Other | | "More filling ↔ More compact" control; sensitive mode (no rings or scores) | |
 | Health outcomes | — | | Rule packs: recovery, sleep, skin, gut, digestion, brain, metabolism, bone, immunity |
 
+**[v0.5 proposed]** Park, with no date: the meal-by-meal view, the household multiplier, "More filling", sensitive mode and health-outcome packs. Each one widens the product away from nutrition per dollar and brings new claims or safety surface. The v1.5 supplement database and kitchen filter stay, because both change what the cheapest adequate basket is.
+
 **Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI, adaptive TDEE, brand recommendations, barcode scanning, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
 
 ### 1.5 Audience (from the persona review)
@@ -89,7 +108,7 @@ Every step has defaults, so the user can skip ahead. Each step should fit on one
 | 2 | **Your goal** | Lose / maintain / gain; training type (none, endurance, strength, mixed); endurance or mixed → weekly training hours | **"Lose fat" is hidden when pregnant or breastfeeding.** Shows calculated calories and protein (§5.1); "Edit targets" lets users paste kcal and protein from a coach app |
 | 3 | **How you eat** | Protein level (Standard / Active / High / Very high, each mapped to g/kg and shown in g/kg and g/lb), **or a fixed grams-per-day target**; macro preset (Higher carb / Balanced / Lower carb / Low carb) with a carb/fat slider (live chart in the style of Renaissance Periodization); **eating pattern**: omnivore / pescatarian / vegetarian / vegan | The remaining calories are split between carbs and fat. The field is called "eating pattern" because MacroFactor uses "diet style" for the macro split |
 | 4 | **Your foods** | The 9 major US allergens; foods or food groups to exclude; **foods you like**, each with a lock (lock = always include, unlocked = gently preferred); **"I already take…"**: B12, vitamin D, prenatal, calcium, fish oil, multivitamin, iron | Typeahead search over the food set |
-| 5 | **Budget** | A budget band (chips: under $40 · $40–60 · $60–80 · $80–110 · $110+ per week) or an exact amount; period (weekly by default; bi-weekly; monthly; bands scale with the period); drag to rank priorities: Protein · Micronutrients · Variety · Staying under budget; **"How often do you shop?"** Once a week / Twice a week (mid-week top-up for fresh food); **"Do you have a freezer?"** Yes / No (§5.9) | Uses national average prices; the user is told they can add their own later |
+| 5 | **Budget** | **[v0.5 proposed: weekly only; replace the ranking with one choice, "Cheapest week" (default) / "Use more of my budget for a more usual basket"; nutrition always comes before cost]** A budget band (chips: under $40 · $40–60 · $60–80 · $80–110 · $110+ per week) or an exact amount; period (weekly by default; bi-weekly; monthly; bands scale with the period); drag to rank priorities: Protein · Micronutrients · Variety · Staying under budget; **"How often do you shop?"** Once a week / Twice a week (mid-week top-up for fresh food); **"Do you have a freezer?"** Yes / No (§5.9) | Uses national average prices; the user is told they can add their own later |
 
 **Scope mode** (the Step 1 condition question = yes):
 - Kirby shows the approved scope statement (§7.5): "Kirby can't account for health conditions or medications, such as diabetes, kidney disease or blood thinners. It will build a general healthy basket using standard reference values. Please check it with your clinician or a registered dietitian."
@@ -102,6 +121,8 @@ Every step has defaults, so the user can skip ahead. Each step should fit on one
 The report shows information as visuals first, with text second. It uses the visual vocabulary in `docs/design/ui-audit.md` §2: meter rings, range bars, limit markers, severity markers, evidence pips, price-source dots and food-group icons. Every chart has a text equivalent and opens its rule and source when tapped. The layout has a fixed top area and two tabs:
 
 1. **At a glance (top)**
+   - **[v0.5 proposed] Headline: "Meets 25/25 targets for $25.67/week"**, with the budget as a tick on the bar. A plan that spends less than half its budget is the product working; today's "$34.33 left" reads like an unused allowance. Show "First trip ≈ $X" with equal weight, because that is the checkout total. In the reviewed screenshot it was $59.08 against a $25.67 headline.
+   - **[v0.5 proposed] Plants ring → cost ring:** "$/day" (or protein g per $) in the third ring. The plant count moves to a line under Groceries, with no "of 30" target unless the user opted in (§5.1).
    - **A budget bar:** "$59.94 of $60", with the budget marked as a tick and "est. · 2023 avg prices" when national averages are in use. Underneath, **"≈ $X at checkout · $Y carries over to next week"**: whole packages bought this week versus this week's share (oil, peanut butter and spices last longer than a week).
    - **Three rings:** **targets met** (segmented, e.g. 21/24), **protein** (with g per $ underneath) and **plants** (e.g. 17/30; tap opens the plant list). The center of each ring shows only the number; units go below.
    - **A macro bar.**
@@ -122,6 +143,7 @@ The report shows information as visuals first, with text second. It uses the vis
      - **A nutrient whose target is an Adequate Intake (AI) reads "below the AI", not "short".** An AI is a softer reference than an RDA.
      - Nutrients covered by a supplement the user takes read "covered by your supplement (not counted)".
      - Met targets are collapsed behind one row ("21 targets met").
+     - **[v0.5 proposed] "What each target costs":** for each binding target, the extra weekly cost it adds (the LP dual or shadow price, or a re-solve without it). For example, "Vitamin D adds $1.48/week (UV mushrooms)". This is the per-nutrient cost view that no competitor found shows, and it answers "is this target worth it?" directly.
 4. **Adjust** is a bottom sheet opened from the header. It holds:
    - the budget (band chips plus a slider whose range scales with the period: up to about $300/week or the monthly equivalent);
    - the planning period;
@@ -129,7 +151,7 @@ The report shows information as visuals first, with text second. It uses the vis
    - **"Calories from outside this list"** (meals out, shakes, training fuel; per day);
    - the carb/fat slider with preset stops;
    - the priority reorder;
-   - conservative mode;
+   - conservative mode **[v0.5 proposed: remove from Adjust until range bands ship; see §3.1]**;
    - "Edit my answers".
 
    The at-a-glance numbers stay visible above the sheet and update live (target: under 500 ms, debounced).
@@ -170,6 +192,8 @@ The report shows information as visuals first, with text second. It uses the vis
 | Guidance | **Dietary Guidelines for Americans, 2025–2030** (released Jan 7 2026; RealFood.gov), FDA/EPA fish advice, NIH ODS fact sheets, position stands (ISSN, Academy of Nutrition and Dietetics 2025 vegetarian position), peer-reviewed meta-analyses | Rules and alerts. **Never cite MyPlate or MyPlate Plan** (retired). Every Dietary Guidelines citation names its edition. Check every number against the cited edition before marking it verified |
 
 ### 3.1 Range bands
+> **[v0.5 proposed] Status: not built.** No food in `foods.v1.json` has bands (0 of 95), so "Assume the low end of nutrient ranges" changes nothing (`nutrientPerGram` falls back to the core value). Hide the toggle and park this section. Bands help with accuracy at the margins; real prices (§3.2) matter far more to the cost/nutrition trade-off.
+
 The user wants nutrient values that vary like real products do, without naming brands. Method:
 
 1. For each curated food, define a **match query** against Branded Foods: search terms, FDC category, exclude-terms (e.g. "Greek yogurt, plain, nonfat" excludes "flavored", "vanilla", "honey"). Matches are reviewed by hand and saved as a fixed list.
@@ -180,6 +204,13 @@ The user wants nutrient values that vary like real products do, without naming b
 6. In the UI, the user's slider moves a food's value within its band (or a custom value). The optimizer uses whatever the user set.
 
 ### 3.2 Default prices
+> **[v0.5 proposed] Top data priority.** All 95 default prices are `source: "estimate"`. No ERS or BLS adapter exists yet, although the table above lists both. For a tool that promises the cheapest week, the price data is the product's weakest input. Order:
+> 1. ERS *Fruit and Vegetable Prices* adapter (public domain; $ per cup-equivalent by form, so it also feeds §5.12);
+> 2. BLS average prices for meat, eggs, dairy and staples. Note that 2025–26 collection cuts make some series noisier, so show the observation month;
+> 3. make price entry cheaper: "Price these first" plus a quick "my store" sheet of about 15 staples.
+>
+> Open Food Facts' Open Prices (ODbL, receipt and price-tag extraction) is worth a spike as a user-triggered import. Check its US coverage and CORS first.
+
 - Every default price has `{ amount, unit, source, observedDate, region: "US national" }`.
 - The UI always labels them as "national average ({observation year})" so nobody mistakes them for local prices. ERS calls its own figures "very broad averages".
 - Kirby connects to **no retailer APIs in v1**. Prices come from defaults or from the user.
@@ -451,7 +482,7 @@ User data (Profile, UserPriceSource[], locks/bans, saved blueprints) lives in In
 | Iron, vegetarian/vegan | Requirement × 1.8 | National Academies DRI (iron) |
 | Sodium | ≤ 2,300 mg/day (CDRR), hard limit. A user override may only *tighten* it (e.g. 1,500). A cited exception for heavy endurance training ships **only if its citation is verified**; until then, endurance users see an info note instead | National Academies (2019); exercise and fluid replacement position stand (to verify) |
 | Added sugar | < 10% of kcal (re-verify against the 2025–2030 wording before encoding) | Dietary Guidelines (cite the edition) |
-| Variety | ≥ 30 distinct plants per week (soft target, adjustable). Graded **emerging**. Worded as "associated with greater gut-microbiome diversity", never "improves gut health" | McDonald et al. 2018 (American Gut Project, observational), *mSystems* |
+| Variety | **[v0.5 proposed: opt-in, off by default; when off, the plant count is shown but not pursued. The anti-collapse rules in §5.2 already guarantee a varied basket.]** ≥ 30 distinct plants per week (soft target, adjustable). Graded **emerging**. Worded as "associated with greater gut-microbiome diversity", never "improves gut health" | McDonald et al. 2018 (American Gut Project, observational), *mSystems* |
 | EPA + DHA | ~250–500 mg/day (soft), e.g. via 8 oz seafood per week; seafood amounts yield to FDA/EPA limits for pregnant, nursing or could-become-pregnant users | Dietary Guidelines; FDA/EPA Advice about Eating Fish |
 
 All targets are calculated per day and multiplied by the number of weeks × 7 for the planning period. Upper limits are checked against the **daily average**. Foods that could deliver a toxic dose in one sitting also have `maxGPerServing`. A supplement the user takes marks the matching targets `coveredBySupplement` (v1 doesn't know doses, so these nutrients are neither counted nor pushed). An info line reminds the user that their supplement's dose counts toward the safe upper limit.
@@ -533,7 +564,7 @@ Amounts are converted back to the food's main purchase unit and rounded to sensi
 
 ### 5.5 When the budget can't cover everything: compromise options
 If the default solve leaves any shortfall above 0 within budget, the report shows three option cards. Each card shows its cost, targets met, and what it gives up. This is goal programming: finding the most nutritious diet a budget allows (see Frontiers in Nutrition 2022, cited in the research report).
-A **"what's driving your cost"** line uses shadow prices from the continuous version of the problem (integer choices relaxed) to name the constraints that cost the most (e.g. "your protein target accounts for most of the spend").
+**[v0.5 proposed: promote to must-have. Not built yet: no shadow-price code exists. It powers both this line and "What each target costs" in §2.2.]** A **"what's driving your cost"** line uses shadow prices from the continuous version of the problem (integer choices relaxed) to name the constraints that cost the most (e.g. "your protein target accounts for most of the spend").
 
 1. **Protect my priorities:** the budget is a hard limit and priorities are solved in ranked order (the default solve above).
 2. **Balanced:** the budget is a hard limit; minimize the *largest* normalized shortfall so the gaps are spread evenly.
@@ -713,6 +744,8 @@ Whatever can't be eaten in time is paid for in the cost stage and in the budget,
 **Not modelled:** home inventory or logging (deliberately; see the report), opened-vs-unopened clocks beyond FoodKeeper's own entry, and fridge space.
 
 ### 5.10 Households (per-person profiles)
+> **[v0.5 proposed] Parked: keep the code and tests, take it off the roadmap.** Families need child, toddler and teen-pregnancy rules before this is safe to show, and that is a different product from a single-adult nutrition-per-dollar tool.
+>
 > **Status: built and tested, hidden for now** (`src/features.ts` → `FEATURES.household = false`). v1 plans for one person: the stepper and Settings don't show the household editor, and saved members are ignored.
 
 **Members:** the profile is the primary person. `profile.members[]` holds the other people. Each member has:
@@ -895,6 +928,7 @@ data/
 - Prefer, in order: government DRIs and guidelines → position stands → meta-analyses → RCTs → observational studies. The UI shows the grade as Strong / Moderate / Emerging / Insufficient.
 
 ### 7.4 Outcome packs (v2, design now)
+> **[v0.5 proposed] Parked.** Packs move Kirby toward health claims, the largest legal risk in §7.5, and away from cost. The one exception worth keeping in view is blood pressure (DASH-style sodium and potassium), which uses only existing nutrients.
 A pack is a YAML file of `target`, `cap` and `alert` rules, all with `pack: <id>`. Turning on a pack adds or tightens constraints. The optimizer doesn't change. The stepper gains an optional step 6, "Anything else you want to support?", with packs as chips. Example: `recovery` → protein distribution, carbs scaled to training volume, omega-3; `skin` → vitamin C, zinc, omega-3 (graded "emerging" where that's accurate).
 
 **Default evidence grades by pack:**

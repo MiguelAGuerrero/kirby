@@ -76,6 +76,29 @@ export function allowedFoods(p: Profile, foods: Food[]): Food[] {
   });
 }
 
+export interface PackOption {
+  label: string;
+  packageGrams: number;
+  packagePrice: number;
+}
+
+/**
+ * Package sizes a trip-bound food can be bought in (SPEC §5.9): the default quote plus every available user price
+ * for a package or volume unit, keeping the cheapest price per size. Lets a plan buy a half gallon instead of a gallon.
+ */
+export function packOptions(f: Food, userPrices: UserPriceSource[] = []): PackOption[] {
+  const bySize = new Map<string, PackOption>();
+  const add = (amount: number, unitLabel: string) => {
+    const unit = f.purchaseUnits.find((u) => u.label === unitLabel) ?? f.purchaseUnits[0]!;
+    if (unit.kind !== "package" && unit.kind !== "volume") return;
+    const prev = bySize.get(unit.label);
+    if (!prev || amount < prev.packagePrice) bySize.set(unit.label, { label: unit.label, packageGrams: unit.grams, packagePrice: amount });
+  };
+  add(f.defaultPrice.amount, f.defaultPrice.unitLabel);
+  for (const u of userPrices) if (u.foodId === f.id && u.available && u.amount > 0) add(u.amount, u.unitLabel);
+  return [...bySize.values()].sort((a, b) => a.packageGrams - b.packageGrams);
+}
+
 export function priceTable(foods: Food[], userPrices: UserPriceSource[] = []): Map<string, PriceInfo> {
   const out = new Map<string, PriceInfo>();
   for (const f of foods) {
@@ -118,8 +141,8 @@ interface Built {
   varyTerms: Array<[number, number]>;
   /** One term per included food whose form the user would rather avoid (SPEC §5.12). */
   avoidFormTerms: Array<[number, number]>;
-  /** Packages-per-trip columns for trip-bound packaged foods (SPEC §5.9). */
-  packs: Map<string, number>;
+  /** Packages-per-trip columns for trip-bound packaged foods, one per package size (SPEC §5.9). */
+  packs: Map<string, Array<{ col: number; opt: PackOption }>>;
   budgetDay: number;
   foods: Food[];
   integer: boolean;
@@ -303,21 +326,29 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
 
   // Budget (hard via heavy elastic penalty; removed in stretch mode)
   // Trip-bound packaged foods (SPEC §5.9): pay for whole packages each trip; what can't be eaten in time is spoilage.
-  const packs = new Map<string, number>();
+  const packs = new Map<string, Array<{ col: number; opt: PackOption }>>();
   const costTerms: Array<[number, number]> = [];
   const costObjTerms: Array<[number, number]> = [];
   for (const f of foods) {
     const pr = prices.get(f.id)!;
     const packaged = pr.kind === "package" || pr.kind === "volume";
-    if (packaged && isTripBound(f, shop)) {
+    const fw = formWeight(f, p.formPrefs);
+    const opts = packaged && isTripBound(f, shop) ? packOptions(f, req.userPrices) : [];
+    if (opts.length) {
+      // Whole packages every trip, in any size the user can buy; integer even in the first (fixed-set) result,
+      // so the quick result and the refined one agree on cost (round 2 audit P2).
       const perTrip = (ub.get(f.id)! * W) / (1 - f.refusePct / 100);
-      const n = lp.addCol(`n_${f.id}`, 0, Math.ceil(perTrip / pr.packageGrams) + 1, integer);
-      packs.set(f.id, n);
-      lp.addRow(`pack_${f.id}`, [[n, pr.packageGrams], [x.get(f.id)!, -W / (1 - f.refusePct / 100)]], 0, Infinity);
-      costTerms.push([n, (shop.tripsPerWeek * pr.packagePrice) / 7]);
-    } else costTerms.push([x.get(f.id)!, pr.perGram]);
-    const last = costTerms[costTerms.length - 1]!;
-    costObjTerms.push([last[0], last[1] * formWeight(f, p.formPrefs)]);
+      const cols = opts.map((opt, k) => ({ col: lp.addCol(`n_${f.id}_${k}`, 0, Math.ceil(perTrip / opt.packageGrams) + 1, true), opt }));
+      packs.set(f.id, cols);
+      lp.addRow(`pack_${f.id}`, [...cols.map((c) => [c.col, c.opt.packageGrams] as [number, number]), [x.get(f.id)!, -W / (1 - f.refusePct / 100)]], 0, Infinity);
+      for (const c of cols) {
+        costTerms.push([c.col, (shop.tripsPerWeek * c.opt.packagePrice) / 7]);
+        costObjTerms.push([c.col, ((shop.tripsPerWeek * c.opt.packagePrice) / 7) * fw]);
+      }
+    } else {
+      costTerms.push([x.get(f.id)!, pr.perGram]);
+      costObjTerms.push([x.get(f.id)!, pr.perGram * fw]);
+    }
   }
   if (mode !== "stretch") {
     const b = elastic("budget", 200 / Math.max(budgetDay, 0.5));
@@ -356,13 +387,12 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     const fp = formPrefFor(f, p.formPrefs);
     if (integer && fp) prefTerms.push([y.get(f.id)!, fp === "avoid" ? 0.5 : -0.25]);
     // Never buy packages the plan doesn't need (round 2 audit P1).
-    const n = packs.get(f.id);
-    if (n !== undefined) prefTerms.push([n, 0.01]);
+    for (const c of packs.get(f.id) ?? []) prefTerms.push([c.col, 0.01]);
   }
 
   // "Change it up" (SPEC §5.11): penalize foods from the previous plan; locked foods are exempt.
   const varyTerms: Array<[number, number]> = integer
-    ? (req.vary?.avoid ?? []).filter((a) => y.has(a.foodId) && !locked.has(a.foodId)).map((a) => [y.get(a.foodId)!, a.weight] as [number, number])
+    ? (req.vary?.avoid ?? []).filter((a) => y.has(a.foodId) && !locked.has(a.foodId) && !p.likedFoods.some((l) => l.foodId === a.foodId)).map((a) => [y.get(a.foodId)!, a.weight] as [number, number])
     : [];
 
   const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
@@ -461,8 +491,8 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
 
 interface RunResult {
   amounts: Array<[string, number]>;
-  /** Packages per trip, for trip-bound packaged foods. */
-  packs: Map<string, number>;
+  /** Packages per trip by size, for trip-bound packaged foods. */
+  packs: Map<string, Array<{ n: number; opt: PackOption }>>;
   stages: Blueprint["stages"];
   ok: boolean;
 }
@@ -535,7 +565,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       }
     }
     const amounts: Array<[string, number]> = last ? b.foods.map((f) => [f.id, Math.max(0, last![b.x.get(f.id)!]!)]) : [];
-    const packs = new Map<string, number>(last ? [...b.packs].map(([id, c]) => [id, Math.max(0, last![c]!)]) : []);
+    const packs = new Map<string, Array<{ n: number; opt: PackOption }>>(last ? [...b.packs].map(([id, cols]) => [id, cols.map((c) => ({ n: Math.max(0, Math.round(last![c.col]!)), opt: c.opt }))]) : []);
     return { amounts, packs, stages: stagesOut, ok };
   } finally {
     model.dispose();
@@ -556,7 +586,7 @@ function emptyBlueprint(req: PlanRequest, t: Targets, t0: number): Blueprint {
     period: req.profile.budget.period,
     weeks: t.weeks,
     items: [],
-    totals: { cost: 0, checkoutCost: 0, kcal: 0, proteinG: 0, carbG: 0, fatG: 0, satFatG: 0, spoilageCost: 0 },
+    totals: { cost: 0, checkoutCost: 0, kcal: 0, proteinG: 0, carbG: 0, fatG: 0, satFatG: 0, spoilageCost: 0, firstTripCost: 0 },
     tripsPerWeek: shoppingOf(req.profile).tripsPerWeek,
     coverage: [],
     targetsMet: 0,
@@ -607,19 +637,27 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       ...eatFirst(f, shop),
       ...(formPrefFor(f, req.profile.formPrefs) === "avoid" ? { avoidedForm: formOf(f)! } : {}),
     };
-    const n = r.packs.get(f.id);
-    if (n !== undefined) {
-      // Whole packages every trip (rounded up: the integer solution, or the LP relaxation in a first result).
-      void n;
-      const perTrip = Math.max(1, Math.ceil((g * W) / edible / pr.packageGrams - 1e-6));
-      const spend = perTrip * shop.tripsPerWeek * pr.packagePrice * t.weeks;
-      item.spoilageCost = Math.max(0, spend - item.cost);
+    const bought = (r.packs.get(f.id) ?? []).filter((c) => c.n > 0);
+    let tripSpend: number | undefined;
+    if (r.packs.has(f.id)) {
+      // Whole packages every trip, in the sizes the solver chose. If rounding left none (a tiny amount), buy the
+      // smallest size. Spend splits into what's eaten (cost) and what likely spoils (spoilageCost), at the price paid.
+      const chosen = bought.length ? bought : [{ n: 1, opt: r.packs.get(f.id)![0]!.opt }];
+      tripSpend = chosen.reduce((a, c) => a + c.n * c.opt.packagePrice, 0);
+      const tripGrams = chosen.reduce((a, c) => a + c.n * c.opt.packageGrams, 0);
+      const needGrams = (g * W) / edible;
+      const spend = tripSpend * shop.tripsPerWeek * t.weeks;
+      const spoilShare = Math.max(0, tripGrams - needGrams) / tripGrams;
+      item.spoilageCost = spend * spoilShare;
+      item.cost = spend - item.spoilageCost;
+      item.checkoutCost = spend; // what's actually paid for these packages over the period
+      item.packs = chosen.map((c) => ({ count: c.n, label: c.opt.label }));
     }
     // Two trips: short-lived and trip-bound foods are split evenly; everything else is bought on trip 1.
     if (shop.tripsPerWeek === 2 && storageOf(f) !== "freezer" && (item.useWithinDays !== undefined || isTripBound(f, shop))) {
-      const packsPerTrip = r.packs.has(f.id) ? Math.max(1, Math.ceil((g * W) / edible / pr.packageGrams - 1e-6)) : undefined;
-      const qty = displayQuantity(f, packsPerTrip !== undefined ? packsPerTrip * pr.packageGrams : (g * W) / edible);
+      const qty = item.packs ? item.packs.map((k) => `${k.count} × ${k.label}`).join(" + ") : displayQuantity(f, (g * W) / edible);
       item.trips = [{ trip: 1, displayQty: qty }, { trip: 2, displayQty: qty }];
+      item.firstTripCost = tripSpend ?? item.checkoutCost / (2 * t.weeks);
     }
     items.push(item);
   }
@@ -657,6 +695,8 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       fatG: sum("fat_g"),
       satFatG: sum("satfat_g"),
       spoilageCost: spoilage,
+      // First trip (SPEC §5.9): with two trips, split items count only their trip-1 share.
+      firstTripCost: items.reduce((a, i) => a + (i.firstTripCost ?? i.checkoutCost), 0),
     },
     coverage,
     targetsMet: counted.filter((c) => c.status === "met" || c.status === "covered_by_supplement").length,

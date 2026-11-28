@@ -178,6 +178,10 @@ export interface BlueprintItem {
   trips?: Array<{ trip: 1 | 2; displayQty: string }>;
   /** Weekly cost of package grams that can't be eaten before they spoil. */
   spoilageCost?: number;
+  /** Whole packages bought per trip, by size (trip-bound packaged foods). */
+  packs?: Array<{ count: number; label: string }>;
+  /** This item's share of the first trip's spend when shopping twice a week. */
+  firstTripCost?: number;
   /** Set when the food's form is one the user would rather avoid (it stayed because it's worth it). */
   avoidedForm?: FoodForm;
 }
@@ -197,7 +201,7 @@ export interface Blueprint {
   period: Period;
   weeks: 1 | 2 | 4;
   items: BlueprintItem[];
-  totals: { cost: number; checkoutCost: number; kcal: number; proteinG: number; carbG: number; fatG: number; satFatG: number; spoilageCost: number };
+  totals: { cost: number; checkoutCost: number; kcal: number; proteinG: number; carbG: number; fatG: number; satFatG: number; spoilageCost: number; firstTripCost?: number };
   tripsPerWeek: 1 | 2;
   /** Set when the plan is a "Change it up" variation. */
   variation?: { avoided: string[] };

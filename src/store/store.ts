@@ -197,9 +197,11 @@ export const useKirby = create<State>((set, get) => {
       if (!blueprint || !profile || !blueprint.items.length) return;
       // Avoid this plan's foods (weighted by their share of grams) plus the plan before it (SPEC §5.11).
       const total = blueprint.items.reduce((s2, i) => s2 + i.gramsPerDay, 0) || 1;
-      const avoid = new Map(blueprint.items.map((i) => [i.foodId, 1 + i.gramsPerDay / total]));
+      // Foods the user likes (locked or not) are never avoided: changing it up shouldn't drop favourites.
+      const liked = new Set(profile.likedFoods.map((l) => l.foodId));
+      const avoid = new Map(blueprint.items.filter((i) => !liked.has(i.foodId)).map((i) => [i.foodId, 1 + i.gramsPerDay / total]));
       // Only the current plan and the one before it, so repeated presses don't avoid everything (round 2 audit P1).
-      for (const id of variation?.basis ?? []) if (!avoid.has(id)) avoid.set(id, 1);
+      for (const id of variation?.basis ?? []) if (!avoid.has(id) && !liked.has(id)) avoid.set(id, 1);
       const next: Variation = { avoid: [...avoid].map(([foodId, weight]) => ({ foodId, weight })), basis: blueprint.items.map((i) => i.foodId) };
       set({ variation: next, history: [...history.slice(-19), { profile, userPrices, variation }] });
       persist();

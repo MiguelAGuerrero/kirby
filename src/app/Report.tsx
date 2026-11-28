@@ -126,11 +126,17 @@ export function Report() {
           <span className="small muted num">{left >= -0.005 ? `${money(Math.max(0, left))} left` : `${money(-left)} over`} · this week's share of what you buy</span>
           {spoil > 0.25 && <span className="small muted num">Includes ≈ {money(spoil)} of packages you may not finish before they spoil. Freeze extras, or pick a smaller size.</span>}
           {persons.length > 1 && <span className="small num" style={{ color: "var(--text-2)" }}>For {persons.length} people · {targets.kcalBasket.toLocaleString("en-US")} kcal/day ({persons.map((x) => `${x.label} ${x.kcal.toLocaleString("en-US")}`).join(" · ")})</span>}
-          {carryover > 0.5 && (
-            <span className={`small num ${bp.totals.checkoutCost > bp.budget + 0.005 ? "warn-line" : "muted"}`}>
-              First trip ≈ {money(bp.totals.checkoutCost)} in whole packages{bp.totals.checkoutCost > bp.budget + 0.005 ? " (over budget)" : ""} · {money(carryover)} of it lasts past this {per}
-            </span>
-          )}
+          {(carryover > 0.5 || bp.tripsPerWeek === 2) && (() => {
+            // First trip (SPEC §5.9): with two trips, only trip-1 packages; the mid-week top-up is shown separately.
+            const first = bp.totals.firstTripCost ?? bp.totals.checkoutCost;
+            const midweek = bp.tripsPerWeek === 2 ? bp.items.reduce((a, i) => a + (i.firstTripCost ?? 0), 0) : 0;
+            const over = first > bp.budget + 0.005;
+            return (
+              <span className={`small num ${over ? "warn-line" : "muted"}`}>
+                First trip ≈ {money(first)} in whole packages{over ? " (over budget)" : ""}{midweek > 0 ? ` · mid-week top-up ≈ ${money(midweek)}` : ""}{carryover > 0.5 ? ` · ${money(carryover)} of it lasts past this ${per}` : ""}
+              </span>
+            );
+          })()}
         </div>
         <div className="grid3">
           <button type="button" className="ring-btn" onClick={() => setTab("nutrients")} aria-label={`Targets: ${bp.targetsMet} of ${bp.targetsCounted} met${short.length ? `; ${short.map((c) => NUTRIENT_LABEL[c.nutrient]).join(", ")} need attention` : ""}`}>

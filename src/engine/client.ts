@@ -82,10 +82,10 @@ export function requestPlan(profile: Profile, userPrices: UserPriceSource[], var
   return id;
 }
 
-export function requestWhyNot(profile: Profile, userPrices: UserPriceSource[], foodId: string): Promise<WhyNot> {
+export function requestWhyNot(profile: Profile, userPrices: UserPriceSource[], foodId: string, vary?: { avoid: Array<{ foodId: string; weight: number }> }): Promise<WhyNot> {
   const id = ++seq;
   return new Promise((resolve) => {
     whyNotWaiters.set(id, resolve);
-    getWhyWorker().postMessage({ kind: "whyNot", requestId: id, profile, userPrices, foodId });
+    getWhyWorker().postMessage({ kind: "whyNot", requestId: id, profile, userPrices, foodId, ...(vary ? { vary } : {}) });
   });
 }

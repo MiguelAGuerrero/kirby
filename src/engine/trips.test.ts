@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { FIXTURE_DRI, FIXTURE_FOODS } from "./__fixtures__/foods";
-import { plan, priceTable } from "./optimize";
+import { packOptions, plan, priceTable } from "./optimize";
 import { defaultProfile } from "./targets";
 import { loadHighs } from "./highs";
 import type { Food } from "../data/schema";
@@ -89,5 +89,36 @@ describe("Change it up stage order (round 2 audit P1)", () => {
     expect(names.indexOf("variation")).toBeGreaterThan(names.indexOf("micros"));
     expect(names.indexOf("variation")).toBeGreaterThan(names.indexOf("cost"));
     expect(names.indexOf("variation")).toBeLessThan(names.indexOf("variety"));
+  });
+});
+
+describe("package sizes and the first trip (SPEC §5.9)", () => {
+  const milkFood = foods.find((f) => f.id === "milk-lowfat")!;
+  const milk: Food = { ...milkFood, purchaseUnits: [{ label: "gallon", grams: 3900, kind: "volume" }, { label: "half gallon", grams: 1950, kind: "volume" }] };
+  const withMilk = foods.map((f) => (f.id === "milk-lowfat" ? milk : f));
+  const halfGallon = { id: "u1", foodId: "milk-lowfat", storeLabel: "Corner", amount: 2.4, unitLabel: "half gallon", source: "user", observedDate: "2026-11-28", available: true };
+  it("lists every package size the user can buy, cheapest price per size", () => {
+    expect(packOptions(milk, [halfGallon]).map((o) => o.label)).toEqual(["half gallon", "gallon"]);
+    expect(packOptions(milk, []).map((o) => o.label)).toEqual(["gallon"]);
+  });
+  it("buys a half gallon per trip instead of a gallon that would spoil, when the user has that price", async () => {
+    const p = { ...base, likedFoods: [{ foodId: "milk-lowfat", locked: true }], shopping: { tripsPerWeek: 1 as const, freezer: false } };
+    const gallonOnly = await plan({ profile: p, foods: withMilk, dri: FIXTURE_DRI, ...opts });
+    const withHalf = await plan({ profile: p, foods: withMilk, dri: FIXTURE_DRI, userPrices: [halfGallon], ...opts });
+    const m = (bp: typeof gallonOnly) => bp.items.find((i) => i.foodId === "milk-lowfat")!;
+    expect(m(withHalf).cost + (m(withHalf).spoilageCost ?? 0)).toBeLessThanOrEqual(m(gallonOnly).cost + (m(gallonOnly).spoilageCost ?? 0) + 1e-6);
+    for (const k of m(withHalf).packs ?? []) expect(Number.isInteger(k.count)).toBe(true);
+  });
+  it("first-trip cost counts only trip-1 packages when shopping twice a week", async () => {
+    const p = { ...base, likedFoods: [{ foodId: "spinach", locked: true }], shopping: { tripsPerWeek: 2 as const, freezer: false } };
+    const bp = await plan({ profile: p, foods, dri: FIXTURE_DRI, ...opts });
+    const sp = bp.items.find((i) => i.foodId === "spinach")!;
+    expect(sp.firstTripCost).toBeDefined();
+    expect(bp.totals.firstTripCost!).toBeLessThan(bp.totals.checkoutCost + 1e-6);
+  });
+  it("the quick first result buys whole packages too (no fractional packs)", async () => {
+    const p = { ...base, shopping: { tripsPerWeek: 1 as const, freezer: false } };
+    const bp = await plan({ profile: p, foods, dri: FIXTURE_DRI, fixedSet: ["spinach", "oats", "lentils-dry", "milk-lowfat", "bananas", "eggs", "peanut-butter", "brown-rice", "carrots", "chicken-thigh"], ...opts });
+    for (const i of bp.items) for (const k of i.packs ?? []) expect(Number.isInteger(k.count)).toBe(true);
   });
 });

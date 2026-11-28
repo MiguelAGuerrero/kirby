@@ -32,6 +32,11 @@ describe("Change it up state (SPEC §5.11)", () => {
     useKirby.getState().changeItUp();
     expect(useKirby.getState().variation!.avoid.map((a) => a.foodId).sort()).toEqual(["c", "d", "e"]);
   });
+  it("never avoids a food the user likes", () => {
+    useKirby.setState({ profile: { ...defaultProfile(), likedFoods: [{ foodId: "a", locked: false }] } });
+    useKirby.getState().changeItUp();
+    expect(useKirby.getState().variation!.avoid.map((a) => a.foodId)).toEqual(["b"]);
+  });
   it("back to usual clears it, and undo restores it", () => {
     useKirby.getState().changeItUp();
     useKirby.getState().backToUsual();

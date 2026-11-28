@@ -14,7 +14,7 @@ export function FoodLibrary() {
   const list = data.foods.filter((f) => f.name.toLowerCase().includes(q.toLowerCase()));
   const ask = async (id: string) => {
     setWhy((w) => ({ ...w, [id]: "loading" }));
-    const r = await requestWhyNot(p, s.userPrices, id);
+    const r = await requestWhyNot(p, s.userPrices, id, s.variation ?? undefined); // explain the plan the user sees
     setWhy((w) => ({ ...w, [id]: r }));
   };
   const allow = (id: string) => s.updateProfile({ likedFoods: [...p.likedFoods.filter((l) => l.foodId !== id), { foodId: id, locked: true }], bannedFoodIds: p.bannedFoodIds.filter((b) => b !== id), excludeFoodIds: p.excludeFoodIds.filter((b) => b !== id) });

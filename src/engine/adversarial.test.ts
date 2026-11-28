@@ -13,6 +13,7 @@ import { computeTargets, defaultProfile } from "./targets";
 import { templateFor } from "./templates";
 import type { HouseholdMember, Profile } from "./types";
 import { isTripBound, shoppingOf, tripWindow, usableDays } from "./storage";
+import { formOf, formPrefFor } from "./forms";
 import { evaluateAlerts } from "../rules/alerts";
 
 let foods: Food[] = FIXTURE_FOODS;
@@ -61,6 +62,8 @@ function randomProfile(r: () => number): Profile {
     // Round 2 (SPEC §5.9–5.10): households and shopping cadence
     members: r() < 0.35 ? Array.from({ length: 1 + Math.floor(r() * 3) }, (_, k) => randomMember(r, k)) : [],
     shopping: { tripsPerWeek: r() < 0.4 ? 2 : 1, freezer: r() < 0.7 },
+    // SPEC §5.12: random soft form preferences
+    ...(r() < 0.35 ? { formPrefs: { vegetables: { canned: "avoid" as const, fresh: "prefer" as const }, beans: { [r() < 0.5 ? "dried" : "canned"]: "avoid" as const } } } : {}),
   });
 }
 
@@ -97,6 +100,8 @@ function checkInvariants(p: Profile, bp: Awaited<ReturnType<typeof plan>>) {
     if (f.caps.maxGPerWeek) expect(i.gramsPerDay * 7).toBeLessThanOrEqual(f.caps.maxGPerWeek * scale + 1);
     if (shop.tripsPerWeek === 1) expect(i.trips).toBeUndefined();
     if (i.spoilageCost !== undefined) expect(isTripBound(f, shop)).toBe(true);
+    // an avoided form that stays is always labelled (SPEC §5.12)
+    if (formPrefFor(f, p.formPrefs) === "avoid") expect(i.avoidedForm, `${i.foodId} avoided form not labelled`).toBe(formOf(f));
     // no NaN / negative numbers leak into the UI
     for (const v of [i.gramsPerDay, i.gramsPeriod, i.cost, i.checkoutCost]) expect(Number.isFinite(v) && v >= 0).toBe(true);
     expect(i.checkoutCost + 0.01).toBeGreaterThanOrEqual(i.cost * 0.999);

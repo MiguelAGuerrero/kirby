@@ -102,7 +102,14 @@ export function selectCell(m: MatrixFile, p: Profile, t: Targets): Selection | n
   const stage = p.lifeStage !== "none" ? "preg_lact" : "standard";
   const band = proteinBandFor(t);
   let candidates = m.cells.filter((c) => c[0] === p.eatingPattern && c[4] === p.macro.presetId && c[3] === band && c[1] === stage);
-  if (!candidates.length && stage === "preg_lact") candidates = m.cells.filter((c) => c[0] === p.eatingPattern && c[1] === "preg_lact" && c[3] <= band).sort((a, b) => b[3] - a[3]);
+  // Fallbacks round the protein band UP (a higher-protein set still covers the target) and keep the preset when possible.
+  if (!candidates.length && stage === "preg_lact") {
+    const preg = m.cells.filter((c) => c[0] === p.eatingPattern && c[1] === "preg_lact");
+    const up = preg.filter((c) => c[3] >= band).sort((a, b) => a[3] - b[3] || Number(b[4] === p.macro.presetId) - Number(a[4] === p.macro.presetId));
+    candidates = up.length ? up.filter((c) => c[3] === up[0]![3]) : preg.sort((a, b) => b[3] - a[3]);
+    const samePreset = candidates.filter((c) => c[4] === p.macro.presetId);
+    if (samePreset.length) candidates = samePreset;
+  }
   if (!candidates.length) candidates = m.cells.filter((c) => c[0] === p.eatingPattern && c[1] === "standard" && c[4] === p.macro.presetId && c[3] >= band).sort((a, b) => a[3] - b[3]);
   if (!candidates.length) return null;
   const cell = candidates.reduce((best, c) => (Math.abs(c[2] - t.kcalBasket) < Math.abs(best[2] - t.kcalBasket) ? c : best));

@@ -83,8 +83,15 @@ export function exportState(s: SavedState): string {
   return JSON.stringify({ app: "kirby", version: STATE_VERSION, exportedAt: new Date().toISOString(), ...s }, null, 2);
 }
 
+/** A real backup is a few KB; the cap keeps a hostile file away from the validator (zod advisory GHSA-mrhx-c7xc-m3w5). */
+export const MAX_IMPORT_BYTES = 1_000_000;
+export const MAX_IMPORT_PRICES = 2_000;
+
 export function importState(text: string): SavedState {
-  const parsed = ExportZ.parse(JSON.parse(text));
+  if (text.length > MAX_IMPORT_BYTES) throw new Error("This file is too large to be a Kirby backup.");
+  const raw = JSON.parse(text) as { userPrices?: unknown };
+  if (Array.isArray(raw?.userPrices) && raw.userPrices.length > MAX_IMPORT_PRICES) throw new Error("This backup has too many prices.");
+  const parsed = ExportZ.parse(raw);
   const profile = sanitizeProfile(parsed.profile);
   return { profile, userPrices: parsed.userPrices, onboarded: parsed.onboarded && profile !== null };
 }

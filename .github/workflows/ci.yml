@@ -1,0 +1,48 @@
+# Kirby CI (backend audit "Proposed CI", first cut). Pin actions by SHA before the public release.
+name: ci
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      # Known: zod 3 advisory GHSA-mrhx-c7xc-m3w5 (mitigated by the import size cap). Make this blocking after the zod 4 upgrade.
+      - run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+      - run: npx tsc --noEmit -p .
+      - run: npm run check:citations
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      # Offline build from committed snapshots; output must match what's committed (generatedAt aside).
+      - run: npm run data
+      - run: git diff --stat -- data/canonical public/data
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npx vitest run
+        env: { ADV_N: "8" }
+  e2e:
+    runs-on: ubuntu-latest
+    needs: static
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --trace off

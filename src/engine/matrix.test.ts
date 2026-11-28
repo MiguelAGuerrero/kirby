@@ -32,6 +32,19 @@ const matrix: MatrixFile = {
 };
 
 describe("selectCell", () => {
+  it("pregnancy fallback rounds the protein band up and keeps the preset", () => {
+    const preg = defaultProfile({ ageYears: 30, sex: "female", heightCm: 165, weightKg: 65, lifeStage: "pregnant", trimester: 2, budget: { amount: 80, period: "weekly" } });
+    const t = computeTargets(preg, FIXTURE_DRI);
+    const band = proteinBandFor(t);
+    const m: MatrixFile = { ...matrix, cells: [
+      ["omnivore", "preg_lact", 2400, Math.max(0, band - 1), "balanced", "ok", [["full", 1, 40, 80, 8, true]]],
+      ["omnivore", "preg_lact", 2400, Math.min(3, band + 1), "higher_carb", "ok", [["full", 1, 40, 80, 8, true]]],
+      ["omnivore", "preg_lact", 2400, Math.min(3, band + 1), "balanced", "ok", [["full", 0, 41, 85, 9, true]]],
+    ] };
+    const s = selectCell(m, preg, t)!;
+    expect(s.cell[3]).toBeGreaterThanOrEqual(band);
+    expect(s.cell[4]).toBe("balanced");
+  });
   const lifter = defaultProfile({ ageYears: 30, sex: "male", heightCm: 178, weightKg: 80, activity: "moderate", training: "strength", proteinLevel: "high", budget: { amount: 70, period: "weekly" } });
   it("rounds the protein band up and picks the nearest kcal level", () => {
     const t = computeTargets(lifter, FIXTURE_DRI); // 128 g of 2740 kcal ≈ 18.7% → band 2 (22%)

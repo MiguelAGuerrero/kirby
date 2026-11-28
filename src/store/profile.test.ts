@@ -23,3 +23,11 @@ describe("sanitizeProfile", () => {
     expect(sanitizeProfile({ ...defaultProfile(), sex: "male", lifeStage: "pregnant" })!.lifeStage).toBe("none");
   });
 });
+
+import { importState } from "./persist";
+describe("importState limits", () => {
+  it("rejects oversized files before validation", () => {
+    expect(() => importState("x".repeat(1_000_001))).toThrow(/too large/);
+    expect(() => importState(JSON.stringify({ app: "kirby", userPrices: new Array(2001).fill({}) }))).toThrow(/too many/);
+  });
+});

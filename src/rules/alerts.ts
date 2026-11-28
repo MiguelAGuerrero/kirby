@@ -72,8 +72,8 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
   if (pregnantLike(p) && inPlan(c, (f) => f.tags.fishMercury === "good")) add({ id: "fish.mercury.albacore", category: "C", severity: "warning", enforced: true, title: "Albacore kept to 1 serving a week", message: "FDA/EPA advice for pregnancy and breastfeeding. Light tuna, salmon and sardines are lower in mercury.", citationIds: ["fda-epa-fish"] });
   if (pregnantLike(p) && inPlan(c, (f) => f.group === "protein" && f.tags.allergens.includes("fish"))) add({ id: "seafood.lifestage", category: "C", severity: "info", enforced: true, title: "Seafood kept within FDA/EPA amounts", message: "No more than 12 oz a week in pregnancy and breastfeeding (FDA/EPA advise 8–12 oz), from lower-mercury choices.", citationIds: ["fda-epa-fish"] });
   if (!pregnantLike(p) && inPlan(c, (f) => f.tags.fishMercury === "avoid")) add({ id: "fish.mercury.general", category: "B", severity: "caution", title: "Rotate fish types", message: "Prefer lower-mercury choices such as salmon, sardines and light tuna.", citationIds: ["fda-epa-fish"] });
-  if (inPlan(c, (f) => f.tags.liver === true)) add({ id: "liver.vitA", category: "B", severity: "caution", enforced: true, title: "Liver kept to small portions", message: "It's very high in preformed vitamin A.", citationIds: ["nih-ods-vitamin-a"] });
-  if (inPlan(c, (f) => f.id.includes("brazil"))) add({ id: "brazilnut.selenium", category: "B", severity: "info", enforced: true, title: "Brazil nuts kept to 1–2 a day", message: "That covers your selenium without going over the upper limit.", citationIds: ["nih-ods-selenium"] });
+  if (inPlan(c, (f) => f.tags.liver === true)) add({ id: "liver.vitA", category: "B", severity: "caution", enforced: true, title: "Liver kept to small portions", message: "It's very high in preformed vitamin A.", citationIds: ["iom-vitamin-a-2001"] });
+  if (inPlan(c, (f) => f.id.includes("brazil"))) add({ id: "brazilnut.selenium", category: "B", severity: "info", enforced: true, title: "Brazil nuts kept to 1–2 a day", message: "That covers your selenium without going over the upper limit.", citationIds: ["iom-selenium-2000", "fdc-sr-legacy"] });
 
   // C: life stage
   // Households (SPEC §5.10): one basket, so the strictest person's rules apply to everyone, and the alert says why.
@@ -92,21 +92,23 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
       const row = c.blueprint.coverage.find((r) => r.nutrient === n);
       if (!row || !(K > 0)) continue;
       const share = (row.amount * person.kcal) / K;
-      if (share < min * 0.95) add({ id: `household.share.${n}`, category: "C", severity: "caution", title: `${person.label}: ${NUTRIENT_LABEL[n]} depends on who eats what`, message: `Split by appetite, ${person.label} would get about ${Math.round((share / min) * 100)}% of her ${NUTRIENT_LABEL[n].toLowerCase()} target. Give her more of the ${n === "iron_mg" ? "iron-rich foods (beans, fortified cereal, meat)" : "folate-rich foods (beans, greens, fortified grains)"}, and ask a clinician about a prenatal.`, citationIds: n === "iron_mg" ? ["nih-ods-iron"] : ["nih-ods-folate"] });
+      if (share < min * 0.95) add({ id: `household.share.${n}`, category: "C", severity: "caution", title: `${person.label}: ${NUTRIENT_LABEL[n]} depends on who eats what`, message: `Split by appetite, ${person.label} would get about ${Math.round((share / min) * 100)}% of her ${NUTRIENT_LABEL[n].toLowerCase()} target. Give her more of the ${n === "iron_mg" ? "iron-rich foods (beans, fortified cereal, meat)" : "folate-rich foods (beans, greens, fortified grains)"}, and ask a clinician about a prenatal.`, citationIds: n === "iron_mg" ? ["iom-iron-2001"] : ["iom-folate-1998"] });
     }
   }
   if (p.lifeStage === "pregnant") {
     add({ id: "pregnancy.foodsafety", category: "C", severity: "info", title: "Foods to avoid in pregnancy are left out", message: "At home: choose pasteurized dairy, and cook fish, eggs and meat through.", citationIds: ["cdc-listeria-pregnancy"] });
-    if (!p.supplements.includes("prenatal")) add({ id: "pregnancy.folate", category: "C", severity: "info", title: "Folate needs rise in pregnancy", message: "A prenatal supplement is commonly recommended. Ask your clinician.", citationIds: ["nih-ods-folate"] });
+    if (!p.supplements.includes("prenatal")) add({ id: "pregnancy.folate", category: "C", severity: "info", title: "Folate needs rise in pregnancy", message: "A prenatal supplement is commonly recommended. Ask your clinician.", citationIds: ["iom-folate-1998"] });
     if (p.eatingPattern === "vegan") add({ id: "pregnancy.vegan", category: "C", severity: "warning", title: "Vegan eating in pregnancy needs a clinician's plan", message: "Kirby's vegan guidance covers non-pregnant adults.", citationIds: ["and-vegetarian-position"] });
   }
 
   // D/E: eating-pattern notes (aggregated into one row)
   const b12 = c.blueprint.coverage.find((r) => r.nutrient === "vit_b12_ug");
-  if (p.eatingPattern === "vegan" && !p.supplements.includes("b12") && b12 && b12.status !== "met") add({ id: "vegan.b12", category: "D", severity: "warning", aggregate: agg, title: "B12 needs fortified foods or a supplement", message: "No plant food reliably supplies vitamin B12.", citationIds: ["nih-ods-b12", "and-vegetarian-position"], action: { label: "Show fortified options", op: "lockFood", arg: "fortified:vit_b12_ug" } });
-  if (plantBased(p) && !p.supplements.includes("fish_oil")) add({ id: "vegan.epa_dha", category: "D", severity: "info", aggregate: agg, title: "Long-chain omega-3s", message: "Plant ALA converts poorly to EPA/DHA; algae oil is an option.", citationIds: ["nih-ods-omega3"] });
-  if (plantBased(p)) add({ id: "plant.iron", category: "D", severity: "info", aggregate: agg, title: "Iron target raised 1.8×", message: "Pair beans and greens with vitamin C foods.", citationIds: ["nasem-dri", "nih-ods-iron"] });
-  if (p.eatingPattern === "vegan") add({ id: "vegan.iodine", category: "D", severity: "info", aggregate: agg, title: "Iodine", message: "Few plant foods supply iodine; use iodized salt. Seaweed's iodine varies widely, so Kirby counts only foods with a measured value.", citationIds: ["nih-ods-iodine"] });
+  if (p.eatingPattern === "vegan" && !p.supplements.includes("b12") && b12 && b12.status !== "met") add({ id: "vegan.b12", category: "D", severity: "warning", aggregate: agg, title: "B12 needs fortified foods or a supplement", message: "No plant food reliably supplies vitamin B12.", citationIds: ["iom-b12-1998", "and-vegetarian-position"], action: { label: "Show fortified options", op: "lockFood", arg: "fortified:vit_b12_ug" } });
+  if (plantBased(p) && !p.supplements.includes("fish_oil")) add({ id: "vegan.epa_dha", category: "D", severity: "info", aggregate: agg, title: "Long-chain omega-3s", message: "EPA and DHA come mainly from seafood, so a plant-based week has almost none. Algae oil is a plant source; add it under supplements if you take it.", citationIds: ["usda-dga-2020-2025-epa-dha"] });
+  if (plantBased(p)) add({ id: "plant.iron", category: "D", severity: "info", aggregate: agg, title: "Iron target raised 1.8×", message: "Pair beans and greens with vitamin C foods.", citationIds: ["nasem-dri", "iom-iron-2001"] });
+  // Iodine is now tracked from the USDA/FDA/ODS-NIH Iodine Database; the note only shows for plant-based weeks that fall short.
+  const iodine = c.blueprint.coverage.find((r) => r.nutrient === "iodine_ug");
+  if (plantBased(p) && iodine && (iodine.status === "short" || iodine.status === "below_ai")) add({ id: "vegan.iodine", category: "D", severity: "info", aggregate: agg, title: "Iodine", message: "Most foods are low in iodine; foods from the sea and iodized salt are the main sources. A little iodized salt in cooking closes the gap. Seaweed varies too widely to count on.", citationIds: ["iom-iodine-2001", "usda-iodine-db"] });
   if (plantBased(p)) add({ id: "protein.complementary", category: "E", severity: "info", aggregate: agg, title: "Mix your proteins over the day", message: "Eat a mix of legumes, grains, nuts and seeds over the day; they don't need to be combined in the same meal.", citationIds: ["and-vegetarian-position"] });
 
   // E: pairing
@@ -115,7 +117,7 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
     if (!total) return 0;
     return Math.max(0, ...c.blueprint.items.map((i) => { const f = c.foods.get(i.foodId); return f ? (i.gramsPerDay * f.per100g[n]) / 100 / total : 0; }));
   };
-  if (share("iron_mg") > 0.3 && share("calcium_mg") > 0.3) add({ id: "iron.calcium.timing", category: "E", severity: "info", title: "Space calcium and iron apart", message: "Calcium can reduce iron absorption; space them apart when you can.", citationIds: ["nih-ods-iron"] });
+  if (share("iron_mg") > 0.3 && share("calcium_mg") > 0.3) add({ id: "iron.calcium.timing", category: "E", severity: "info", title: "Space calcium and iron apart", message: "Calcium can reduce iron absorption; space them apart when you can.", citationIds: ["iom-iron-2001"] });
 
   // B: AMDR (actual split)
   const kcal = c.blueprint.totals.kcal || 1;

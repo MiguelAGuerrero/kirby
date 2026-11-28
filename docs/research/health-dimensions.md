@@ -48,7 +48,7 @@ Conventions:
 - **Grades.** `grade` is always a single letter: `A`, `B` or `C`. Where the report gives a mixed grade such as [A/B], the file stores the lower letter and records the mixed grade in `note`.
 - **Enums.** `dimensions[].group` is one of `physical`, `mental`, `aging`, `performance` or `disease-risk`. `cautions[].type` is one of `drug-interaction`, `contaminant`, `upper-limit`, `condition` or `overhyped`; the "Overhyped" section below appears as `overhyped` cautions. `sources[].type` is one of `guideline`, `meta-analysis`, `RCT`, `cohort`, `review` or `agency`. Some sources fit none of these exactly: lab studies and analytical surveys map to `review`, case-control and cross-sectional studies to `cohort`, regulations to `agency`, and protocols to `RCT`. The source list shows the precise label in parentheses, and the file keeps it in `type_detail`.
 - **Intakes.** `effective_intake` is `{amount, unit, per, bound}` or null. `per` is usually `day`, but it can be `week`, `meal`, `occasion`, `1000_kcal`, `kg_body_weight_per_day` or `kg_body_weight` (a per-dose amount scaled to body weight). `bound` is `min`, `max`, `range` or `target`; a range also has `amount_max`. Food-category references can carry their own `effective_intake`, for example whole grains at 90 g/day.
-- **Nutrient reference values.** `rda_ai` holds a `basis` (RDA, AI, CDRR, AMDR or DGA goal) and keys by sex and age band: `women_19_30`, `men_31_50`, `women_51_plus`, `men_71_plus`, `pregnancy`, `lactation` and so on. `ul` is the US Tolerable Upper Intake Level where one exists, otherwise the EFSA value, with `ul_basis` saying which. `ul_scope` says what it covers (total intake, supplements only or preformed only), and `ul_verified` says whether it was confirmed against a fetched source. The EFSA value is stored separately in `efsa_ul` and `efsa_ul_verified`. **Treat any `ul_verified: false` value as provisional until it has been checked against the National Academies DRI tables.** `direction` is `floor` for nutrients to meet and `ceiling` for nutrients to limit.
+- **Nutrient reference values.** `rda_ai` holds a `basis` (RDA, AI, CDRR, AMDR or DGA goal) and keys by sex and age band: `women_19_30`, `men_31_50`, `women_51_plus`, `men_71_plus`, `pregnancy`, `lactation` and so on. `ul` is the US Tolerable Upper Intake Level where one exists, otherwise the EFSA value, with `ul_basis` saying which. `ul_scope` says what it covers (total intake, supplements only or preformed only), and `ul_verified` says whether it was confirmed against a fetched source. The EFSA value is stored separately in `efsa_ul` and `efsa_ul_verified`. US ULs were checked against the National Academies DRI tables on 2026-11-28 [205]. **Treat any remaining `ul_verified: false` value as provisional.** Nutrients with no US UL (for example potassium, vitamin K and B12) carry `ul: null` with `ul_basis: "US (none set)"`. `direction` is `floor` for nutrients to meet and `ceiling` for nutrients to limit.
 - **Cautions.** Each caution carries `affects {nutrients, foods, food_categories, populations}`, plus an `action` field that says what the optimizer should do (cap, flag or block).
 - **Unverified items.** `unverified[]` rows are `{statement, reason, related_dimension, related_dimension_ids, status, source_ids}`. `status` copies the Status column of the "Unverified claims" section, including whether the item was verified elsewhere.
 - **Extra fields.** Several objects carry optional fields such as `note`, `source_ids` and `contested`.
@@ -1020,39 +1020,39 @@ A cost optimizer will favor cheap, nutrient-dense foods. Some of them reach uppe
 
 ### Nutrient reference table (adults)
 
-RDA/AI values come from DGA 2020-2025 Appendix 1, Table A1-2, which reproduces the National Academies DRIs [1]. Pregnancy and lactation values come from DGA Tables A1-3 and A1-4 [1], and calcium and vitamin D values from the IOM summary [81]. **EFSA ULs are all verified [2].** US ULs are marked **verified** only where a fetched source confirmed them; otherwise they are **unverified**, because the National Academies, ODS and NCBI hosts were unreachable.
+RDA/AI values come from DGA 2020-2025 Appendix 1, Table A1-2, which reproduces the National Academies DRIs [1]. Pregnancy and lactation values come from DGA Tables A1-3 and A1-4 [1], and calcium and vitamin D values from the IOM summary [81]. **EFSA ULs are all verified [2].** **US ULs were verified on 2026-11-28** against the National Academies DRI summary tables and the underlying report chapters [205], once those hosts became reachable. Every US value previously listed was correct. That check added the phosphorus and manganese ULs, the US copper and molybdenum ULs (the table previously showed only EFSA values for these), the selenium and adult iodine RDAs, and a corrected vitamin E scope. Protein, fiber, water and fatty acids still have no confirmed "no UL" statement, because the macronutrient report pages are images only.
 
 | Nutrient (unit) | Basis | F 19-30 / 31-50 / 51+ | M 19-30 / 31-50 / 51+ | Pregnancy / Lactation | EFSA UL (verified) | US UL and status |
 |---|---|---|---|---|---|---|
 | Protein (g) | RDA | 46 / 46 / 46 | 56 / 56 / 56 | 71 / 71 | No UL | None set; not verified |
 | Fiber (g) | 14 g/1,000 kcal | 28 / 25 / 22 | 34 / 31 / 28 | — | No UL | — |
-| Calcium (mg) | RDA | 1,000 / 1,000 / 1,200 | 1,000 / 1,000 / 1,000 (1,200 at 71+) | 1,000 / 1,000 (ages 19-50) | 2,500 | 2,500 (19-50), 2,000 (51+): **verified** [81] |
-| Iron (mg) | RDA | 18 / 18 / 8 | 8 / 8 / 8 | 27 / 9 | No UL; safe level 40 | 45: **verified** [1] |
-| Magnesium (mg) | RDA | 310 / 320 / 320 | 400 / 420 / 420 | — | 250 (supplements, water and added Mg only) | 350 (supplements only): unverified |
-| Phosphorus (mg) | RDA | 700 | 700 | — | Not listed | Not verified |
-| Potassium (mg) | AI | 2,600 | 3,400 | 2,900 / — | No UL (insufficient data) | No UL: unverified |
+| Calcium (mg) | RDA | 1,000 / 1,000 / 1,200 | 1,000 / 1,000 / 1,000 (1,200 at 71+) | 1,000 / 1,000 (ages 19-50) | 2,500 | 2,500 (19-50, incl. pregnancy/lactation), 2,000 (51+): **verified** [81, 205] |
+| Iron (mg) | RDA | 18 / 18 / 8 | 8 / 8 / 8 | 27 / 9 | No UL; safe level 40 | 45: **verified** [1, 205] |
+| Magnesium (mg) | RDA | 310 / 320 / 320 | 400 / 420 / 420 | — | 250 (supplements, water and added Mg only) | 350 (supplements/drugs only, not food or water): **verified** [205] |
+| Phosphorus (mg) | RDA | 700 | 700 | — | Not listed | 4,000 (19-70), 3,000 (71+), 3,500 pregnancy, 4,000 lactation: **verified** [205] |
+| Potassium (mg) | AI | 2,600 | 3,400 | 2,900 / 2,800 | No UL (insufficient data) | No UL can be established: **verified** [205] |
 | Sodium (mg) | CDRR | 2,300 (ceiling) | 2,300 (ceiling) | — | No UL (insufficient data) | CDRR 2,300: **verified** [1]; WHO <2,000 [3] |
-| Zinc (mg) | RDA | 8 | 11 | 11 / 12 | 25 | 40: unverified |
-| Selenium (µg) | RDA | 55: unverified | 55: unverified | — | 255 | 400: unverified |
-| Iodine (µg) | RDA | 150: unverified | 150: unverified | 220 / 290 [1] | 600 | 1,100: unverified |
-| Copper (mg) | — | Not verified | Not verified | — | 5 | Not verified |
-| Vitamin A (µg RAE) | RDA | 700 | 900 | — | 3,000 (preformed retinol only) | 3,000 (preformed): unverified (matches EFSA) |
+| Zinc (mg) | RDA | 8 | 11 | 11 / 12 | 25 | 40: **verified** [205] |
+| Selenium (µg) | RDA | 55 [205] | 55 [205] | 60 / 70 [205] | 255 | 400: **verified** [205] |
+| Iodine (µg) | RDA | 150 [205] | 150 [205] | 220 / 290 [1] | 600 | 1,100: **verified** [205] |
+| Copper (mg) | — | Not verified | Not verified | — | 5 | 10: **verified** [205] |
+| Vitamin A (µg RAE) | RDA | 700 | 900 | — | 3,000 (preformed retinol only) | 3,000 (preformed only): **verified** [205] |
 | Vitamin D (IU) | RDA | 600 / 600 / 600 (800 at 71+) | 600 / 600 / 600 (800 at 71+) | 600 / 600 | 4,000 IU (100 µg) | 4,000 IU: **verified** [81] |
-| Vitamin E (mg α-tocopherol) | RDA | 15 | 15 | — | 300 | 1,000 (supplements): unverified |
-| Vitamin C (mg) | RDA | 75 | 90 | — | No UL | 2,000: unverified |
-| Niacin (mg) | RDA | 14 | 16 | — | Nicotinic acid 10; nicotinamide 900 | 35 (supplements and fortified foods): unverified |
-| Vitamin B6 (mg) | RDA | 1.3 / 1.3 / 1.5 | 1.3 / 1.3 / 1.7 | — | 12 | 100: unverified (**conflicts with EFSA**) |
-| Vitamin B12 (µg) | RDA | 2.4 | 2.4 | 2.6 / 2.8 | No UL | Not verified |
+| Vitamin E (mg α-tocopherol) | RDA | 15 | 15 | — | 300 | 1,000 (synthetic/supplemental forms, from supplements or fortified foods): **verified** [205] |
+| Vitamin C (mg) | RDA | 75 (+35 smokers) | 90 (+35 smokers) | — | No UL | 2,000: **verified** [205] |
+| Niacin (mg) | RDA | 14 | 16 | — | Nicotinic acid 10; nicotinamide 900 | 35 (supplements and fortified foods): **verified** [205] |
+| Vitamin B6 (mg) | RDA | 1.3 / 1.3 / 1.5 | 1.3 / 1.3 / 1.7 | — | 12 | 100: **verified** [205] (**conflicts with EFSA**) |
+| Vitamin B12 (µg) | RDA | 2.4 | 2.4 | 2.6 / 2.8 | No UL | None established: **verified** [205] |
 | Folate (µg DFE) | RDA | 400 | 400 | 600 / 500 | 1,000 (folic acid and 5-MTHF only) | 1,000 folic acid: **verified** [1] |
-| Choline (mg) | AI | 425 | 550 | 450 / 550 | Not listed | 3,500: unverified |
-| Vitamin K (µg) | AI | 90 | 120 | — | No UL | Not verified |
+| Choline (mg) | AI | 425 | 550 | 450 / 550 | Not listed | 3,500: **verified** [205] |
+| Vitamin K (µg) | AI | 90 | 120 | — | No UL | None established: **verified** [205] |
 | Linoleic acid (g) | AI | 12 / 12 / 11 | 17 / 17 / 14 | — | — | — |
 | ALA (g) | AI | 1.1 | 1.6 | — | — | — |
 | Saturated fat and added sugars (% kcal) | DGA | <10 each | <10 each | — | No UL | DGA limits: **verified** [1] |
-| Molybdenum / manganese (mg) | — | — | — | — | 0.6 (UL) / 8 (safe level) | Not verified |
+| Molybdenum / manganese (mg) | — | — | — | — | 0.6 (UL) / 8 (safe level) | Molybdenum 2, manganese 11: **verified** [205] |
 | Water (L/day, total) | AI | 2.7 (ages 19-30) | 3.7 (ages 19-30) | — | — | No UL; secondary quotation [170] |
 
-Three implementation rules follow from how the ULs are scoped. First, apply the magnesium, folate and niacin ULs to supplements and fortificants only, and the vitamin A UL to preformed retinol only, never to beta-carotene from plants [2]. Otherwise Kirby would wrongly penalize spinach and carrots. Second, treat sodium as a ceiling, and treat potassium as a floor except for users with CKD or on relevant medications, where it becomes a clinician-set cap [22]. Third, the B6 choice (EFSA 12 mg vs the unverified US 100 mg) matters only for supplements and heavily fortified foods. Note also that the DGA's ALA row is mislabeled "Linoleic acid" in the source table.
+Three implementation rules follow from how the ULs are scoped. First, apply the magnesium, folate and niacin ULs to supplements and fortificants only, and the vitamin A UL to preformed retinol only, never to beta-carotene from plants [2]. Otherwise Kirby would wrongly penalize spinach and carrots. Second, treat sodium as a ceiling, and treat potassium as a floor except for users with CKD or on relevant medications, where it becomes a clinician-set cap [22]. Third, the B6 choice (EFSA 12 mg vs the US 100 mg) matters only for supplements and heavily fortified foods. Note also that the DGA's ALA row is mislabeled "Linoleic acid" in the source table.
 
 ### Condition-specific cautions
 
@@ -1136,8 +1136,8 @@ The table lists every item that any notes file marked UNVERIFIED or listed as an
 | Turmeric/curcumin, ginger, "superfood" berries, alkaline diets as anti-inflammatory | No source fetched | inflammation; overhyped | Unverified (no grade assignable) |
 | Kidney-disease guideline on potassium-rich salt substitutes (inferred from SSaSS) | Guideline not fetched in that notes file | cardiovascular; kidney | **Verified elsewhere** (NIDDK CKD page) [22] |
 | Vegetarian omega-3 and iron needs | Not fetched in that notes file | cardiovascular | Iron **verified elsewhere** [1, 171]; EPA/DHA for vegans (algal oil) unverified |
-| US National Academies ULs: calcium 2,500/2,000; iron 45; magnesium 350 (supplements); zinc 40; selenium 400; iodine 1,100; preformed vitamin A 3,000; vitamin D 4,000 IU; vitamin E 1,000 (supplements); vitamin C 2,000; niacin 35 (supplements); B6 100; folate 1,000 (supplements); choline 3,500 | National Academies, ODS and NCBI unreachable | cautions | Calcium and vitamin D **verified** [81]; iron 45 and folic acid 1,000 **verified** [1]; the rest unverified |
-| Selenium RDA 55 µg; iodine RDA 150 µg | Not in DGA table; ODS unreachable | immune; cautions | Unverified (pregnancy and lactation iodine of 220/290 µg verified [1]) |
+| US National Academies ULs: calcium 2,500/2,000; iron 45; magnesium 350 (supplements); zinc 40; selenium 400; iodine 1,100; preformed vitamin A 3,000; vitamin D 4,000 IU; vitamin E 1,000 (supplements); vitamin C 2,000; niacin 35 (supplements); B6 100; folate 1,000 (supplements); choline 3,500 | National Academies, ODS and NCBI unreachable | cautions | **Verified 2026-11-28** against NASEM DRI tables [205]; all values correct. Phosphorus (4,000 mg), manganese (11 mg), US copper (10 mg) and molybdenum (2 mg) ULs added. |
+| Selenium RDA 55 µg; iodine RDA 150 µg | Not in DGA table; ODS unreachable | immune; cautions | Verified 2026-11-28 [205]: selenium 55 µg (60 pregnancy, 70 lactation); iodine 150 µg. |
 | Agency guidance that warfarin users should keep vitamin K intake consistent | ODS 403 | cautions | Unverified (RCT evidence [125] verified) |
 | Tetracycline/fluoroquinolone chelation timing with calcium, iron, dairy | No source fetched | cautions | Unverified |
 | ACE inhibitor/ARB/spironolactone hyperkalemia agency guidance; SSaSS exclusion criteria | Not fetched | cautions; kidney | Unverified |
@@ -1154,7 +1154,7 @@ The table lists every item that any notes file marked UNVERIFIED or listed as an
 | Whether DGA 2025-2030 supersedes the 2020-2025 values | Not checked | all | Unverified |
 | Oxalate values of beets, Swiss chard, almonds | Not on fetched NIDDK list | kidney | Unverified |
 | Vitamin C supplements and kidney stone risk | Not on fetched NIDDK page | kidney | Unverified |
-| Vegetarian iron multiplier of 1.8 (primary IOM report) | Primary not fetched | energy | Verified only via secondary citation [171] |
+| Vegetarian iron multiplier of 1.8 (primary IOM report) | Primary not fetched | energy | Verified 2026-11-28 from the primary IOM report [205]. |
 | Documented selenosis cases from Brazil nuts | Not found | cautions | Unverified |
 | FTC Health Products Compliance Guidance (2022) | Connection failed | overhyped | Unverified |
 | Weyand 2023: 38.6% iron deficiency and 6.3% iron-deficiency anemia in US females 12-21 | Abstract not retrievable [173] | energy | Unverified |
@@ -1177,9 +1177,9 @@ The table lists every item that any notes file marked UNVERIFIED or listed as an
 | Wastyk trial participants reached about 6 servings/day of fermented food | Only abstract read | gut | Unverified |
 | EU claim that live yogurt cultures improve lactose digestion (at least 10^8 CFU/g) | Register unreachable | gut | Unverified |
 | EU list of nutrients for "normal function of the immune system"; vitamin C 200 mg/day claim during intense exercise | Register unreachable | immune | Unverified |
-| ODS values for vitamin C, D, zinc and selenium RDAs and ULs | ODS not accessed | immune | RDAs for C, D and zinc **verified elsewhere** [1]; vitamin D UL verified [81]; zinc UL 40 and selenium values unverified |
+| ODS values for vitamin C, D, zinc and selenium RDAs and ULs | ODS not accessed | immune | **Verified 2026-11-28** via NASEM tables [205] (ODS still unreachable). |
 | Higher vitamin D deficiency risk in older adults and people with darker skin | Not fetched | immune | Unverified |
-| IARC Monograph 114 figures: 18% higher CRC risk per 50 g/day processed meat; 17% per 100 g/day red meat; 22 experts from 10 countries; more than 800 studies; about 34,000 cancer deaths/year | iarc.who.int unreachable; Bouvard abstract empty | cancer | Unverified (WCRF's 16% per 50 g/day used instead [29]) |
+| IARC Monograph 114 figures: 18% higher CRC risk per 50 g/day processed meat; 17% per 100 g/day red meat; 22 experts from 10 countries; more than 800 studies; about 34,000 cancer deaths/year | iarc.who.int unreachable; Bouvard abstract empty | cancer | Partly verified 2026-11-28: "more than 800 studies" confirmed from the Monograph 114 abstract; 18%/17% figures, 22 experts and deaths estimate still unverified (one paper attributes the 18% figure to WCRF/AICR). |
 | WCRF alcohol threshold (>30 g/day for colorectal); alcohol convincing for mouth, pharynx, larynx, esophagus, breast, liver and stomach cancers | Not fetched | cancer | Unverified |
 | WCRF "limited-suggestive" conclusions for non-starchy vegetables, fruit, fish, vitamin C, vitamin D, multivitamins | Not fetched | cancer | Unverified |
 | FDA claims on fiber-containing grain products and cancer (21 CFR 101.76); calcium and colorectal cancer qualified claim | Not fetched | cancer | Unverified |
@@ -1197,9 +1197,9 @@ The table lists every item that any notes file marked UNVERIFIED or listed as an
 | Combining legumes and grains improves amino-acid profile | General knowledge | muscle | Unverified |
 | AREDS2 secondary finding: lutein/zeaxanthin benefit in the lowest-intake quintile, and as a beta-carotene replacement | Abstract truncated | eye | Unverified |
 | Cohort evidence on dietary lutein/zeaxanthin and AMD incidence; AREDS supplements' lack of effect on cataract | Not returned | eye | Unverified |
-| Adult zinc UL of 40 mg (AREDS 80 mg = 2× UL) | ODS blocked | eye | Unverified (EFSA UL 25 mg verified [2]) |
+| Adult zinc UL of 40 mg (AREDS 80 mg = 2× UL) | ODS blocked | eye | Verified 2026-11-28: US zinc UL 40 mg [205]; AREDS 80 mg is twice the UL. |
 | Prevalence of industry funding in collagen RCTs | Not in Grimes abstract | skin | Partly verified: industry-independent trials null [145] |
-| Vitamin C RDA 75/90 mg and +35 mg for smokers | ODS blocked in that notes file | skin; immune | RDA **verified elsewhere** [1] (also stated in [79]); smoker increment unverified |
+| Vitamin C RDA 75/90 mg and +35 mg for smokers | ODS blocked in that notes file | skin; immune | **Verified 2026-11-28**: smokers need 35 mg/day more [205]. |
 | Sun protection dominates photoaging over diet | Stated in notes' takeaway without a fetched source | skin | Unverified |
 | NHANES-type cohorts on vitamin C and skin wrinkling | Not fetched | skin | Unverified |
 | AASLD 2023 targets: at least 5% weight loss for steatosis, 7-10% for steatohepatitis, at least 10% for fibrosis; AASLD statements on coffee, fructose, ultra-processed food, alcohol | Full text not retrievable | liver | Unverified |
@@ -1465,3 +1465,5 @@ The sources below are deduplicated across all six notes files. The "Type" column
 | 202 | Effects of diet on sleep: a narrative review | Binks H et al., Nutrients | 2020 | https://europepmc.org/article/MED/32230944 | review |
 | 203 | Effects of magnesium supplementation on subjective anxiety and stress | Boyle NB et al., Nutrients | 2017 | https://europepmc.org/article/MED/28445426 | review (systematic) |
 | 204 | Kiwifruit plus soccer trial in 36 children with obesity (descriptive title) | Kerkeni et al. | 2025 | https://europepmc.org/article/MED/39801291 | RCT (small, pediatric) |
+| 205 | Appendix J: Dietary Reference Intakes Summary Tables, in Dietary Reference Intakes for Sodium and Potassium (with underlying DRI report chapters for each UL) | National Academies of Sciences, Engineering, and Medicine, Food and Nutrition Board | 2019 | https://nap.nationalacademies.org/read/25353/chapter/28 | agency |
+| 206 | Micronutrient Information Center: Selenium | Linus Pauling Institute, Oregon State University | accessed 2026-11-28 | https://lpi.oregonstate.edu/mic/minerals/selenium | review |

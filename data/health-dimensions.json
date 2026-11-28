@@ -4708,10 +4708,12 @@
       "source_ids": [
         "S1",
         "S2",
-        "S81"
+        "S81",
+        "S205"
       ],
-      "note": "US UL 2,500 mg ages 19-50 and 2,000 mg ages 51+ (verified via IOM summary [81]). Pregnancy/lactation 1,000 mg at ages 19-50 (1,300 mg at ages 14-18). Do not reward intake above the RDA [84].",
-      "ul_51_plus": 2000
+      "note": "US UL 2,500 mg ages 19-50 and 2,000 mg ages 51+ (verified via IOM summary [81] and NASEM tables [205]); 2,500 mg in pregnancy and lactation at ages 19-50 [205]. Pregnancy/lactation 1,000 mg at ages 19-50 (1,300 mg at ages 14-18). Do not reward intake above the RDA [84].",
+      "ul_51_plus": 2000,
+      "ul_pregnancy_lactation": 2500
     },
     {
       "id": "iron",
@@ -4739,7 +4741,8 @@
       "source_ids": [
         "S1",
         "S2",
-        "S171"
+        "S171",
+        "S205"
       ],
       "note": "EFSA sets no UL but a safe level of 40 mg/day [2]. Vegetarians may need 1.8 times the RDA (secondary citation) [171].",
       "efsa_safe_level": 40
@@ -4760,16 +4763,17 @@
       },
       "ul": 350,
       "ul_basis": "US",
-      "ul_scope": "supplements only",
-      "ul_verified": false,
+      "ul_scope": "pharmacological agents (supplements) only; not food or water",
+      "ul_verified": true,
       "efsa_ul": 250,
       "efsa_ul_scope": "supplements, water and added magnesium only",
       "efsa_ul_verified": true,
       "source_ids": [
         "S1",
-        "S2"
+        "S2",
+        "S205"
       ],
-      "note": "Apply the UL to supplements and fortificants only, never to food magnesium [2]."
+      "note": "US UL 350 mg applies to magnesium from supplements or drugs only, never to food or water magnesium [205]. EFSA UL 250 mg covers supplements, water and added magnesium [2]."
     },
     {
       "id": "phosphorus",
@@ -4785,18 +4789,22 @@
         "men_31_50": 700,
         "men_51_plus": 700
       },
-      "ul": null,
-      "ul_basis": null,
-      "ul_scope": null,
-      "ul_verified": false,
+      "ul": 4000,
+      "ul_basis": "US",
+      "ul_scope": "total intake",
+      "ul_verified": true,
       "efsa_ul": null,
       "efsa_ul_scope": null,
       "efsa_ul_verified": null,
       "source_ids": [
         "S1",
-        "S22"
+        "S22",
+        "S205"
       ],
-      "note": "US UL not verified; EFSA UL not listed. Becomes a clinician-set cap with CKD [22]."
+      "note": "US UL 4,000 mg (ages 19-70), 3,000 mg (71+), 3,500 mg pregnancy, 4,000 mg lactation; adverse effect hyperphosphatemia [205]. Becomes a clinician-set cap with CKD [22].",
+      "ul_71_plus": 3000,
+      "ul_pregnancy": 3500,
+      "ul_lactation": 4000
     },
     {
       "id": "potassium",
@@ -4811,21 +4819,23 @@
         "men_19_30": 3400,
         "men_31_50": 3400,
         "men_51_plus": 3400,
-        "pregnancy": 2900
+        "pregnancy": 2900,
+        "lactation": 2800
       },
       "ul": null,
-      "ul_basis": null,
+      "ul_basis": "US (none set)",
       "ul_scope": null,
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": null,
       "efsa_ul_scope": null,
       "efsa_ul_verified": null,
       "source_ids": [
         "S1",
         "S2",
-        "S22"
+        "S22",
+        "S205"
       ],
-      "note": "Floor for general users; a clinician-set cap for users with CKD or on ACE inhibitors, ARBs or potassium-sparing diuretics [22]. US 'no UL' status unverified; EFSA: no UL (insufficient data). No lactation value given."
+      "note": "Floor for general users; a clinician-set cap for users with CKD or on ACE inhibitors, ARBs or potassium-sparing diuretics [22]. NASEM 2019: a UL cannot be established [205]; EFSA: no UL (insufficient data)."
     },
     {
       "id": "sodium",
@@ -4875,13 +4885,14 @@
       "ul": 40,
       "ul_basis": "US",
       "ul_scope": "total intake",
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": 25,
       "efsa_ul_scope": null,
       "efsa_ul_verified": true,
       "source_ids": [
         "S1",
-        "S2"
+        "S2",
+        "S205"
       ],
       "note": null
     },
@@ -4891,19 +4902,29 @@
       "unit": "µg",
       "direction": "floor",
       "rda_ai": {
-        "basis": "RDA"
+        "basis": "RDA",
+        "women_19_30": 55,
+        "women_31_50": 55,
+        "women_51_plus": 55,
+        "men_19_30": 55,
+        "men_31_50": 55,
+        "men_51_plus": 55,
+        "pregnancy": 60,
+        "lactation": 70
       },
       "ul": 400,
       "ul_basis": "US",
       "ul_scope": "total intake",
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": 255,
       "efsa_ul_scope": null,
       "efsa_ul_verified": true,
       "source_ids": [
-        "S2"
+        "S2",
+        "S205",
+        "S206"
       ],
-      "note": "RDA of 55 µg is unverified and omitted from rda_ai (see unverified[])."
+      "note": "RDA and UL verified [205]. One ounce of Brazil nuts provides about 544 µg selenium, above the 400 µg UL [206]."
     },
     {
       "id": "iodine",
@@ -4913,20 +4934,27 @@
       "rda_ai": {
         "basis": "RDA",
         "pregnancy": 220,
-        "lactation": 290
+        "lactation": 290,
+        "women_19_30": 150,
+        "women_31_50": 150,
+        "women_51_plus": 150,
+        "men_19_30": 150,
+        "men_31_50": 150,
+        "men_51_plus": 150
       },
       "ul": 1100,
       "ul_basis": "US",
       "ul_scope": "total intake",
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": 600,
       "efsa_ul_scope": null,
       "efsa_ul_verified": true,
       "source_ids": [
         "S1",
-        "S2"
+        "S2",
+        "S205"
       ],
-      "note": "Adult RDA of 150 µg is unverified and omitted from rda_ai; pregnancy/lactation values verified [1]."
+      "note": "Adult RDA 150 µg and UL 1,100 µg verified [205]; pregnancy/lactation 220/290 µg [1]."
     },
     {
       "id": "copper",
@@ -4934,17 +4962,18 @@
       "unit": "mg",
       "direction": "floor",
       "rda_ai": {},
-      "ul": 5,
-      "ul_basis": "EFSA",
+      "ul": 10,
+      "ul_basis": "US",
       "ul_scope": "total intake",
       "ul_verified": true,
       "efsa_ul": 5,
       "efsa_ul_scope": null,
       "efsa_ul_verified": true,
       "source_ids": [
-        "S2"
+        "S2",
+        "S205"
       ],
-      "note": "US RDA and UL not verified; ul is the EFSA value."
+      "note": "US UL 10 mg (liver damage) [205]; EFSA UL 5 mg [2]. US RDA not verified."
     },
     {
       "id": "vitamin_a",
@@ -4963,16 +4992,17 @@
       "ul": 3000,
       "ul_basis": "US",
       "ul_scope": "preformed retinol only",
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": 3000,
       "efsa_ul_scope": "preformed retinol only",
       "efsa_ul_verified": true,
       "source_ids": [
         "S1",
         "S2",
-        "S135"
+        "S135",
+        "S205"
       ],
-      "note": "US UL unverified (matches EFSA). Never apply the UL to beta-carotene from plants [2]."
+      "note": "US UL 3,000 µg preformed retinol verified [205] (matches EFSA). Never apply the UL to beta-carotene from plants [2]."
     },
     {
       "id": "vitamin_d",
@@ -5002,7 +5032,8 @@
       "source_ids": [
         "S1",
         "S2",
-        "S81"
+        "S81",
+        "S205"
       ],
       "note": "800 IU from age 71 [81]. EFSA UL 100 µg (4,000 IU). Corresponds to serum 25(OH)D of at least 20 ng/mL [81]."
     },
@@ -5022,8 +5053,8 @@
       },
       "ul": 1000,
       "ul_basis": "US",
-      "ul_scope": "supplements only",
-      "ul_verified": false,
+      "ul_scope": "synthetic vitamin E from supplements and fortified foods",
+      "ul_verified": true,
       "efsa_ul": 300,
       "efsa_ul_scope": null,
       "efsa_ul_verified": true,
@@ -5031,7 +5062,7 @@
         "S1",
         "S2"
       ],
-      "note": null
+      "note": "US UL 1,000 mg applies to any form of supplemental alpha-tocopherol, from supplements or fortified foods; not to vitamin E naturally in food [205]."
     },
     {
       "id": "vitamin_c",
@@ -5050,15 +5081,16 @@
       "ul": 2000,
       "ul_basis": "US",
       "ul_scope": "total intake",
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": null,
       "efsa_ul_scope": null,
       "efsa_ul_verified": null,
       "source_ids": [
         "S1",
-        "S2"
+        "S2",
+        "S205"
       ],
-      "note": "EFSA sets no UL. Higher requirement for smokers is unverified."
+      "note": "EFSA sets no UL. US UL 2,000 mg verified [205]. Smokers need 35 mg/day more than nonsmokers [205]."
     },
     {
       "id": "niacin",
@@ -5077,13 +5109,14 @@
       "ul": 35,
       "ul_basis": "US",
       "ul_scope": "supplements and fortified foods",
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": 10,
       "efsa_ul_scope": "nicotinic acid (nicotinamide UL 900 mg)",
       "efsa_ul_verified": true,
       "source_ids": [
         "S1",
-        "S2"
+        "S2",
+        "S205"
       ],
       "note": null,
       "efsa_ul_nicotinamide": 900
@@ -5095,16 +5128,17 @@
       "direction": "floor",
       "rda_ai": {},
       "ul": null,
-      "ul_basis": null,
+      "ul_basis": "US (none set)",
       "ul_scope": null,
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": null,
       "efsa_ul_scope": null,
       "efsa_ul_verified": null,
       "source_ids": [
-        "S129"
+        "S129",
+        "S205"
       ],
-      "note": "Included only because excess-water rice cooking strips thiamin from enriched rice [129]; no RDA or UL given in the report."
+      "note": "Included only because excess-water rice cooking strips thiamin from enriched rice [129]; no RDA or UL given in the report. NASEM: no US UL established [205]."
     },
     {
       "id": "vitamin_b6",
@@ -5123,15 +5157,16 @@
       "ul": 100,
       "ul_basis": "US",
       "ul_scope": "total intake",
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": 12,
       "efsa_ul_scope": null,
       "efsa_ul_verified": true,
       "source_ids": [
         "S1",
-        "S2"
+        "S2",
+        "S205"
       ],
-      "note": "US UL 100 mg unverified and conflicts with EFSA 12 mg; the choice matters only for supplements and heavily fortified foods."
+      "note": "US UL 100 mg (verified [205]) conflicts with EFSA 12 mg; the choice matters only for supplements and heavily fortified foods."
     },
     {
       "id": "vitamin_b12",
@@ -5150,17 +5185,18 @@
         "lactation": 2.8
       },
       "ul": null,
-      "ul_basis": null,
+      "ul_basis": "US (none set)",
       "ul_scope": null,
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": null,
       "efsa_ul_scope": null,
       "efsa_ul_verified": null,
       "source_ids": [
         "S1",
-        "S158"
+        "S158",
+        "S205"
       ],
-      "note": "US UL not verified; EFSA: no UL. Older adults, vegans, and metformin/PPI users should get fortified sources [1, 156, 157, 158]."
+      "note": "EFSA: no UL. Older adults, vegans, and metformin/PPI users should get fortified sources [1, 156, 157, 158]. NASEM: no US UL established [205]."
     },
     {
       "id": "folate",
@@ -5187,7 +5223,8 @@
       "efsa_ul_verified": true,
       "source_ids": [
         "S1",
-        "S2"
+        "S2",
+        "S205"
       ],
       "note": "Folic acid supplement of 400-800 µg for anyone who could become pregnant (USPSTF, as cited by DGA) [1]."
     },
@@ -5210,12 +5247,13 @@
       "ul": 3500,
       "ul_basis": "US",
       "ul_scope": "total intake",
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": null,
       "efsa_ul_scope": null,
       "efsa_ul_verified": null,
       "source_ids": [
-        "S1"
+        "S1",
+        "S205"
       ],
       "note": "EFSA UL not listed."
     },
@@ -5234,17 +5272,18 @@
         "men_51_plus": 120
       },
       "ul": null,
-      "ul_basis": null,
+      "ul_basis": "US (none set)",
       "ul_scope": null,
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": null,
       "efsa_ul_scope": null,
       "efsa_ul_verified": null,
       "source_ids": [
         "S1",
-        "S88"
+        "S88",
+        "S205"
       ],
-      "note": "US UL not verified; EFSA: no UL. Fracture benefit from food levels off near 120 µg/day (grade C) [88]."
+      "note": "EFSA: no UL. Fracture benefit from food levels off near 120 µg/day (grade C) [88]. NASEM: no US UL established [205]."
     },
     {
       "id": "linoleic_acid",
@@ -5347,17 +5386,18 @@
       "unit": "mg",
       "direction": "floor",
       "rda_ai": {},
-      "ul": 0.6,
-      "ul_basis": "EFSA",
+      "ul": 2,
+      "ul_basis": "US",
       "ul_scope": "total intake",
       "ul_verified": true,
       "efsa_ul": 0.6,
       "efsa_ul_scope": null,
       "efsa_ul_verified": true,
       "source_ids": [
-        "S2"
+        "S2",
+        "S205"
       ],
-      "note": "US values not verified."
+      "note": "US UL 2 mg (reproductive effects in rats) [205]; EFSA UL 0.6 mg [2]. US RDA not verified."
     },
     {
       "id": "manganese",
@@ -5365,17 +5405,18 @@
       "unit": "mg",
       "direction": "floor",
       "rda_ai": {},
-      "ul": null,
-      "ul_basis": null,
-      "ul_scope": null,
-      "ul_verified": false,
+      "ul": 11,
+      "ul_basis": "US",
+      "ul_scope": "total intake",
+      "ul_verified": true,
       "efsa_ul": null,
       "efsa_ul_scope": null,
       "efsa_ul_verified": null,
       "source_ids": [
-        "S2"
+        "S2",
+        "S205"
       ],
-      "note": "EFSA gives a safe level of 8 mg (not a UL); US values not verified.",
+      "note": "US UL 11 mg (elevated blood manganese, neurotoxicity) [205]; EFSA gives a safe level of 8 mg (not a UL) [2].",
       "efsa_safe_level": 8
     },
     {
@@ -5541,9 +5582,9 @@
       "direction": "floor",
       "rda_ai": {},
       "ul": null,
-      "ul_basis": null,
+      "ul_basis": "US (none set)",
       "ul_scope": null,
-      "ul_verified": false,
+      "ul_verified": true,
       "efsa_ul": null,
       "efsa_ul_scope": null,
       "efsa_ul_verified": null,
@@ -5551,9 +5592,10 @@
         "S2",
         "S136",
         "S137",
-        "S102"
+        "S102",
+        "S205"
       ],
-      "note": "Food beta-carotene is not subject to the vitamin A UL [2]; supplements raise lung cancer risk in smokers [136, 137]."
+      "note": "Food beta-carotene is not subject to the vitamin A UL [2]; supplements raise lung cancer risk in smokers [136, 137]. NASEM: no US UL established [205]."
     },
     {
       "id": "carbohydrate",
@@ -9503,6 +9545,23 @@
       "url": "https://europepmc.org/article/MED/39801291",
       "type": "RCT",
       "type_detail": "small, pediatric"
+    },
+    {
+      "id": "S205",
+      "title": "Appendix J: Dietary Reference Intakes Summary Tables, in Dietary Reference Intakes for Sodium and Potassium (with underlying DRI report chapters for each UL)",
+      "org_authors": "National Academies of Sciences, Engineering, and Medicine, Food and Nutrition Board",
+      "year": 2019,
+      "url": "https://nap.nationalacademies.org/read/25353/chapter/28",
+      "type": "agency"
+    },
+    {
+      "id": "S206",
+      "title": "Micronutrient Information Center: Selenium",
+      "org_authors": "Linus Pauling Institute, Oregon State University",
+      "year": null,
+      "year_note": "accessed 2026-11-28",
+      "url": "https://lpi.oregonstate.edu/mic/minerals/selenium",
+      "type": "review"
     }
   ],
   "unverified": [
@@ -9778,10 +9837,11 @@
       "reason": "National Academies, ODS and NCBI unreachable",
       "related_dimension": "cautions",
       "related_dimension_ids": [],
-      "status": "Calcium and vitamin D verified [81]; iron 45 and folic acid 1,000 verified [1]; the rest unverified",
+      "status": "Verified 2026-11-28 against NASEM DRI tables [205]; all values correct. Phosphorus (4,000 mg), manganese (11 mg), US copper (10 mg) and molybdenum (2 mg) ULs added.",
       "source_ids": [
         "S1",
-        "S81"
+        "S81",
+        "S205"
       ]
     },
     {
@@ -9791,9 +9851,10 @@
       "related_dimension_ids": [
         "immune_function"
       ],
-      "status": "Unverified (pregnancy and lactation iodine of 220/290 µg verified [1])",
+      "status": "Verified 2026-11-28 [205]: selenium 55 µg (60 pregnancy, 70 lactation); iodine 150 µg.",
       "source_ids": [
-        "S1"
+        "S1",
+        "S205"
       ]
     },
     {
@@ -9947,9 +10008,10 @@
       "related_dimension_ids": [
         "energy_performance"
       ],
-      "status": "Verified only via secondary citation [171]",
+      "status": "Verified 2026-11-28 from the primary IOM report [205].",
       "source_ids": [
-        "S171"
+        "S171",
+        "S205"
       ]
     },
     {
@@ -10184,10 +10246,11 @@
       "related_dimension_ids": [
         "immune_function"
       ],
-      "status": "RDAs for C, D and zinc verified elsewhere [1]; vitamin D UL verified [81]; zinc UL 40 and selenium values unverified",
+      "status": "Verified 2026-11-28 via NASEM tables [205] (ODS still unreachable).",
       "source_ids": [
         "S1",
-        "S81"
+        "S81",
+        "S205"
       ]
     },
     {
@@ -10207,7 +10270,7 @@
       "related_dimension_ids": [
         "cancer_risk"
       ],
-      "status": "Unverified (WCRF's 16% per 50 g/day used instead [29])",
+      "status": "Partly verified 2026-11-28: \"more than 800 studies\" confirmed from the Monograph 114 abstract; 18%/17% figures, 22 experts and deaths estimate still unverified (one paper attributes the 18% figure to WCRF/AICR).",
       "source_ids": [
         "S29"
       ]
@@ -10397,9 +10460,10 @@
       "related_dimension_ids": [
         "eye"
       ],
-      "status": "Unverified (EFSA UL 25 mg verified [2])",
+      "status": "Verified 2026-11-28: US zinc UL 40 mg [205]; AREDS 80 mg is twice the UL.",
       "source_ids": [
-        "S2"
+        "S2",
+        "S205"
       ]
     },
     {
@@ -10422,10 +10486,11 @@
         "skin",
         "immune_function"
       ],
-      "status": "RDA verified elsewhere [1] (also stated in [79]); smoker increment unverified",
+      "status": "Verified 2026-11-28: smokers need 35 mg/day more [205].",
       "source_ids": [
         "S1",
-        "S79"
+        "S79",
+        "S205"
       ]
     },
     {

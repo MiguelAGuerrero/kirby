@@ -15,7 +15,7 @@ export function Welcome() {
     if (!cell || !v) return null;
     const ids = decodeSet(m.sets[v[1]]!).map((i) => m.foodIds[i]!);
     const foods = ids.map((id) => data.foods.find((f) => f.id === id)).filter(Boolean);
-    return { foods, cost: v[2], count: ids.length, plants: new Set(foods.map((f) => f!.tags.plantKey).filter(Boolean)).size };
+    return { foods, cost: v[2], count: ids.length, plants: new Set(foods.map((f) => f!.tags.plantKey).filter(Boolean)).size, allMet: v[5], hei: v[3] };
   }, [data]);
 
   return (
@@ -29,9 +29,9 @@ export function Welcome() {
         <section className="card stack" aria-label="Sample week" style={{ gap: 12 }}>
           <span className="small muted" style={{ fontWeight: 600 }}>Sample week</span>
           <div className="row" style={{ gap: 14 }}>
-            <SegmentedRing met={24} total={24} size={44} label="Meets every nutrient target" />
+            {sample.allMet ? <SegmentedRing met={24} total={24} size={44} label="Meets every nutrient target" /> : <Icon name="targets" size={32} />}
             <div className="stack" style={{ flex: 1, gap: 4 }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>Meets every target</span>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>{sample.allMet ? "Meets every target" : "Meets most targets"}</span>
               <span className="small muted num">≈ ${Math.round(sample.cost)} a week at national average prices</span>
             </div>
           </div>

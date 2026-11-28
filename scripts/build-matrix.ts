@@ -8,7 +8,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
-import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { FoodsFileZ, ReferenceFileZ, type DriRow, type EatingPattern, type Food, type NutrientId } from "../src/data/schema";
 import { encodeSet, PROTEIN_BANDS, type CellTuple, type MatrixFile, type Variant, type VariantTuple } from "../src/engine/matrix";
@@ -141,21 +143,17 @@ async function main() {
   const cells = grid(quick);
   console.log(`Building ${cells.length} cells with ${nWorkers} workers…`);
   const t0 = Date.now();
-  const chunks: CellSpec[][] = Array.from({ length: nWorkers }, () => []);
-  cells.forEach((c, i) => chunks[i % nWorkers]!.push(c));
-  const results = (
-    await Promise.all(
-      chunks.map(
-        (chunk) =>
-          new Promise<Awaited<ReturnType<typeof solveCell>>[]>((resolve, reject) => {
-            const w = new Worker(new URL(import.meta.url), { workerData: { chunk }, execArgv: ["--import", "tsx"] });
-            w.on("message", resolve);
-            w.on("error", reject);
-          }),
-      ),
-    )
-  ).flat();
-
+  const shardFiles = Array.from({ length: nWorkers }, (_, i) => join(tmpdir(), `kirby-matrix-shard-${process.pid}-${i}.json`));
+  await Promise.all(
+    shardFiles.map(
+      (file, i) =>
+        new Promise<void>((resolve, reject) => {
+          const child = spawn(process.execPath, ["--import", "tsx", "scripts/build-matrix.ts", "--shard", String(i), "--of", String(nWorkers), "--out", file, ...(quick ? ["--quick"] : [])], { stdio: ["ignore", "inherit", "inherit"] });
+          child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`shard ${i} exited with ${code}`))));
+        }),
+    ),
+  );
+  const results = shardFiles.flatMap((f) => JSON.parse(readFileSync(f, "utf8")) as Awaited<ReturnType<typeof solveCell>>[]);
   // De-duplicate sets
   const idIndex = new Map(foods.map((f, i) => [f.id, i]));
   const setIndex = new Map<string, number>();
@@ -198,17 +196,28 @@ async function main() {
   }
 }
 
-if (isMainThread) {
-  main().catch((e) => {
+const argv = process.argv.slice(2);
+if (argv.includes("--shard")) {
+  (async () => {
+    const shard = Number(argv[argv.indexOf("--shard") + 1]);
+    const of = Number(argv[argv.indexOf("--of") + 1]);
+    const out = argv[argv.indexOf("--out") + 1]!;
+    const foods = FoodsFileZ.parse(JSON.parse(readFileSync(FOODS_PATH, "utf8"))).foods;
+    const ref = ReferenceFileZ.parse(JSON.parse(readFileSync(REF_PATH, "utf8")));
+    const mine = grid(argv.includes("--quick")).filter((_, i) => i % of === shard);
+    const res = [];
+    for (const [k, c] of mine.entries()) {
+      res.push(await solveCell(c, foods, ref.dri, ref.patterns));
+      if (k % 10 === 0) console.log(`[shard ${shard}] ${k + 1}/${mine.length}`);
+    }
+    writeFileSync(out, JSON.stringify(res));
+  })().catch((e) => {
     console.error(e);
     process.exit(1);
   });
 } else {
-  (async () => {
-    const foods = FoodsFileZ.parse(JSON.parse(readFileSync(FOODS_PATH, "utf8"))).foods;
-    const ref = ReferenceFileZ.parse(JSON.parse(readFileSync(REF_PATH, "utf8")));
-    const out = [];
-    for (const c of (workerData as { chunk: CellSpec[] }).chunk) out.push(await solveCell(c, foods, ref.dri, ref.patterns));
-    parentPort!.postMessage(out);
-  })();
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
 }

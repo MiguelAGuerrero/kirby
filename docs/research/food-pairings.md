@@ -28,6 +28,14 @@ How a food is combined, cooked, bought and stored changes what the body gets fro
 
 **How to read each tip.** Each tip below gives the effect size with the study design and size where the notes give them, a practical amount or method, the grade, who it matters for and who can ignore it, and affordable example foods. Food names are generic and map to USDA FoodData Central (FDC) descriptions; the quick-reference index in section 8 lists FDC-style names. Where a tip touches the earlier Kirby report (docs/research/health-dimensions.md), the text cites that report's source numbers as "earlier report S<n>" and its food-category IDs (for example `low_oxalate_greens`, `canned_fish_with_bones`). Those are cross-references only; this report stands on its own. A separate gap-closure note on US upper intake levels has already been applied to the earlier report and is not repeated here.
 
+**Companion data file.** `data/food-pairings.json` holds the same content in machine-readable form. Its top-level keys are:
+
+- `tips[]` (110): each has `id`, `category` (`boosting`, `blocking`, `preparation`, `buying_storage` or `food_safety`), `title`, `summary`, `mechanism`, `effect {description, figures}`, `how_to[]`, `grade` (`A`/`B`/`C`; a mixed grade is stored as the lower letter, with the original in `grade_note`), `applies_to[]` and `can_ignore[]` populations, `foods[]` (FoodData Central-style names), `food_category_ids[]`, `nutrient_ids[]` and `dimension_ids[]` (these three reuse `data/health-dimensions.json` IDs), `app_template_groups[]`, `app_fields[]` (Kirby app nutrient columns), `untracked_compounds[]` (for example sulforaphane, lycopene, phytate and acrylamide), `display` (`suggest`, `informational` or `safety`), `contested`, `myth_flag`, `myth_ids[]`, `trade_offs` and `source_ids[]`.
+- `foods_index[]` (30 foods → tip IDs).
+- `conflicts[]` (22), `myths[]` (43), `unverified[]` (52).
+- `reference_tables` (USDA retention, ERS prices, canned fish, safe temperatures, storage times, phytate:zinc schemes).
+- `sources[]` (350): IDs are `P<n>` and match this report's numbered list, so [12] is `P12`. `S<n>` IDs point to sources in `data/health-dimensions.json`.
+
 ## 3. Boosting pairings: real in single meals, smaller over a whole diet
 
 ### 3.1 Vitamin C with plant or fortified iron (A for the mechanism, B for the size)

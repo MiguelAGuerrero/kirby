@@ -31,7 +31,7 @@ const MemberZ = z.object({
 });
 
 /** Members that are invalid are dropped one by one, never the whole household. */
-const MembersZ = z.array(z.unknown()).max(12).transform((xs) => xs.flatMap((x) => {
+const MembersZ = z.array(z.unknown()).transform((xs) => xs.slice(0, 11).flatMap((x) => {
   const m = MemberZ.safeParse(x);
   return m.success ? [m.data] : [];
 }));

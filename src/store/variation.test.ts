@@ -1,0 +1,42 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../engine/client", () => ({ requestPlan: vi.fn(() => 1), subscribe: vi.fn(), requestWhyNot: vi.fn() }));
+import { requestPlan } from "../engine/client";
+import { useKirby } from "./store";
+import { defaultProfile } from "../engine/targets";
+import type { Blueprint } from "../engine/types";
+
+const bp = (ids: string[]): Blueprint => ({
+  status: "optimal", overBudget: false, period: "weekly", weeks: 1, budget: 60, tripsPerWeek: 1,
+  items: ids.map((foodId) => ({ foodId, gramsPerDay: 100, gramsPeriod: 700, displayQty: "1 lb", cost: 2, checkoutCost: 2, priceSource: "default" })),
+  totals: { cost: 40, checkoutCost: 45, kcal: 2000, proteinG: 100, carbG: 250, fatG: 70, satFatG: 15, spoilageCost: 0 },
+  coverage: [], targetsMet: 20, targetsCounted: 24, plantsCount: 10, plants: [], templateDrift: {}, solveMs: 1, stages: [],
+});
+
+describe("Change it up state (SPEC §5.11)", () => {
+  beforeEach(() => {
+    useKirby.setState({ profile: defaultProfile(), userPrices: [], onboarded: true, variation: null, history: [], blueprint: bp(["a", "b"]) });
+    vi.mocked(requestPlan).mockClear();
+  });
+  it("avoids the current plan and passes it to the solver", () => {
+    useKirby.getState().changeItUp();
+    const v = useKirby.getState().variation!;
+    expect(v.avoid.map((a) => a.foodId).sort()).toEqual(["a", "b"]);
+    expect(vi.mocked(requestPlan).mock.calls[0]![2]).toEqual(v);
+  });
+  it("avoids at most the last two plans", () => {
+    useKirby.getState().changeItUp();
+    useKirby.setState({ blueprint: bp(["c", "d"]) });
+    useKirby.getState().changeItUp();
+    useKirby.setState({ blueprint: bp(["e"]) });
+    useKirby.getState().changeItUp();
+    expect(useKirby.getState().variation!.avoid.map((a) => a.foodId).sort()).toEqual(["c", "d", "e"]);
+  });
+  it("back to usual clears it, and undo restores it", () => {
+    useKirby.getState().changeItUp();
+    useKirby.getState().backToUsual();
+    expect(useKirby.getState().variation).toBeNull();
+    useKirby.getState().undo();
+    expect(useKirby.getState().variation?.avoid.length).toBe(2);
+  });
+});

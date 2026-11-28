@@ -1,7 +1,7 @@
 /**
  * Household editor (SPEC §5.10) and shopping settings (SPEC §5.9). Used by the stepper, Settings and Adjust.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Seg } from "../components/visuals";
 import { MIN_MEMBER_AGE } from "../engine/targets";
 import type { HouseholdMember, Profile, Shopping } from "../engine/types";
@@ -26,20 +26,23 @@ interface MemberDraft {
   activity: Profile["activity"];
   lifeStage: Profile["lifeStage"];
   trimester?: 1 | 2 | 3;
+  couldBecomePregnant: boolean;
 }
 
-const blank = (n: number): MemberDraft => ({ id: `m${Date.now().toString(36)}${n}`, label: "", age: "", sex: "female", ft: "", inch: "0", lb: "", activity: "light", lifeStage: "none" });
+const blank = (n: number): MemberDraft => ({ id: `m${Date.now().toString(36)}${n}`, label: "", age: "", sex: "female", ft: "", inch: "0", lb: "", activity: "light", lifeStage: "none", couldBecomePregnant: false });
 
 function toDraft(m: HouseholdMember): MemberDraft {
   const inches = m.heightCm / 2.54;
-  return { id: m.id, label: m.label, age: String(m.ageYears), sex: m.sex, ft: String(Math.floor(inches / 12)), inch: String(Math.round(inches % 12)), lb: String(Math.round(kg2lb(m.weightKg))), activity: m.activity, lifeStage: m.lifeStage, ...(m.trimester ? { trimester: m.trimester } : {}) };
+  return { id: m.id, label: m.label, age: String(m.ageYears), sex: m.sex, ft: String(Math.floor(inches / 12)), inch: String(Math.round(inches % 12)), lb: String(Math.round(kg2lb(m.weightKg))), activity: m.activity, lifeStage: m.lifeStage, couldBecomePregnant: m.couldBecomePregnant === true, ...(m.trimester ? { trimester: m.trimester } : {}) };
 }
 
 /** Returns the member, or an error message the form shows. */
 function fromDraft(d: MemberDraft, n: number): HouseholdMember | string {
   const age = Number(d.age), ft = Number(d.ft), inch = Number(d.inch || 0), lb = Number(d.lb);
   if (!(age >= MIN_MEMBER_AGE)) return age > 0 ? "Kirby doesn't plan for children under 4 yet. Their needs (textures, whole milk, choking risks) aren't modelled." : "Enter an age.";
-  if (age > 120 || !(ft >= 2 && ft <= 8) || !(inch >= 0 && inch < 12) || !(lb >= 25 && lb <= 700)) return "Check the age, height and weight.";
+  const cm = (ft * 12 + inch) * 2.54;
+  // Same bounds as saved-data validation (src/store/profile.ts), so a saved person is never dropped on reload.
+  if (age > 120 || !(ft >= 2 && ft <= 8) || !(inch >= 0 && inch < 12) || cm < 80 || cm > 250 || !(lb >= 27 && lb <= 700)) return "Check the age, height (at least 2 ft 8 in) and weight (at least 27 lb).";
   const adultWoman = age >= 18 && d.sex === "female";
   const lifeStage = adultWoman ? d.lifeStage : "none";
   return {
@@ -52,6 +55,7 @@ function fromDraft(d: MemberDraft, n: number): HouseholdMember | string {
     activity: d.activity,
     lifeStage,
     ...(lifeStage === "pregnant" ? { trimester: d.trimester ?? 2 } : {}),
+    couldBecomePregnant: adultWoman && lifeStage === "none" && d.couldBecomePregnant,
     goal: "maintain",
     proteinLevel: "standard",
     supplements: [],
@@ -76,6 +80,15 @@ export function HouseholdEditor({ members, onChange }: { members: HouseholdMembe
     setError(null);
   };
   const e = editing;
+  const formRef = useRef<HTMLFieldSetElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  // Move focus into the form when it opens, and back to "Add a person" when it closes (round 2 audit P2).
+  useEffect(() => {
+    if (editing && !wasEditing.current) formRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    if (!editing && wasEditing.current) addRef.current?.focus();
+    wasEditing.current = editing !== null;
+  }, [editing]);
   const set = (p: Partial<MemberDraft>) => e && setEditing({ ...e, ...p });
   return (
     <div className="stack" style={{ gap: 8 }}>
@@ -93,7 +106,7 @@ export function HouseholdEditor({ members, onChange }: { members: HouseholdMembe
         </ul>
       )}
       {e ? (
-        <fieldset className="card stack" style={{ gap: 10 }} aria-label="Person details">
+        <fieldset ref={formRef} className="card stack" style={{ gap: 10 }} aria-label="Person details">
           <label className="field">Name or label (optional)
             <input className="input" value={e.label} maxLength={40} onChange={(ev) => set({ label: ev.target.value })} placeholder="e.g. Partner, Maya" />
           </label>
@@ -105,6 +118,7 @@ export function HouseholdEditor({ members, onChange }: { members: HouseholdMembe
               <span className="input-wrap"><input type="number" inputMode="decimal" aria-label="Their weight in pounds" value={e.lb} onChange={(ev) => set({ lb: ev.target.value })} /><span className="small muted">lb</span></span>
             </label>
           </div>
+          <span className="field">Their height</span>
           <div className="grid2">
             <span className="input-wrap"><input type="number" inputMode="numeric" aria-label="Their height, feet" value={e.ft} onChange={(ev) => set({ ft: ev.target.value })} /><span className="small muted">ft</span></span>
             <span className="input-wrap"><input type="number" inputMode="numeric" aria-label="Their height, inches" value={e.inch} onChange={(ev) => set({ inch: ev.target.value })} /><span className="small muted">in</span></span>
@@ -116,17 +130,28 @@ export function HouseholdEditor({ members, onChange }: { members: HouseholdMembe
             </select>
           </label>
           {e.sex === "female" && Number(e.age) >= 18 && (
-            <Seg label="Their life stage" value={e.lifeStage} options={[{ value: "none", label: "Neither" }, { value: "pregnant", label: "Pregnant" }, { value: "breastfeeding", label: "Nursing" }]} onChange={(v) => set({ lifeStage: v })} />
+            <>
+              <Seg label="Their life stage" value={e.lifeStage} options={[{ value: "none", label: "Neither" }, { value: "pregnant", label: "Pregnant" }, { value: "breastfeeding", label: "Nursing" }]} onChange={(v) => set({ lifeStage: v, ...(v === "pregnant" ? { trimester: e.trimester ?? 2 } : {}) })} />
+              {e.lifeStage === "pregnant" && (
+                <Seg label="Their trimester" value={String(e.trimester ?? 2) as "1" | "2" | "3"} options={[{ value: "1", label: "1st tri." }, { value: "2", label: "2nd tri." }, { value: "3", label: "3rd tri." }]} onChange={(v) => set({ trimester: Number(v) as 1 | 2 | 3 })} />
+              )}
+              {e.lifeStage === "none" && Number(e.age) <= 50 && (
+                <label className="row small" style={{ minHeight: 44 }}>
+                  <input type="checkbox" checked={e.couldBecomePregnant} onChange={(ev) => set({ couldBecomePregnant: ev.target.checked })} style={{ width: 20, height: 20 }} />
+                  Could become pregnant (applies FDA/EPA fish limits)
+                </label>
+              )}
+            </>
           )}
           {Number(e.age) > 0 && Number(e.age) < 18 && <p className="small muted">Children get age-based reference values and never a calorie deficit.</p>}
-          {error && <p className="error" role="alert">{error}</p>}
+          {error && <p id="member-error" className="error" role="alert">{error}</p>}
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn btn-primary" onClick={save}>Save person</button>
             <button type="button" className="btn btn-ghost" onClick={() => { setEditing(null); setError(null); }}>Cancel</button>
           </div>
         </fieldset>
       ) : (
-        members.length < 11 && <button type="button" className="btn" onClick={() => setEditing(blank(members.length))}>Add a person</button>
+        members.length < 11 && <button ref={addRef} type="button" className="btn" onClick={() => setEditing(blank(members.length))}>Add a person</button>
       )}
     </div>
   );

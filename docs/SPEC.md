@@ -685,7 +685,7 @@ These come from the USDA FSIS FoodKeeper through the `fsis.foodkeeper` adapter (
 Whatever can't be eaten in time is paid for in the cost stage and in the budget, so the optimizer buys package-sized amounts or picks another food. Weight-sold and item-sold foods (loose produce, the meat counter) have no rounding loss and keep price per gram. The fixed-set first result (§5.8) uses a continuous n_f; the refine step restores integrality.
 
 **Report:**
-- `totals.spoilageCost` = Σ (trips · n_f · packagePrice − eaten cost) per week. It's shown as "≈ $X of packages may go unused", with a tip: freeze, use in another meal, or pick a smaller size.
+- `totals.spoilageCost` = Σ (trips · packs needed per trip · packagePrice − eaten cost) for the planning period. A small preference term on n_f keeps the solver from buying packages it doesn't need. It's shown as "≈ $X of packages may go unused", with a tip: freeze, use in another meal, or pick a smaller size.
 - `overBudget` uses share + spoilage.
 - **Eat-first order:** each item has `useWithinDays` (`shelfDays` when it's < 7). The grocery list shows an "Eat first" group, labelled "days 1–3", "days 1–5" and so on, after each trip.
 - A freezable item whose `shelfDays` < W gets the tip "Freeze part of it on day 1".
@@ -717,11 +717,13 @@ These settings are **shared by the whole household**: eating pattern, allergens,
 **Household targets** (K = Σ k_i, the household basket kcal; k_i is each person's basket kcal):
 - **Energy, protein, fiber and every minimum:** the sum of the per-person values. A supplement covers its nutrient only for the person who takes it.
 - **Macros:** carbs and fat use the kcal-weighted average of the per-person percentages. The carb floor = Σ per-person floor grams ÷ K.
-- **Upper limits:** each person is assumed to eat their energy share k_i/K of everything. So the household max_n = min over i of (UL_n,i · K / k_i). A child's lower ULs (vitamin A, zinc, sodium) bind this way. The report says "shares assume food is split by appetite".
+- **Upper limits:** each person is assumed to eat their energy share k_i/K of everything. So the household max_n = min over i of (UL_n,i · K / k_i). A child's lower ULs (zinc, sodium, iron, calcium) bind this way. With calories eaten elsewhere, each person's UL is first scaled to their basket share of their day (UL · kcalBasket / kcalTotal), for everyone including a household of one. The report says "shares assume food is split by appetite".
+- **Only counted targets add up:** a supplement-covered target, a child's EPA+DHA, and potassium when anyone is in scope mode don't contribute to the summed minimums, and scope mode makes potassium uncounted for the whole household.
+- **Even-split check:** iron and folate minimums for pregnant or breastfeeding adults are kept per person. When their appetite share of the basket falls below 95% of their own target, the report raises a caution naming them.
 - **Seafood:**
   - For each pregnant, breastfeeding or could-become-pregnant adult: seafood ≤ 340 g/week · K / k_i.
   - For each child: seafood ≤ 3 FDA/EPA child servings a week (2 oz at 4–7, 3 oz at 8–10, 4 oz at 11+) · K / k_i.
-  - "Avoid" fish is left out when any member is a child or pregnant-like. Liver and `pregnancyCaution` foods are left out when any member needs that.
+  - "Avoid" fish is left out when any member is a child or pregnant-like. "Good choice" fish (albacore) is capped at one serving a week by the same share rule (4 oz for pregnant-like adults; the child serving for children). Liver and `pregnancyCaution` foods are left out when any member needs that, and **liver is also left out while a child under 14 shares the basket**, because no child retinol UL is tracked.
   - The alert names *why* ("someone in your household is pregnant").
 - **Scale:** s = K / k_primary scales per-food daily caps (`maxGPerDay`, `maxGPerWeek`) and the red-meat cap (50 g/day · s). Minimum servings are not scaled.
 - **Scope mode** turns on if any adult says they manage a condition.
@@ -736,14 +738,14 @@ These settings are **shared by the whole household**: eating pattern, allergens,
 ### 5.11 "Change it up"
 A one-tap fresh variation for repetition fatigue:
 - **Request:** `PlanRequest.vary = { avoid: [{ foodId, weight }] }`. It lists the current plan's foods except locked ones, with weight = 1 + that food's share of the plan's grams.
-- **Stage:** a **variation** stage runs right after the trip stage. It minimizes Σ weight_f · y_f over the avoided foods.
+- **Stage:** a **variation** stage runs right after the last of the adequacy, diversity, cost and trip stages, whatever the user's ranking, and before any lower-ranked stage such as plant variety. It minimizes Σ weight_f · y_f over the avoided foods.
   - All earlier stages stay fixed within their tolerances: nutrition first, then cost (within the §5.2 budget tolerance, never above the budget) and trip.
   - The template and preference stages follow as usual.
   - It is deterministic: the same plan gives the same variation.
-- **State:** the avoid list is saved with the plan (`variation`). Pressing again avoids the union of the last two plans. Changing the profile keeps the variation. "Back to my usual plan" clears it.
+- **State:** the avoid list is saved with the plan (`variation`, plus `basis`, the foods of the plan it moved away from). Pressing again avoids the current plan and that basis only, so the list never grows beyond two plans. Changing the profile keeps the variation. "Back to my usual plan" clears it.
 - **Diff card:** "9 new foods · 6 kept · +$2.10/week · 24/24 targets". Undo restores the previous plan.
 
-**Unit prices (food detail):** $ per 100 g edible, and $ per 10 g protein for protein foods (≥ 10 g protein per 100 kcal). Otherwise $ per the nutrient the food contributes most to, as % DV per dollar.
+**Unit prices (food detail):** $ per 100 g edible, plus $ per 10 g protein for protein foods (≥ 10 g protein per 100 kcal), or $ per 5 g fiber for foods with ≥ 3 g fiber per 100 g.
 
 ## 6. Alerts: built-in nutrition knowledge
 

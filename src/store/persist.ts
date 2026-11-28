@@ -9,6 +9,8 @@ import { sanitizeProfile, STATE_VERSION } from "./profile";
 
 export interface Variation {
   avoid: Array<{ foodId: string; weight: number }>;
+  /** Foods of the plan this variation moved away from; the next press avoids only this and the current plan. */
+  basis?: string[];
 }
 
 export interface SavedState {
@@ -19,7 +21,7 @@ export interface SavedState {
   variation?: Variation | null;
 }
 
-const VariationZ = z.object({ avoid: z.array(z.object({ foodId: z.string().max(80), weight: z.number().finite().min(0).max(10) })).max(200) });
+const VariationZ = z.object({ avoid: z.array(z.object({ foodId: z.string().max(80), weight: z.number().finite().min(0).max(10) })).max(200), basis: z.array(z.string().max(80)).max(200).optional() });
 
 interface Row {
   key: string;

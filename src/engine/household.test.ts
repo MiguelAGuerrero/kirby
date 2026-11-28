@@ -25,6 +25,34 @@ const partner: HouseholdMember = { id: "p2", label: "Partner", ageYears: 33, sex
 const kid: HouseholdMember = { id: "k1", label: "Kid", ageYears: 6, sex: "male", heightCm: 116, weightKg: 21, activity: "moderate", lifeStage: "none", goal: "lose", proteinLevel: "very_high", supplements: [] };
 
 describe("household targets (SPEC §5.10)", () => {
+  it("scope mode keeps potassium uncounted for the whole household (audit P0)", () => {
+    const rows = [...dri, row("potassium_mg", "m31_50", 3400), row("potassium_mg", "f31_50", 2600)];
+    const t = computeTargets({ ...adult, managesCondition: true, members: [partner] }, rows);
+    expect(t.nutrients.find((n) => n.nutrient === "potassium_mg")!.counted).toBe(false);
+  });
+  it("leaves liver out when a child under 14 shares the basket (no child retinol UL is tracked; audit P0)", () => {
+    expect(allowedFoods({ ...adult, members: [kid] }, EXTRA).map((f) => f.id)).not.toContain("beef-liver");
+    expect(allowedFoods({ ...adult, members: [{ ...kid, ageYears: 15, weightKg: 55, heightCm: 165 }] }, EXTRA).map((f) => f.id)).toContain("beef-liver");
+  });
+  it("caps albacore-type fish at one serving a week by each child's share (audit P1)", () => {
+    const t = computeTargets({ ...adult, members: [kid] }, dri);
+    const kk = t.household!.persons.find((p) => p.id === "k1")!.kcal;
+    expect(t.household!.goodFishMaxGPerDay!).toBeCloseTo(((2 * 28.35) / 7) * (t.kcalBasket / kk), 3);
+    expect(computeTargets(adult, dri).household!.goodFishMaxGPerDay).toBeUndefined();
+  });
+  it("upper limits account for calories eaten outside the basket (audit P1)", () => {
+    const lunch = { ...kid, kcalOutsideBasket: 600 };
+    const t = computeTargets({ ...adult, members: [lunch] }, dri);
+    const kidT = t.household!.persons.find((p) => p.id === "k1")!;
+    const zinc = t.nutrients.find((n) => n.nutrient === "zinc_mg")!;
+    // the child's basket share of zinc stays within 12 mg × basket kcal / total kcal
+    expect((zinc.max! * kidT.kcal) / t.kcalBasket).toBeLessThanOrEqual((12 * kidT.kcal) / (kidT.kcal + 600) + 1e-6);
+  });
+  it("records pregnancy-critical minimums per person, for the even-split check (audit P1)", () => {
+    const preg: HouseholdMember = { ...partner, lifeStage: "pregnant", trimester: 2 };
+    const t = computeTargets({ ...adult, members: [preg] }, dri);
+    expect(t.household!.persons.find((p) => p.id === "p2")!.keyMins?.iron_mg).toBe(27);
+  });
   it("a household of one is unchanged", () => {
     const t = computeTargets({ ...adult, members: [] }, dri);
     expect(t.household?.scale).toBe(1);

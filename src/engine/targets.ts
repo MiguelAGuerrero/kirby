@@ -229,6 +229,10 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
       t.counted = false;
     }
     if (scopeMode && t.nutrient === "potassium_mg") t.counted = false; // no potassium push in scope mode (§2.1)
+    // Upper limits cover the whole day: with calories eaten elsewhere, the basket gets its energy share of the UL
+    // (assumes outside food is about as dense; round 2 audit P1).
+    if (outside > 0 && t.max !== undefined) t.max = Math.floor(t.max * (kcalBasket / kcalTotal) * 10) / 10;
+    if (t.min !== undefined && t.max !== undefined && t.min > t.max) t.min = t.max;
   }
 
   return {
@@ -289,7 +293,15 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
   ];
   const per = people.map((x) => ({ ...x, t: personTargets(x.profile, dri) }));
   const K = per.reduce((a, x) => a + x.t.kcalBasket, 0);
-  const persons: PersonSummary[] = per.map((x) => ({ id: x.id, label: x.label, child: isChild(x.profile), kcal: x.t.kcalBasket, proteinG: x.t.proteinG, pregnantLike: pregnantLikeOf(x.profile) }));
+  // Pregnancy and breastfeeding minimums that an even split could leave short (round 2 audit P1): kept per person
+  // so the report can check each person's energy share, since the household minimum is a sum.
+  const KEY: NutrientId[] = ["iron_mg", "folate_ug"];
+  const persons: PersonSummary[] = per.map((x) => {
+    const keyMins = x.profile.lifeStage !== "none" && !isChild(x.profile)
+      ? Object.fromEntries(KEY.flatMap((k) => { const n = x.t.nutrients.find((n2) => n2.nutrient === k); return n?.min && !n.coveredBySupplement ? [[k, n.min]] : []; }))
+      : undefined;
+    return { id: x.id, label: x.label, child: isChild(x.profile), kcal: x.t.kcalBasket, proteinG: x.t.proteinG, pregnantLike: pregnantLikeOf(x.profile), ...(keyMins && Object.keys(keyMins).length ? { keyMins } : {}) };
+  });
   // Seafood caps (g/day for the whole basket): this person's share k_i/K of the basket's seafood stays within their limit.
   let seafood: number | undefined;
   for (const x of per) {
@@ -298,7 +310,21 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
     const cap = (limitWeek / 7) * (K / Math.max(x.t.kcalBasket, 1));
     seafood = seafood === undefined ? cap : Math.min(seafood, cap);
   }
-  const household: HouseholdTargets = { persons, scale: K / Math.max(per[0]!.t.kcalBasket, 1), weightKg: per.reduce((a, x) => a + x.profile.weightKg, 0), ...(seafood !== undefined ? { seafoodMaxGPerDay: seafood } : {}) };
+  // "Good choice" fish such as albacore: one serving a week per pregnant-like adult (4 oz) or child (child serving).
+  let goodFish: number | undefined;
+  for (const x of per) {
+    const oz = isChild(x.profile) ? childFishServingOz(x.profile.ageYears) : pregnantLikeOf(x.profile) ? 4 : undefined;
+    if (oz === undefined) continue;
+    const cap = ((oz * 28.35) / 7) * (K / Math.max(x.t.kcalBasket, 1));
+    goodFish = goodFish === undefined ? cap : Math.min(goodFish, cap);
+  }
+  const household: HouseholdTargets = {
+    persons,
+    scale: K / Math.max(per[0]!.t.kcalBasket, 1),
+    weightKg: per.reduce((a, x) => a + x.profile.weightKg, 0),
+    ...(seafood !== undefined ? { seafoodMaxGPerDay: seafood } : {}),
+    ...(goodFish !== undefined ? { goodFishMaxGPerDay: goodFish } : {}),
+  };
   if (per.length === 1) return { ...per[0]!.t, household };
 
   const sum = (fn: (t: Targets) => number) => per.reduce((a, x) => a + fn(x.t), 0);
@@ -306,8 +332,9 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
   const nutrients: NutrientTarget[] = ids.map((id) => {
     const rows = per.map((x) => ({ k: x.t.kcalBasket, n: x.t.nutrients.find((n) => n.nutrient === id) }));
     const first = rows.find((r) => r.n)!.n!;
-    // A person counts toward the minimum unless a supplement covers it for them.
-    const contributing = rows.filter((r) => r.n && r.n.min !== undefined && !r.n.coveredBySupplement && (r.n.counted || r.n.min > 0));
+    // A person counts toward the minimum only when their own target counts (not supplement-covered, not scope-mode
+    // potassium, not a child's EPA+DHA; round 2 audit P0).
+    const contributing = rows.filter((r) => r.n && r.n.min !== undefined && !r.n.coveredBySupplement && r.n.counted);
     const min = contributing.reduce((a, r) => a + (r.n!.min ?? 0), 0);
     const maxes = rows.filter((r) => r.n?.max !== undefined).map((r) => (r.n!.max! * K) / Math.max(r.k, 1));
     const t: NutrientTarget = { nutrient: id, basis: first.basis, counted: rows.some((r) => r.n?.counted), bucket: first.bucket, ruleIds: [...new Set(rows.flatMap((r) => r.n?.ruleIds ?? []))] };
@@ -322,6 +349,7 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
       t.ruleIds.push("min.capped_at_ul");
     }
     if (t.min === undefined && t.max === undefined) t.counted = false;
+    if (id === "potassium_mg" && per.some((x) => x.t.scopeMode)) t.counted = false; // scope mode is household-wide
     return t;
   });
   const kcalTotal = sum((t) => t.kcalTotal);

@@ -60,7 +60,7 @@ function diff(a: Blueprint | null, b: Blueprint): Change | null {
   return {
     added: [...bi].filter((x) => !ai.has(x)),
     removed: [...ai].filter((x) => !bi.has(x)),
-    costDelta: b.totals.cost - a.totals.cost,
+    costDelta: b.totals.cost + (b.totals.spoilageCost ?? 0) - (a.totals.cost + (a.totals.spoilageCost ?? 0)),
     targetsDelta: b.targetsMet - a.targetsMet,
   };
 }
@@ -161,8 +161,10 @@ export const useKirby = create<State>((set, get) => {
       // Avoid this plan's foods (weighted by their share of grams) plus the plan before it (SPEC §5.11).
       const total = blueprint.items.reduce((s2, i) => s2 + i.gramsPerDay, 0) || 1;
       const avoid = new Map(blueprint.items.map((i) => [i.foodId, 1 + i.gramsPerDay / total]));
-      for (const a of variation?.avoid ?? []) if (!avoid.has(a.foodId)) avoid.set(a.foodId, 1);
-      set({ variation: { avoid: [...avoid].map(([foodId, weight]) => ({ foodId, weight })) }, history: [...history.slice(-19), { profile, userPrices, variation }] });
+      // Only the current plan and the one before it, so repeated presses don't avoid everything (round 2 audit P1).
+      for (const id of variation?.basis ?? []) if (!avoid.has(id)) avoid.set(id, 1);
+      const next: Variation = { avoid: [...avoid].map(([foodId, weight]) => ({ foodId, weight })), basis: blueprint.items.map((i) => i.foodId) };
+      set({ variation: next, history: [...history.slice(-19), { profile, userPrices, variation }] });
       persist();
       get().replan(true);
     },

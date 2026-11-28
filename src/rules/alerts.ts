@@ -9,7 +9,7 @@ import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
 export interface AlertContext {
   profile: Profile;
   blueprint: Blueprint;
-  targets: Pick<Targets, "kcalBasket" | "carbPct" | "fatPct">;
+  targets: Pick<Targets, "kcalBasket" | "carbPct" | "fatPct" | "household">;
   foods: Map<string, Food>;
   /** Optional cause per short nutrient from the explainer (§5.6). */
   causes?: Partial<Record<NutrientId, string>>;
@@ -86,9 +86,20 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
   if (members.some((m) => m.ageYears >= 18 && m.lifeStage === "pregnant") && p.lifeStage !== "pregnant")
     add({ id: "household.pregnancy", category: "C", severity: "info", enforced: true, title: "Foods to avoid in pregnancy are left out for everyone", message: "Someone in your household is pregnant, so liver, high-mercury fish and other caution foods aren't in the shared basket. At home: pasteurized dairy, and cook fish, eggs and meat through.", citationIds: ["cdc-listeria-pregnancy", "fda-epa-fish"] });
   if (members.some((m) => m.ageYears < 18))
-    add({ id: "household.children", category: "C", severity: "info", enforced: true, title: "Seafood sized for children", message: "FDA/EPA advise 2–3 child-size servings a week of lower-mercury fish (2 oz at 4–7, 3 oz at 8–10, 4 oz at 11+). Higher-mercury fish is left out.", citationIds: ["fda-epa-fish"] });
+    add({ id: "household.children", category: "C", severity: "info", enforced: true, title: "Seafood sized for children", message: "FDA/EPA advise 2–3 child-size servings a week of lower-mercury fish (2 oz at 4–7, 3 oz at 8–10, 4 oz at 11+). The highest-mercury fish are left out, albacore is kept to one child serving a week, and liver is left out while a child under 14 shares the basket.", citationIds: ["fda-epa-fish"] });
   if (members.length)
-    add({ id: "household.shares", category: "D", severity: "info", title: "Amounts are for the whole household", message: "Targets add up everyone's needs. Upper limits assume food is shared roughly by appetite, so a child's lower limits are respected.", citationIds: ["nasem-dri"] });
+    add({ id: "household.shares", category: "D", severity: "info", title: "Amounts are for the whole household", message: "Targets add up everyone's needs. Upper limits assume food is shared roughly by appetite, so each person's share stays within their own limits for the nutrients Kirby tracks.", citationIds: ["nasem-dri"] });
+  // Even-split check (round 2 audit P1): the household minimum is a sum, so a pregnant or breastfeeding member's
+  // appetite share can fall short of her own iron or folate target even when the household total is met.
+  const K = c.targets.kcalBasket;
+  for (const person of c.targets.household?.persons ?? []) {
+    for (const [n, min] of Object.entries(person.keyMins ?? {}) as Array<[NutrientId, number]>) {
+      const row = c.blueprint.coverage.find((r) => r.nutrient === n);
+      if (!row || !(K > 0)) continue;
+      const share = (row.amount * person.kcal) / K;
+      if (share < min * 0.95) add({ id: `household.share.${n}`, category: "C", severity: "caution", title: `${person.label}: ${NUTRIENT_LABEL[n]} depends on who eats what`, message: `Split by appetite, ${person.label} would get about ${Math.round((share / min) * 100)}% of her ${NUTRIENT_LABEL[n].toLowerCase()} target. Give her more of the ${n === "iron_mg" ? "iron-rich foods (beans, fortified cereal, meat)" : "folate-rich foods (beans, greens, fortified grains)"}, and ask a clinician about a prenatal.`, citationIds: n === "iron_mg" ? ["nih-ods-iron"] : ["nih-ods-folate"] });
+    }
+  }
   if (p.lifeStage === "pregnant") {
     add({ id: "pregnancy.foodsafety", category: "C", severity: "info", title: "Foods to avoid in pregnancy are left out", message: "At home: choose pasteurized dairy, and cook fish, eggs and meat through.", citationIds: ["cdc-listeria-pregnancy"] });
     if (!p.supplements.includes("prenatal")) add({ id: "pregnancy.folate", category: "C", severity: "info", title: "Folate needs rise in pregnancy", message: "A prenatal supplement is commonly recommended. Ask your clinician.", citationIds: ["nih-ods-folate"] });

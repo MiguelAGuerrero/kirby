@@ -76,6 +76,8 @@ export interface PersonSummary {
   kcal: number;
   proteinG: number;
   pregnantLike: boolean;
+  /** Pregnancy/breastfeeding minimums (iron, folate) for the even-split check in the report. */
+  keyMins?: Partial<Record<NutrientId, number>>;
 }
 
 export interface HouseholdTargets {
@@ -84,6 +86,8 @@ export interface HouseholdTargets {
   scale: number;
   /** Seafood cap in g/day for the whole basket, from pregnant-like adults' and children's shares. */
   seafoodMaxGPerDay?: number;
+  /** Cap for FDA/EPA "good choice" fish (e.g. albacore), from pregnant-like adults' and children's shares. */
+  goodFishMaxGPerDay?: number;
   weightKg: number;
 }
 

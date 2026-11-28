@@ -18,6 +18,14 @@ const targets = { kcalBasket: 2000, carbPct: 0.5, fatPct: 0.3 } as Targets;
 const foods = new Map(FIXTURE_FOODS.map((f) => [f.id, f]));
 
 describe("evaluateAlerts", () => {
+  it("flags when an even split leaves a pregnant member short of her own iron target", () => {
+    const t2 = { ...targets, kcalBasket: 4000, household: { scale: 2, weightKg: 140, persons: [{ id: "me", label: "You", child: false, kcal: 2400, proteinG: 70, pregnantLike: false }, { id: "p", label: "Sam", child: false, kcal: 1600, proteinG: 70, pregnantLike: true, keyMins: { iron_mg: 27 } }] } } as Targets;
+    const iron = tgt("iron_mg", 35);
+    const a = evaluateAlerts({ profile: defaultProfile({ sex: "male" }), blueprint: bp({ coverage: [cov(iron, 36, "met")] }), targets: t2, foods });
+    const row = a.find((x) => x.id === "household.share.iron_mg")!;
+    expect(row.title).toMatch(/Sam/);
+    expect(row.message).toMatch(/53%/); // 36 × 1600/4000 = 14.4 of 27
+  });
   it("explains household-wide rules: a pregnant member and children (SPEC §5.10)", () => {
     const kid = { id: "k", label: "Kid", ageYears: 6, sex: "male" as const, heightCm: 116, weightKg: 21, activity: "moderate" as const, lifeStage: "none" as const, goal: "maintain" as const, proteinLevel: "standard" as const, supplements: [] };
     const partner = { ...kid, id: "p", label: "Partner", ageYears: 31, sex: "female" as const, heightCm: 165, weightKg: 62, lifeStage: "pregnant" as const, trimester: 2 as const };

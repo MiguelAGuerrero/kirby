@@ -6,7 +6,7 @@ test.describe("households, trips and Change it up", () => {
   test("a household with a child plans one shared basket and explains the rules", async ({ page }) => {
     await onboard(page, { budget: 120, training: "None", members: [{ label: "Maya", age: 7, sex: "Female", lb: 50, ft: 4, inch: 0 }] });
     const glance = page.getByRole("region", { name: "At a glance" });
-    await expect(glance.getByText(/For 2 people · You [\d,]+ · Maya [\d,]+ kcal\/day/)).toBeVisible();
+    await expect(glance.getByText(/For 2 people · [\d,]+ kcal\/day \(You [\d,]+ · Maya [\d,]+\)/)).toBeVisible();
     await expect(page.getByText("Seafood sized for children")).toBeVisible();
   });
 

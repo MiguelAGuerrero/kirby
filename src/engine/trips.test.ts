@@ -79,3 +79,15 @@ describe("Change it up (SPEC §5.11)", () => {
     expect(next.items.map((i) => i.foodId)).toContain("oats");
   });
 });
+
+describe("Change it up stage order (round 2 audit P1)", () => {
+  it("runs after protein and micros even when budget is ranked first", async () => {
+    const p = { ...base, priorities: ["budget", "protein", "micros", "variety"] as Profile["priorities"] };
+    const first = await plan({ profile: p, foods, dri: FIXTURE_DRI, ...opts });
+    const next = await plan({ profile: p, foods, dri: FIXTURE_DRI, ...opts, vary: { avoid: first.items.map((i) => ({ foodId: i.foodId, weight: 1 })) } });
+    const names = next.stages.map((s) => s.name);
+    expect(names.indexOf("variation")).toBeGreaterThan(names.indexOf("micros"));
+    expect(names.indexOf("variation")).toBeGreaterThan(names.indexOf("cost"));
+    expect(names.indexOf("variation")).toBeLessThan(names.indexOf("variety"));
+  });
+});

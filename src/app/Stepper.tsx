@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 import { ALLERGENS, type Allergen } from "../data/schema";
 import { Icon, MacroBar, Seg } from "../components/visuals";
-import { computeTargets, defaultProfile, PROTEIN_G_PER_KG } from "../engine/targets";
+import { computeTargets, defaultProfile, personTargets, PROTEIN_G_PER_KG } from "../engine/targets";
 import type { MacroPresetId, Priority, Profile, ProteinLevel, SupplementKind } from "../engine/types";
 import { useKirby } from "../store/store";
 import { kg2lb, lb2kg, shortName } from "./format";
@@ -218,7 +218,7 @@ function HouseholdStep({ d, set }: StepProps) {
 }
 
 function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeTargets>[1] }) {
-  const t = useMemo(() => computeTargets(toProfile(d), dri), [d, dri]);
+  const t = useMemo(() => personTargets(toProfile(d), dri), [d, dri]); // your own targets (household totals come later)
   const [editing, setEditing] = useState(false);
   const pregnant = d.lifeStage !== "none";
   const goals: Array<{ id: Profile["goal"]; label: string; note: string }> = [
@@ -268,7 +268,7 @@ function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeT
 }
 
 function StepEat({ d, set, dri }: StepProps & { dri: Parameters<typeof computeTargets>[1] }) {
-  const t = useMemo(() => computeTargets(toProfile(d), dri), [d, dri]);
+  const t = useMemo(() => personTargets(toProfile(d), dri), [d, dri]); // your own targets (household totals come later)
   const kcal = t.kcalBasket;
   const pG = t.proteinG;
   const cG = Math.round((t.carbPct * kcal) / 4);

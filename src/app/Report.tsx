@@ -7,6 +7,7 @@ import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
 import { money, PERIOD_LABEL, shortName, sourceLine } from "./format";
 import { PRESETS, PriorityList } from "./Stepper";
+import { personTargets } from "../engine/targets";
 import { ShoppingFields } from "./Household";
 import { DEFAULT_SHOPPING } from "../engine/storage";
 
@@ -58,7 +59,7 @@ export function Report() {
   const persons = targets.household?.persons ?? [];
   const eatFirstItems = bp.items.filter((i) => i.useWithinDays !== undefined).sort((a, b) => a.useWithinDays! - b.useWithinDays!);
   const proteinRow = bp.coverage.find((c) => c.nutrient === "protein_g");
-  const proteinPerDollar = bp.totals.cost > 0 ? (bp.totals.proteinG * bp.weeks * 7) / bp.totals.cost : 0;
+  const proteinPerDollar = bp.totals.cost > 0 ? (bp.totals.proteinG * bp.weeks * 7) / (bp.totals.cost + (bp.totals.spoilageCost ?? 0)) : 0;
   const counted = bp.coverage.filter((c) => c.target.counted);
   const short = counted.filter((c) => c.status === "short" || c.status === "below_ai");
   const limits = bp.coverage.filter((c) => c.target.max !== undefined && c.target.min === undefined);
@@ -68,7 +69,8 @@ export function Report() {
   const displayGroup = (id: string): FoodGroup => { const f = foods.get(id)!; return f.group === "legume" && (f.equiv.dairy ?? 0) > 0 ? "dairy" : f.group; };
   const groups = GROUP_ORDER.map((g) => ({ g, items: bp.items.filter((i) => displayGroup(i.foodId) === g) })).filter((x) => x.items.length);
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
-  const carryover = Math.max(0, bp.totals.checkoutCost - bp.totals.cost);
+  // Trip-bound items spoil rather than carry over, so they aren't "lasting past this week" (round 2 audit P2).
+  const carryover = Math.max(0, bp.items.filter((i) => i.spoilageCost === undefined).reduce((a, i) => a + i.checkoutCost - i.cost, 0));
 
   const twoTrips = bp.tripsPerWeek === 2;
   const qtyFor = (i: (typeof bp.items)[number]) => (twoTrips && i.trips ? `${i.trips[0]!.displayQty} each trip` : i.displayQty);
@@ -120,7 +122,7 @@ export function Report() {
           <RangeBar value={spend} target={bp.budget} short={left < -0.005} label={`Spending ${money(spend)} of a ${money(bp.budget)} budget`} />
           <span className="small muted num">{left >= -0.005 ? `${money(Math.max(0, left))} left` : `${money(-left)} over`} · this week's share of what you buy</span>
           {spoil > 0.25 && <span className="small muted num">Includes ≈ {money(spoil)} of packages you may not finish before they spoil. Freeze extras, or pick a smaller size.</span>}
-          {persons.length > 1 && <span className="small num" style={{ color: "var(--text-2)" }}>For {persons.length} people · {persons.map((x) => `${x.label} ${x.kcal.toLocaleString("en-US")}`).join(" · ")} kcal/day</span>}
+          {persons.length > 1 && <span className="small num" style={{ color: "var(--text-2)" }}>For {persons.length} people · {targets.kcalBasket.toLocaleString("en-US")} kcal/day ({persons.map((x) => `${x.label} ${x.kcal.toLocaleString("en-US")}`).join(" · ")})</span>}
           {carryover > 0.5 && (
             <span className={`small num ${bp.totals.checkoutCost > bp.budget + 0.005 ? "warn-line" : "muted"}`}>
               First trip ≈ {money(bp.totals.checkoutCost)} in whole packages{bp.totals.checkoutCost > bp.budget + 0.005 ? " (over budget)" : ""} · {money(carryover)} of it lasts past this {per}
@@ -327,13 +329,15 @@ function NutrientRow({ c, limit }: { c: CoverageRow; limit?: boolean }) {
 function Adjust({ onClose }: { onClose: () => void }) {
   const s = useKirby();
   const p = s.profile!;
-  const t = s.targets!;
+  // Overrides are the primary person's own, so show their own calculated values (round 2 audit P1).
+  const t = useMemo(() => personTargets(p, s.data!.reference.dri), [p, s.data]);
+  const household = (p.members ?? []).length > 0;
   const weeks = p.budget.period === "weekly" ? 1 : p.budget.period === "biweekly" ? 2 : 4;
   const maxBudget = 300 * weeks;
   const upd = (patch: Parameters<typeof s.updateProfile>[0]) => s.updateProfile(patch);
   return (
     <Sheet title="Adjust" onClose={onClose}>
-      <div className="between small"><span className="num">{money(s.blueprint?.totals.cost ?? 0)} of {money(p.budget.amount)}</span><span className="muted">{s.blueprint?.targetsMet} of {s.blueprint?.targetsCounted} targets</span></div>
+      <div className="between small"><span className="num">{money((s.blueprint?.totals.cost ?? 0) + (s.blueprint?.totals.spoilageCost ?? 0))} of {money(p.budget.amount)}</span><span className="muted">{s.blueprint?.targetsMet} of {s.blueprint?.targetsCounted} targets</span></div>
       <label className="stack" style={{ gap: 2 }}>
         <span className="between small"><span style={{ fontWeight: 500 }}>Budget</span><span className="num">{money(p.budget.amount)} / {PERIOD_LABEL[p.budget.period]}</span></span>
         <input type="range" min={20 * weeks} max={maxBudget} step={5} value={Math.min(maxBudget, p.budget.amount)} onChange={(e) => upd({ budget: { ...p.budget, amount: Number(e.target.value) } })} />
@@ -341,8 +345,8 @@ function Adjust({ onClose }: { onClose: () => void }) {
       <Seg label="Period" value={p.budget.period} options={[{ value: "weekly", label: "Weekly" }, { value: "biweekly", label: "2 weeks" }, { value: "monthly", label: "Monthly" }]} onChange={(v) => { const w = v === "weekly" ? 1 : v === "biweekly" ? 2 : 4; upd({ budget: { period: v, amount: Math.round((p.budget.amount / weeks) * w) } }); }} />
       <ShoppingFields value={p.shopping ?? DEFAULT_SHOPPING} onChange={(v) => upd({ shopping: v })} />
       <div className="grid2">
-        <OverrideField label="Calories / day" value={p.overrides?.kcal} computed={t.kcalTotal} min={1000} max={6000} onCommit={(v) => upd({ overrides: { ...p.overrides, kcal: v } })} />
-        <OverrideField label="Protein g / day" value={p.overrides?.proteinGPerDay} computed={t.proteinG} min={20} max={400} onCommit={(v) => upd({ overrides: { ...p.overrides, proteinGPerDay: v } })} />
+        <OverrideField label={household ? "Your calories / day" : "Calories / day"} value={p.overrides?.kcal} computed={t.kcalTotal} min={1000} max={6000} onCommit={(v) => upd({ overrides: { ...p.overrides, kcal: v } })} />
+        <OverrideField label={household ? "Your protein g / day" : "Protein g / day"} value={p.overrides?.proteinGPerDay} computed={t.proteinG} min={20} max={400} onCommit={(v) => upd({ overrides: { ...p.overrides, proteinGPerDay: v } })} />
       </div>
       {(p.overrides?.kcal || p.overrides?.proteinGPerDay) && <button type="button" className="link-btn" onClick={() => upd({ overrides: { ...p.overrides, kcal: undefined, proteinGPerDay: undefined } })}>Use calculated targets</button>}
       <span className="xsmall muted">{(t.proteinG / p.weightKg).toFixed(1)} g/kg · {(t.proteinG / (p.weightKg * 2.20462)).toFixed(2)} g/lb</span>

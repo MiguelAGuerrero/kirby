@@ -112,5 +112,6 @@ function storageLine(f: import("../data/schema").Food): string | null {
   const where = p.storage ?? (p.shelfDays < 30 ? "fridge" : "pantry");
   const keeps = p.shelfDays >= 365 ? `${Math.round(p.shelfDays / 365)}+ year${p.shelfDays >= 730 ? "s" : ""}` : p.shelfDays >= 60 ? `${Math.round(p.shelfDays / 30)} months` : `${p.shelfDays} day${p.shelfDays === 1 ? "" : "s"}`;
   const freeze = where !== "freezer" && p.freezable ? " · freezes well" : "";
-  return `Keeps about ${keeps} in the ${where}${freeze} (USDA FoodKeeper, shortest time).`;
+  const fromFoodKeeper = f.provenance.some((x) => x.sourceId === "fsis.foodkeeper");
+  return `Keeps about ${keeps} in the ${where}${freeze} (${fromFoodKeeper ? "USDA FoodKeeper, shortest time" : "Kirby estimate"}).`;
 }

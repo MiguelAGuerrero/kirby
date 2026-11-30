@@ -27,7 +27,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    # The matrix rebuild alone takes about two hours on a 4-core runner.
+    # The matrix rebuild alone took 51 minutes on 4 workers when measured, and over 100 on a busy machine.
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4

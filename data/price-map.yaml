@@ -18,7 +18,10 @@
 #                        price × latest month ÷ 2023 annual average. The index is the product's category, not the product.
 #   match: same          the same product in the same form → provenance "derived" (verified price × conversion)
 #   match: similar       a close stand-in, with a note → provenance "estimate"
-#   unmapped: <reason>   no usable published price; the curated estimate in data/foods.curated.yaml stays
+#   unmapped: <reason>   no usable published price; the curated estimate in data/foods.curated.yaml is used, and
+#   cpi: <item code>     (on unmapped, bls and ams entries) moves that estimate by this CPI-U series since October 2026,
+#                        the newest index when the estimates were made: estimate × latest month ÷ October 2026.
+#                        Nuts, seeds, soy foods and other foods with no clear CPI category use SAF11 (food at home).
 #
 # CPI series used: SEFK01 apples · SEFK02 bananas · SEFK03 citrus fruits · SEFK04 other fresh fruits · SEFL01 potatoes ·
 # SEFL02 lettuce · SEFL03 tomatoes · SEFL04 other fresh vegetables · SEFL fresh vegetables · SAF1131 fresh fruits and
@@ -26,78 +29,78 @@
 # SS13031 canned fruits · SS14022 dried beans, peas, and lentils · SEFM03 other processed fruits and vegetables incl. dried
 foods:
   # ---- poultry, meat, eggs ----
-  chicken-breast: { bls: "FF1101", match: same }
-  chicken-thigh: { ams: "chicken|Thighs, Boneless/Skinless, Fresh|Regular", match: same }
-  ground-turkey-93: { ams: "turkey|Ground Turkey (93%), Fresh|1-2 Lbs", match: same }
-  ground-beef-90: { bls: "703113", match: similar, note: "BLS 'lean and extra lean' ground beef covers several lean percentages" }
-  pork-loin-chops: { bls: "704212", match: same }
-  ham-deli: { unmapped: "BLS prices boneless ham by the pound, not packaged deli slices" }
-  beef-liver: { ams: "beef|Liver, Fresh|", match: same }
-  eggs: { bls: "708111", unit: "dozen large", match: same }
+  chicken-breast: { bls: "FF1101", match: same, cpi: SS06021 }
+  chicken-thigh: { ams: "chicken|Thighs, Boneless/Skinless, Fresh|Regular", match: same, cpi: SS06021 }
+  ground-turkey-93: { ams: "turkey|Ground Turkey (93%), Fresh|1-2 Lbs", match: same, cpi: SEFF02 }
+  ground-beef-90: { bls: "703113", match: similar, note: "BLS 'lean and extra lean' ground beef covers several lean percentages", cpi: SEFC01 }
+  pork-loin-chops: { bls: "704212", match: same, cpi: SEFD03 }
+  ham-deli: { unmapped: "BLS prices boneless ham by the pound, not packaged deli slices", cpi: SS0501A }
+  beef-liver: { ams: "beef|Liver, Fresh|", match: same, cpi: SEFC04 }
+  eggs: { bls: "708111", unit: "dozen large", match: same, cpi: SEFH }
   # ---- seafood ----
-  tuna-light-canned: { unmapped: "BLS publishes no average price for seafood" }
-  tuna-albacore-canned: { unmapped: "BLS publishes no average price for seafood" }
-  salmon-canned: { unmapped: "BLS publishes no average price for seafood" }
-  sardines-canned: { unmapped: "BLS publishes no average price for seafood" }
-  tilapia-frozen: { unmapped: "BLS publishes no average price for seafood" }
-  cod-frozen: { unmapped: "BLS publishes no average price for seafood" }
-  shrimp-frozen: { unmapped: "BLS publishes no average price for seafood" }
+  tuna-light-canned: { unmapped: "BLS publishes no average price for seafood", cpi: SS07011 }
+  tuna-albacore-canned: { unmapped: "BLS publishes no average price for seafood", cpi: SS07011 }
+  salmon-canned: { unmapped: "BLS publishes no average price for seafood", cpi: SS07011 }
+  sardines-canned: { unmapped: "BLS publishes no average price for seafood", cpi: SS07011 }
+  tilapia-frozen: { unmapped: "BLS publishes no average price for seafood", cpi: SS07021 }
+  cod-frozen: { unmapped: "BLS publishes no average price for seafood", cpi: SS07021 }
+  shrimp-frozen: { unmapped: "BLS publishes no average price for seafood", cpi: SS07021 }
   # ---- dairy ----
-  milk-1pct: { bls: "FJ1101", unit: "gallon", match: similar, note: "BLS averages low-fat, reduced-fat and skim milk together" }
-  greek-yogurt-nonfat: { ams: "dairy|Yogurt, Greek|32 oz", unit: "32-oz tub", match: similar, note: "AMS averages all 32-oz Greek yogurt: every fat level, plain and flavored" }
-  yogurt-plain-lowfat: { ams: "dairy|Yogurt, Yogurt|32 oz", unit: "32-oz tub", match: similar, note: "AMS averages all 32-oz regular yogurt: every fat level, plain and flavored" }
-  cheddar: { bls: "710212", match: same }
-  mozzarella-part-skim: { unmapped: "BLS prices cheddar and American only; AMS lumps all natural cheese varieties, which runs about a third above mozzarella" }
-  cottage-cheese-1pct: { ams: "dairy|Cottage Cheese|16 oz", unit: "16-oz tub", match: similar, note: "AMS averages all fat levels of 16-oz cottage cheese" }
+  milk-1pct: { bls: "FJ1101", unit: "gallon", match: similar, note: "BLS averages low-fat, reduced-fat and skim milk together", cpi: SS09021 }
+  greek-yogurt-nonfat: { ams: "dairy|Yogurt, Greek|32 oz", unit: "32-oz tub", match: similar, note: "AMS averages all 32-oz Greek yogurt: every fat level, plain and flavored", cpi: SEFJ04 }
+  yogurt-plain-lowfat: { ams: "dairy|Yogurt, Yogurt|32 oz", unit: "32-oz tub", match: similar, note: "AMS averages all 32-oz regular yogurt: every fat level, plain and flavored", cpi: SEFJ04 }
+  cheddar: { bls: "710212", match: same, cpi: SEFJ02 }
+  mozzarella-part-skim: { unmapped: "BLS prices cheddar and American only; AMS lumps all natural cheese varieties, which runs about a third above mozzarella", cpi: SEFJ02 }
+  cottage-cheese-1pct: { ams: "dairy|Cottage Cheese|16 oz", unit: "16-oz tub", match: similar, note: "AMS averages all fat levels of 16-oz cottage cheese", cpi: SEFJ04 }
   # ---- nuts and seeds ----
-  peanut-butter: { unmapped: "BLS stopped publishing a peanut butter average price" }
-  peanuts-dry-roasted: { unmapped: "BLS has no nuts or seeds" }
-  almonds: { unmapped: "BLS has no nuts or seeds" }
-  walnuts: { unmapped: "BLS has no nuts or seeds" }
-  sunflower-seeds: { unmapped: "BLS has no nuts or seeds" }
-  pumpkin-seeds: { unmapped: "BLS has no nuts or seeds" }
-  chia-seeds: { unmapped: "BLS has no nuts or seeds" }
-  flaxseed-ground: { unmapped: "BLS has no nuts or seeds" }
-  brazil-nuts: { unmapped: "BLS has no nuts or seeds" }
-  tahini: { unmapped: "BLS has no nuts or seeds" }
+  peanut-butter: { unmapped: "BLS stopped publishing a peanut butter average price", cpi: SS16014 }
+  peanuts-dry-roasted: { unmapped: "BLS has no nuts or seeds", cpi: SAF11 }
+  almonds: { unmapped: "BLS has no nuts or seeds", cpi: SAF11 }
+  walnuts: { unmapped: "BLS has no nuts or seeds", cpi: SAF11 }
+  sunflower-seeds: { unmapped: "BLS has no nuts or seeds", cpi: SAF11 }
+  pumpkin-seeds: { unmapped: "BLS has no nuts or seeds", cpi: SAF11 }
+  chia-seeds: { unmapped: "BLS has no nuts or seeds", cpi: SAF11 }
+  flaxseed-ground: { unmapped: "BLS has no nuts or seeds", cpi: SAF11 }
+  brazil-nuts: { unmapped: "BLS has no nuts or seeds", cpi: SAF11 }
+  tahini: { unmapped: "BLS has no nuts or seeds", cpi: SAF11 }
   # ---- grains ----
-  oats-rolled: { unmapped: "BLS has no oats" }
-  brown-rice: { unmapped: "BLS prices white long-grain rice only" }
-  white-rice-enriched: { bls: "701312", match: same }
-  whole-wheat-bread: { bls: "702212", match: same }
-  white-bread-enriched: { bls: "702111", match: same }
-  whole-wheat-pasta: { unmapped: "BLS 'spaghetti and macaroni' is regular pasta; whole-wheat costs more" }
-  pasta-enriched: { bls: "701322", match: same }
-  fortified-cereal: { unmapped: "BLS has no breakfast cereal average price" }
-  corn-tortillas: { unmapped: "BLS has no tortillas" }
-  quinoa: { unmapped: "BLS has no quinoa" }
-  bulgur: { unmapped: "BLS has no bulgur" }
+  oats-rolled: { unmapped: "BLS has no oats", cpi: SEFA }
+  brown-rice: { unmapped: "BLS prices white long-grain rice only", cpi: SS01031 }
+  white-rice-enriched: { bls: "701312", match: same, cpi: SS01031 }
+  whole-wheat-bread: { bls: "702212", match: same, cpi: SS02021 }
+  white-bread-enriched: { bls: "702111", match: same, cpi: SS02011 }
+  whole-wheat-pasta: { unmapped: "BLS 'spaghetti and macaroni' is regular pasta; whole-wheat costs more", cpi: SEFA03 }
+  pasta-enriched: { bls: "701322", match: same, cpi: SEFA03 }
+  fortified-cereal: { unmapped: "BLS has no breakfast cereal average price", cpi: SEFA02 }
+  corn-tortillas: { unmapped: "BLS has no tortillas", cpi: SAF111 }
+  quinoa: { unmapped: "BLS has no quinoa", cpi: SEFA }
+  bulgur: { unmapped: "BLS has no bulgur", cpi: SEFA }
   # ---- fats, other ----
-  olive-oil: { unmapped: "BLS has no cooking oil average price" }
-  canola-oil: { unmapped: "BLS has no cooking oil average price" }
-  butter: { bls: "FS1101", match: same }
-  salt-iodized: { unmapped: "BLS has no salt" }
-  whey-protein: { unmapped: "not a grocery item BLS prices" }
+  olive-oil: { unmapped: "BLS has no cooking oil average price", cpi: SEFS03 }
+  canola-oil: { unmapped: "BLS has no cooking oil average price", cpi: SEFS03 }
+  butter: { bls: "FS1101", match: same, cpi: SS10011 }
+  salt-iodized: { unmapped: "BLS has no salt", cpi: SS18041 }
+  whey-protein: { unmapped: "not a grocery item BLS prices", cpi: SAF11 }
   # ---- legumes ----
   lentils-dry: { ers: "Lentils|Dried", cpi: SS14022, match: same }
   black-beans-dry: { ers: "Black beans|Dried", cpi: SS14022, match: same }
   black-beans-canned: { ers: "Black beans|Canned", cpi: SS14021, match: same }
-  chickpeas-dry: { bls: "714233", match: similar, note: "BLS averages all dried bean types; ERS has no chickpeas" }
-  chickpeas-canned: { unmapped: "ERS has no chickpeas" }
+  chickpeas-dry: { bls: "714233", match: similar, note: "BLS averages all dried bean types; ERS has no chickpeas", cpi: SS14022 }
+  chickpeas-canned: { unmapped: "ERS has no chickpeas", cpi: SS14021 }
   kidney-beans-canned: { ers: "Kidney beans|Canned", cpi: SS14021, match: same }
   pinto-beans-dry: { ers: "Pinto beans|Dried", cpi: SS14022, match: same }
-  split-peas-dry: { unmapped: "ERS has no split peas; BLS dried beans do not include peas" }
-  soy-milk-fortified: { unmapped: "neither ERS nor BLS prices soy milk" }
-  tofu-firm: { unmapped: "neither ERS nor BLS prices tofu" }
-  tempeh: { unmapped: "neither ERS nor BLS prices tempeh" }
-  edamame-frozen: { unmapped: "ERS has no edamame" }
+  split-peas-dry: { unmapped: "ERS has no split peas; BLS dried beans do not include peas", cpi: SS14022 }
+  soy-milk-fortified: { unmapped: "neither ERS nor BLS prices soy milk", cpi: SAF11 }
+  tofu-firm: { unmapped: "neither ERS nor BLS prices tofu", cpi: SAF11 }
+  tempeh: { unmapped: "neither ERS nor BLS prices tempeh", cpi: SAF11 }
+  edamame-frozen: { unmapped: "ERS has no edamame", cpi: SS14011 }
   # ---- vegetables ----
   potatoes: { bls: "712112", match: similar, note: "BLS prices 'white' potatoes without naming a variety; Kirby's are russets", fallback: { ers: "Potatoes|Fresh", cpi: SEFL01, match: same } }
   sweet-potatoes: { ers: "Sweet potatoes|Fresh", cpi: SEFL, match: same }
   cabbage: { ers: "Cabbage, green|Fresh", cpi: SEFL04, match: same }
   carrots: { ers: "Carrots, raw whole|Fresh", cpi: SEFL04, match: same }
   onions: { ers: "Onions|Fresh", cpi: SEFL04, match: same }
-  garlic: { unmapped: "ERS has no garlic" }
+  garlic: { unmapped: "ERS has no garlic", cpi: SEFL04 }
   broccoli-frozen: { ers: "Broccoli|Frozen", cpi: SS14011, match: same }
   spinach-fresh: { ers: "Spinach, eaten raw|Fresh", cpi: SEFL04, match: similar, note: "ERS fresh spinach covers bunches and bags together" }
   spinach-frozen: { ers: "Spinach|Frozen", cpi: SS14011, match: same }
@@ -116,8 +119,8 @@ foods:
   zucchini: { ers: "Zucchini|Fresh", cpi: SEFL04, match: same }
   cucumber: { ers: "Cucumbers with peel|Fresh", cpi: SEFL04, match: same }
   mushrooms-white: { ers: "Mushrooms, whole|Fresh", cpi: SEFL04, match: similar, note: "ERS whole fresh mushrooms are not split by variety" }
-  mushrooms-white-uv: { unmapped: "UV-exposed mushrooms are a specialty product ERS doesn't price" }
-  mushrooms-crimini-uv: { unmapped: "UV-exposed mushrooms are a specialty product ERS doesn't price" }
+  mushrooms-white-uv: { unmapped: "UV-exposed mushrooms are a specialty product ERS doesn't price", cpi: SEFL04 }
+  mushrooms-crimini-uv: { unmapped: "UV-exposed mushrooms are a specialty product ERS doesn't price", cpi: SEFL04 }
   avocado: { ers: "Avocados|Fresh", cpi: SAF1131, match: same }
   # ---- fruit ----
   bananas: { bls: "711211", match: same, fallback: { ers: "Bananas|Fresh", cpi: SEFK02, match: same } }
@@ -128,4 +131,4 @@ foods:
   raisins: { ers: "Grapes (raisins)|Dried", cpi: SEFM03, match: same }
   grapes: { ers: "Grapes|Fresh", cpi: SEFK04, match: same }
   peaches-canned: { ers: "Peaches, in juice|Canned", cpi: SS13031, match: same }
-  orange-juice-fortified: { unmapped: "fortified with calcium and vitamin D; ERS prices plain juice, per pint" }
+  orange-juice-fortified: { unmapped: "fortified with calcium and vitamin D; ERS prices plain juice, per pint", cpi: SEFN03 }

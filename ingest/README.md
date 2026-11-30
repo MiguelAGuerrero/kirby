@@ -59,7 +59,8 @@ servings → cup/oz-eq factors, each with its own provenance) and one line in `d
 ## Conventions and known gaps
 
 - `refusePct`, caps, purchase units and added sugars are curated (`kirby.curation`, status `estimate`), and so are the
-  prices of the 40 foods `data/price-map.yaml` leaves unmapped (`kirby.price-estimate`). FDC's SR Legacy CSV has no
+  prices of the 40 foods `data/price-map.yaml` leaves unmapped (`kirby.price-estimate`). Those estimates are
+  indexed to a BLS CPI-U category series from October 2026 (`cpi:` on the map entry), so each refresh moves them. FDC's SR Legacy CSV has no
   refuse field (it was in SR28 `FOOD_DES`).
 - BLS answers 403 to anonymous automated clients (curl's default User-Agent); a descriptive client name is accepted.
   The rolling BLS snapshots live under `latest/`, so `git log` on them is the edition history.

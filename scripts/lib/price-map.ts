@@ -4,6 +4,7 @@
  *
  *   bls   BLS Average Price Data, US city average, latest month. Used as published.
  *   ams   USDA AMS weekly grocery feature reports: the national advertised price, store-weighted over the last 8 weeks.
+ *   estimate  no published price: the curated estimate, moved by its BLS CPI-U category index since ESTIMATE_CPI_BASE.
  *   ers   USDA ERS Fruit and Vegetable Prices (2023 average per pound), brought to current dollars with a BLS CPI-U
  *         category index: price × index in the latest month ÷ the index's annual average for the ERS data year.
  */
@@ -15,6 +16,10 @@ import type { AmsRetailPrice, BlsAveragePrice, CpiSeries, RetailPrice } from "..
 import type { CuratedFood } from "./curated";
 
 export const GRAMS_PER_LB = 453.592;
+/** When the curated estimates in data/foods.curated.yaml were made. */
+export const ESTIMATE_OBSERVED = "2026-11";
+/** The CPI month the estimates are indexed from: the newest one published when they were made (November's came out in December). */
+export const ESTIMATE_CPI_BASE = "2026-10";
 
 const note = z.string().min(3);
 const ErsShape = { ers: z.string().includes("|"), cpi: z.string().regex(/^[A-Z0-9]+$/) };
@@ -22,17 +27,18 @@ const ErsEntryZ = z.union([
   z.object({ ...ErsShape, match: z.literal("same"), note: note.optional() }).strict(),
   z.object({ ...ErsShape, match: z.literal("similar"), note }).strict(),
 ]);
-const BlsShape = { bls: z.string().regex(/^[A-Z0-9]+$/), unit: z.string().min(1).optional(), fallback: ErsEntryZ.optional() };
+const cpiCode = z.string().regex(/^[A-Z0-9]+$/);
+const BlsShape = { bls: z.string().regex(/^[A-Z0-9]+$/), unit: z.string().min(1).optional(), fallback: ErsEntryZ.optional(), cpi: cpiCode.optional() };
 const BlsEntryZ = z.union([
   z.object({ ...BlsShape, match: z.literal("same"), note: note.optional() }).strict(),
   z.object({ ...BlsShape, match: z.literal("similar"), note }).strict(),
 ]);
-const AmsShape = { ams: z.string().regex(/^[a-z]+\|[^|]+\|[^|]*$/), unit: z.string().min(1).optional() };
+const AmsShape = { ams: z.string().regex(/^[a-z]+\|[^|]+\|[^|]*$/), unit: z.string().min(1).optional(), cpi: cpiCode.optional() };
 const AmsEntryZ = z.union([
   z.object({ ...AmsShape, match: z.literal("same"), note: note.optional() }).strict(),
   z.object({ ...AmsShape, match: z.literal("similar"), note }).strict(),
 ]);
-export const PriceMapEntryZ = z.union([z.object({ unmapped: note }).strict(), BlsEntryZ, AmsEntryZ, ErsEntryZ]);
+export const PriceMapEntryZ = z.union([z.object({ unmapped: note, cpi: cpiCode }).strict(), BlsEntryZ, AmsEntryZ, ErsEntryZ]);
 export type AmsEntry = z.infer<typeof AmsEntryZ>;
 /** A food mapped to an AMS item with fewer weekly reports than this keeps its curated estimate. */
 export const AMS_MIN_WEEKS = 4;
@@ -68,6 +74,11 @@ function checkErs(id: string, e: ErsEntry, src: PriceSources, errors: string[]) 
   else if (p && c.annual[String(p.dataYear)] === undefined) errors.push(`${id}: CPI series ${e.cpi} has no ${p.dataYear} annual average to adjust from`);
 }
 
+/** The CPI series that indexes a food's curated estimate when no published price is used (absent: an ERS fallback covers it). */
+export function estimateCpi(e: PriceMapEntry | undefined): string | undefined {
+  return e && !("ers" in e) ? e.cpi : undefined;
+}
+
 /** Every problem with the map (empty = OK). The build fails on any. */
 export function checkPriceMap(curated: CuratedFood[], map: Record<string, PriceMapEntry>, src: PriceSources): string[] {
   const errors: string[] = [];
@@ -79,11 +90,17 @@ export function checkPriceMap(curated: CuratedFood[], map: Record<string, PriceM
       errors.push(`${id}: not a curated food`);
       continue;
     }
-    if ("unmapped" in e) continue;
     if ("ers" in e) {
       checkErs(id, e, src, errors);
       continue;
     }
+    const idx = estimateCpi(e);
+    if (idx) {
+      const s = src.cpi.get(idx)?.record;
+      if (!s) errors.push(`${id}: unknown CPI series "${idx}"`);
+      else if (s.monthly[ESTIMATE_CPI_BASE] === undefined) errors.push(`${id}: CPI series ${idx} has no ${ESTIMATE_CPI_BASE} index to move the estimate from`);
+    } else if (!("bls" in e && e.fallback)) errors.push(`${id}: add cpi: <series> so its estimate follows inflation when no published price is used`);
+    if ("unmapped" in e) continue;
     if ("ams" in e) {
       const a = src.ams.get(e.ams)?.record;
       if (!a) errors.push(`${id}: unknown AMS retail item "${e.ams}"`);
@@ -173,6 +190,24 @@ function amsPrice(c: CuratedFood, e: AmsEntry, a: Canonical<AmsRetailPrice>): Pr
       locator: `default price: ${a.provenance.locator}, $${a.record.price} × ${grams} g per ${label} ÷ ${basis}; ${matchText(c.id, e)}`,
       status: weakestStatus([a.provenance.status, e.match === "same" ? "derived" : "estimate"]),
     },
+  };
+}
+
+/**
+ * The default for a food with no usable published price: its curated estimate × (category index in the latest month ÷
+ * the index in ESTIMATE_CPI_BASE). Until a later month is published the estimate is returned as curated.
+ */
+export function estimateFor(c: CuratedFood, e: PriceMapEntry | undefined, src: PriceSources): { quote: NonNullable<Food["defaultPrice"]>; locator: string } {
+  const [amount, label] = c.price;
+  const plain = { quote: { amount, unitLabel: label, source: "estimate", observedDate: ESTIMATE_OBSERVED, region: "US national" }, locator: `curated US national price estimate, ${ESTIMATE_OBSERVED}, per ${label}` };
+  const code = estimateCpi(e);
+  const cpi = code ? src.cpi.get(code) : undefined;
+  const base = cpi?.record.monthly[ESTIMATE_CPI_BASE];
+  if (!cpi || base === undefined || cpi.record.period <= ESTIMATE_CPI_BASE) return plain;
+  const factor = cpi.record.value / base;
+  return {
+    quote: { ...plain.quote, amount: cents(amount * factor), observedDate: cpi.record.period, adjustedFrom: ESTIMATE_OBSERVED },
+    locator: `${plain.locator}, $${amount.toFixed(2)} × ${factor.toFixed(4)} (BLS CPI-U ${cpi.record.seriesId} "${cpi.record.itemName}": ${cpi.record.value} in ${cpi.record.period} ÷ ${base} in ${ESTIMATE_CPI_BASE}, retrieved ${cpi.provenance.retrievedAt})`,
   };
 }
 

@@ -57,6 +57,7 @@ function normalizeCpi(r: CpiRaw): Canonical<CpiSeries>[] {
     itemName: r.itemName,
     period: latest.period,
     value: latest.value,
+    monthly: Object.fromEntries(r.obs.filter((o) => !o.annual).map((o) => [o.period, o.value])),
     annual: Object.fromEntries(r.obs.filter((o) => o.annual).map((o) => [o.period, o.value])),
   };
   return [

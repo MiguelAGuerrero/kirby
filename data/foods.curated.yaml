@@ -23,7 +23,9 @@
 #              Table A3-2/A3-5 combine "Meats, Poultry, Eggs") should credit eggs to meat_poultry.
 #   sugar:     added sugars g/100 g (curated estimate; SR Legacy has no added-sugar field). Default 0.
 #   price:     [amount USD, unit label] — curated US national estimate, observed 2026-11. It is the default price only
-#              for foods data/price-map.yaml leaves unmapped; the others take a BLS or USDA ERS price in this unit.
+#              for foods data/price-map.yaml leaves unmapped; the others take a BLS or USDA price in this unit.
+#              The build moves it by the food's BLS CPI category index since October 2026 (scripts/lib/price-map.ts).
+#              When you re-estimate a price here, update ESTIMATE_OBSERVED and ESTIMATE_CPI_BASE there for ALL foods.
 #   pq:        protein quality: complete (animal, soy) | plant
 foods:
   # ---------------- poultry, meat, eggs ----------------

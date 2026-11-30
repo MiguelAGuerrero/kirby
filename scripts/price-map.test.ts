@@ -9,7 +9,7 @@ import type { Canonical } from "../ingest/types";
 import { ersPricesAdapter, unitOf } from "../ingest/adapters/ers-fv-prices";
 import { readRawFiles, runAdapter } from "../ingest/lib/run";
 import { parseCurated } from "./lib/curated";
-import { checkPriceMap, GRAMS_PER_LB, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceMapEntry, type PriceSources } from "./lib/price-map";
+import { checkPriceMap, ESTIMATE_CPI_BASE, estimateFor, GRAMS_PER_LB, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceMapEntry, type PriceSources } from "./lib/price-map";
 
 const root = join(__dirname, "..");
 const records = runAdapter(ersPricesAdapter, readRawFiles(root, ersPricesAdapter.rawFiles));
@@ -47,8 +47,8 @@ const bls = (itemCode: string, itemName: string, price: number, o: Partial<BlsAv
   record: { itemCode, seriesId: "APU0000" + itemCode, itemName, per: itemName.split("per ")[1]!, price, period: "2026-10", stale: false, history: [{ period: "2026-09", price: price - 0.1 }, { period: "2026-10", price }], ...o },
   provenance: prov,
 });
-const cpi = (itemCode: string, value: number, base: number): Canonical<CpiSeries> => ({
-  record: { seriesId: "CUUR0000" + itemCode, itemCode, itemName: itemCode, period: "2026-10", value, annual: { "2023": base } },
+const cpi = (itemCode: string, value: number, base: number, o: Partial<CpiSeries> = {}): Canonical<CpiSeries> => ({
+  record: { seriesId: "CUUR0000" + itemCode, itemCode, itemName: itemCode, period: "2026-10", value, monthly: { "2026-10": value }, annual: { "2023": base }, ...o },
   provenance: { ...prov, sourceId: "bls.cpi" },
 });
 const ams = (key: string, price: number, o: Partial<AmsRetailPrice> = {}): Canonical<AmsRetailPrice> => {
@@ -60,7 +60,14 @@ const fixed: PriceSources = {
   ers: prices,
   bls: byCode([bls("708111", "Eggs, grade A, large, per doz.", 2.4), bls("FF1101", "Chicken breast, boneless, per lb. (453.6 gm)", 4, { grams: GRAMS_PER_LB }), bls("711211", "Bananas, per lb. (453.6 gm)", 0.6, { grams: GRAMS_PER_LB, stale: true, period: "2026-01" })]),
   ams: new Map([ams("dairy|Yogurt, Greek|32 oz", 5.5), ams("chicken|Thighs, Boneless/Skinless, Fresh|Regular", 3, { per: "lb", grams: GRAMS_PER_LB }), ams("beef|Liver, Fresh|", 3.2, { per: "lb", grams: GRAMS_PER_LB, weeks: 2 })].map((r) => [r.record.key, r])),
-  cpi: byCode([cpi("SEFL01", 110, 100), cpi("SEFK02", 105, 100), cpi("SEFL04", 120, 100)]),
+  cpi: byCode([
+    cpi("SEFL01", 110, 100),
+    cpi("SEFK02", 105, 100),
+    cpi("SEFL04", 120, 100),
+    cpi("SAF11", 300, 100), // no later month than the estimates' base: estimates stay as curated
+    cpi("SS07011", 210, 100, { period: "2027-01", monthly: { "2026-10": 200, "2027-01": 210 } }), // +5% since the base
+    cpi("NOBASE", 100, 100, { monthly: { "2026-09": 100 } }),
+  ]),
 };
 const food = (id: string) => curated.find((c) => c.id === id)!;
 
@@ -95,7 +102,9 @@ describe("data/price-map.yaml", () => {
       "chicken-breast": { bls: "FF1101", unit: "lb", match: "same" },
       butter: { bls: "999999", match: "same" },
       "milk-1pct": { bls: "708111", unit: "quart", match: "same" },
-      nope: { unmapped: "not a food" },
+      nope: { unmapped: "not a food", cpi: "SAF11" },
+      almonds: { unmapped: "no series", cpi: "NOBASE" },
+      walnuts: { bls: "708111", unit: "nope", match: "same" },
     };
     delete bad.carrots;
     const errors = checkPriceMap(curated, bad, fixed).join("\n");
@@ -108,6 +117,8 @@ describe("data/price-map.yaml", () => {
     expect(errors).toMatch(/butter: unknown BLS item "999999"/);
     expect(errors).toMatch(/milk-1pct: unit "quart" is not one of its purchase units/);
     expect(errors).toMatch(/nope: not a curated food/);
+    expect(errors).toMatch(new RegExp(`almonds: CPI series NOBASE has no ${ESTIMATE_CPI_BASE} index`));
+    expect(errors).toMatch(/walnuts: add cpi: <series>/);
   });
   it("brings an ERS price to current dollars with its CPI series, with provenance by match quality", () => {
     const potatoes = food("potatoes"); // priced per 5-lb bag
@@ -119,7 +130,7 @@ describe("data/price-map.yaml", () => {
     expect(r.provenance.locator).toMatch(/× 1\.1000 \(BLS CPI-U CUUR0000SEFL01/);
     const similar = priceFor(food("spinach-fresh"), { ers: "Spinach, eaten raw|Fresh", cpi: "SEFL04", match: "similar", note: "bunches and bags" }, fixed)!;
     expect(similar.provenance.status).toBe("estimate");
-    expect(priceFor(food("garlic"), { unmapped: "ERS has no garlic" }, fixed)).toBeUndefined();
+    expect(priceFor(food("garlic"), { unmapped: "ERS has no garlic", cpi: "SEFL04" }, fixed)).toBeUndefined();
     expect(priceFor(food("eggs"), undefined, fixed)).toBeUndefined();
   });
   it("uses a BLS average price as published, converting by weight or by the named unit", () => {
@@ -154,6 +165,26 @@ describe("data/price-map.yaml", () => {
     expect(priceFor(food("bananas"), none, fixed)).toBeUndefined();
     expect(staleWithoutFallback(curated, { bananas: none }, fixed)).toEqual([expect.stringMatching(/^bananas: BLS 711211 .* keeping the curated estimate$/)]);
     expect(staleWithoutFallback(curated, { bananas: withFallback }, fixed)).toEqual([]);
+  });
+  it("indexes a curated estimate to its CPI category once a later month is published", () => {
+    const tuna = food("tuna-light-canned"); // curated $1.29 per 5-oz can
+    const moved = estimateFor(tuna, { unmapped: "no series", cpi: "SS07011" }, fixed);
+    expect(moved.quote).toEqual({ amount: 1.35, unitLabel: "5-oz can", source: "estimate", observedDate: "2027-01", adjustedFrom: "2026-11", region: "US national" });
+    expect(moved.locator).toMatch(/\$1\.29 × 1\.0500 \(BLS CPI-U CUUR0000SS07011.*210 in 2027-01 ÷ 200 in 2026-10/);
+    // No month after the base yet: the estimate as curated, dated when it was made.
+    const still = estimateFor(food("almonds"), { unmapped: "no series", cpi: "SAF11" }, fixed);
+    expect(still.quote).toEqual({ amount: 6.99, unitLabel: "16-oz bag", source: "estimate", observedDate: "2026-11", region: "US national" });
+    // A food whose published price is unusable falls back to its indexed estimate, not the raw one.
+    const liver: PriceMapEntry = { ams: "beef|Liver, Fresh|", match: "same", cpi: "SS07011" };
+    expect(priceFor(food("beef-liver"), liver, fixed)).toBeUndefined();
+    expect(estimateFor(food("beef-liver"), liver, fixed).quote).toMatchObject({ amount: 4.19, adjustedFrom: "2026-11" });
+  });
+  it("gives every food a published price, an ERS fallback, or a CPI series for its estimate", () => {
+    for (const c of curated) {
+      const e = map[c.id]!;
+      const covered = "ers" in e || ("bls" in e && e.fallback !== undefined) || ("cpi" in e && e.cpi !== undefined);
+      expect(covered, c.id).toBe(true);
+    }
   });
   it("keeps earlier months in the price history and fills BLS months from the series", () => {
     const entries: Record<string, PriceMapEntry> = { eggs: { bls: "708111", unit: "dozen large", match: "same" } };

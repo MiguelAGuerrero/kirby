@@ -60,7 +60,7 @@ describe("BLS CPI adapter", () => {
     const out = runAdapter(blsCpiAdapter, CPI);
     expect(out).toHaveLength(1);
     expect(CpiSeriesZ.safeParse(out[0]!.record).success).toBe(true);
-    expect(out[0]!.record).toEqual({ seriesId: "CUUR0000SEFL", itemCode: "SEFL", itemName: "Fresh vegetables", period: "2026-10", value: 108.3, annual: { "2023": 100, "2025": 104 } });
+    expect(out[0]!.record).toEqual({ seriesId: "CUUR0000SEFL", itemCode: "SEFL", itemName: "Fresh vegetables", period: "2026-10", value: 108.3, monthly: { "2023-12": 101, "2026-10": 108.3 }, annual: { "2023": 100, "2025": 104 } });
     expect(out[0]!.provenance).toMatchObject({ sourceId: "bls.cpi", status: "verified" });
   });
 });

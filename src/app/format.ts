@@ -35,6 +35,7 @@ export function monthYear(date: string): string {
 /** How a food's default price is described (audit P1: say whose figure and when). */
 export function defaultPriceLabel(q: { source: string; observedDate: string; adjustedFrom?: string }): string {
   if (q.source === "ers" && q.adjustedFrom) return `USDA ERS ${q.adjustedFrom} US average, in ${monthYear(q.observedDate)} dollars`;
+  if (q.source === "estimate" && q.adjustedFrom) return `Kirby ${monthYear(q.adjustedFrom)} estimate of US average, in ${monthYear(q.observedDate)} dollars`;
   if (q.source === "ams") return `USDA average advertised US price (${monthYear(q.observedDate)})`;
   const who = q.source === "estimate" ? "Kirby estimate of US average" : q.source === "ers" ? "USDA ERS US average" : `${q.source.toUpperCase()} US average`;
   return `${who} (${monthYear(q.observedDate)})`;

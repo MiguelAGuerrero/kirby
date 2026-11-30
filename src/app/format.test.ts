@@ -23,6 +23,7 @@ describe("format", () => {
     expect(defaultPriceLabel({ source: "ers", observedDate: "2023" })).toBe("USDA ERS US average (2023)");
     expect(defaultPriceLabel({ source: "ers", observedDate: "2026-10", adjustedFrom: "2023" })).toBe("USDA ERS 2023 US average, in Oct 2026 dollars");
     expect(defaultPriceLabel({ source: "bls", observedDate: "2026-10" })).toBe("BLS US average (Oct 2026)");
+    expect(defaultPriceLabel({ source: "estimate", observedDate: "2027-01", adjustedFrom: "2026-11" })).toBe("Kirby Nov 2026 estimate of US average, in Jan 2027 dollars");
     expect(defaultPriceLabel({ source: "ams", observedDate: "2026-11" })).toBe("USDA average advertised US price (Nov 2026)");
     expect(defaultSourcesLabel(["ams", "estimate"])).toBe("est. · USDA + Kirby US averages");
     expect(defaultSourcesLabel([])).toBeNull();

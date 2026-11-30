@@ -148,6 +148,8 @@ export const CpiSeriesZ = z.object({
   /** Latest month with a published index, "YYYY-MM", and its value. */
   period: z.string().regex(/^\d{4}-\d{2}$/),
   value: z.number().positive(),
+  /** Every monthly index in the snapshot, by "YYYY-MM" (the base for indexing a dated estimate). */
+  monthly: z.record(z.string().regex(/^\d{4}-\d{2}$/), z.number().positive()),
   /** Annual averages as printed (period M13), by year. */
   annual: z.record(z.string().regex(/^\d{4}$/), z.number().positive()),
 });

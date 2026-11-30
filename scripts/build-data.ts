@@ -34,10 +34,10 @@ import { checkFoodkeeperMap, parseFoodkeeperMap, perishabilityFor, type Perishab
 import type { IodineFood, StorageLife } from "../ingest/canonical";
 import { checkIodineMap, iodineFor, parseIodineMap, type IodineResult } from "./lib/iodine-map";
 import type { AmsRetailPrice, BlsAveragePrice, CpiSeries, RetailPrice } from "../ingest/canonical";
-import { checkPriceMap, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceHistoryRow, type PriceResult, type PriceSources } from "./lib/price-map";
+import { checkPriceMap, ESTIMATE_OBSERVED, estimateFor, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceHistoryRow, type PriceResult, type PriceSources } from "./lib/price-map";
 
 export const DATA_VERSION = 1;
-export const PRICE_OBSERVED = "2026-11";
+export const PRICE_OBSERVED = ESTIMATE_OBSERVED;
 export const CURATED_RETRIEVED = "2026-11-27";
 
 /** 3 significant figures, which is finer than the analytical uncertainty of any SR Legacy value. */
@@ -54,6 +54,8 @@ export interface BuildOptions {
   iodine?: IodineResult;
   /** From data/price-map.yaml + data/canonical/{bls-prices,prices,cpi}.json (priceFor). Absent → the curated price estimate. */
   price?: PriceResult;
+  /** The curated estimate indexed to its CPI category (estimateFor). Used when `price` is absent; absent → the estimate as curated. */
+  estimate?: { quote: NonNullable<Food["defaultPrice"]>; locator: string };
 }
 
 export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>, opts: BuildOptions = {}): Food {
@@ -106,7 +108,7 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
   if (opts.perishability) provenance.push(...opts.perishability.provenance);
   provenance.push(curatedProv("kirby.curation", "estimate", `data/foods.curated.yaml ${c.id}: refusePct, caps, purchase units${c.sugar ? ", added_sugar_g" : ""}${fromFoodkeeper ? "" : ", shelfDays"}`));
   if (opts.price) provenance.push(opts.price.provenance);
-  else provenance.push(curatedProv("kirby.price-estimate", "estimate", `curated US national price estimate, ${PRICE_OBSERVED}, per ${c.price[1]}`));
+  else provenance.push(curatedProv("kirby.price-estimate", "estimate", opts.estimate?.locator ?? `curated US national price estimate, ${PRICE_OBSERVED}, per ${c.price[1]}`));
 
   const food: Food = {
     id: c.id,
@@ -120,7 +122,7 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
     caps,
     perishability,
     tags,
-    defaultPrice: opts.price?.quote ?? { amount: c.price[0], unitLabel: c.price[1], source: "estimate", observedDate: PRICE_OBSERVED, region: "US national" },
+    defaultPrice: opts.price?.quote ?? opts.estimate?.quote ?? { amount: c.price[0], unitLabel: c.price[1], source: "estimate", observedDate: PRICE_OBSERVED, region: "US national" },
     provenance,
   };
   if (c.pq) food.proteinQuality = c.pq;
@@ -222,6 +224,7 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
       perishability: perishabilityFor(c, fkMap[c.id]!, storageById, { mapChecksum, retrievedAt: CURATED_RETRIEVED }),
       iodine: iodineFor(c, iodineMap[c.id]!, iodineById, n.record.ndbNumber),
       price: priceFor(c, priceMap[c.id], priceSources),
+      estimate: estimateFor(c, priceMap[c.id], priceSources),
     });
   });
   const iodineMapped = curated.filter((c) => !("unmapped" in iodineMap[c.id]!));
@@ -230,7 +233,7 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const priced = curated.map((c) => ({ c, r: priceFor(c, priceMap[c.id], priceSources) })).filter((x) => x.r);
   const from = (src: string) => priced.filter((x) => x.r!.quote.source === src);
   log(`prices: ${from("bls").length} foods from BLS average prices (${[...new Set(from("bls").map((x) => x.r!.quote.observedDate))].sort().join(", ")}), ` +
-    `${from("ams").length} from USDA AMS advertised prices (${from("ams")[0]?.r?.quote.observedDate ?? "?"}), ${from("ers").length} from USDA ERS 2023 in ${from("ers")[0]?.r?.quote.observedDate ?? "?"} dollars (BLS CPI), ${curated.length - priced.length} keep the curated estimate; biggest changes vs estimate: ` +
+    `${from("ams").length} from USDA AMS advertised prices (${from("ams")[0]?.r?.quote.observedDate ?? "?"}), ${from("ers").length} from USDA ERS 2023 in ${from("ers")[0]?.r?.quote.observedDate ?? "?"} dollars (BLS CPI), ${curated.length - priced.length} on the curated estimate indexed to BLS CPI; biggest changes vs estimate: ` +
     priced.map(({ c, r }) => ({ id: c.id, d: r!.quote.amount / r!.estimate })).sort((a, b) => Math.abs(Math.log(b.d)) - Math.abs(Math.log(a.d))).slice(0, 6).map((x) => `${x.id} ×${x.d.toFixed(2)}`).join(", "));
   for (const w of [...priced.flatMap((x) => (x.r!.warning ? [x.r!.warning] : [])), ...staleWithoutFallback(curated, priceMap, priceSources)]) log(`WARNING: price ${w}`);
   const unmapped = curated.filter((c) => "unmapped" in fkMap[c.id]!).map((c) => c.id);

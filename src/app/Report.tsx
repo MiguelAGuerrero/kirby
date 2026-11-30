@@ -154,7 +154,7 @@ export function Report() {
           {spoil > 0.25 && <span className="small muted num">Includes ≈ {money(spoil)} of packages you may not finish before they spoil. Freeze extras, or pick a smaller size.</span>}
           {persons.length > 1 && <span className="small num" style={{ color: "var(--text-2)" }}>For {persons.length} people · {targets.kcalBasket.toLocaleString("en-US")} kcal/day ({persons.map((x) => `${x.label} ${x.kcal.toLocaleString("en-US")}`).join(" · ")})</span>}
           {(() => {
-            // "More usual basket" may spend above the minimum (up to 1.6×, ≤ 75% of the budget). Say what the strict
+            // "Balanced basket" may spend up to 25% above the minimum. Say what the strict
             // cheapest week would cost, so the trade-off is visible (SPEC v0.5). The cost stage's optimum is that
             // minimum per day (approximate when food-form preferences weight prices).
             const costStage = bp.stages.find((st) => st.name === "cost");

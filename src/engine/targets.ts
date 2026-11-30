@@ -44,7 +44,7 @@ export function defaultProfile(p: Partial<Profile> = {}): Profile {
     budget: { amount: 60, period: "weekly" },
     priorities: ["protein", "micros", "budget", "variety"],
     conservativeMode: false,
-    budgetMode: "usual",
+    budgetMode: "balanced",
     plantsGoal: false,
     members: [],
     shopping: { tripsPerWeek: 1, freezer: true },

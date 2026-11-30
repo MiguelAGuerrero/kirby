@@ -145,11 +145,14 @@ describe("budget mode and the opt-in plants target (SPEC v0.5)", () => {
     const on = await plan({ profile: { ...p, plantsGoal: true }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
     expect(on.stages.map((s) => s.name)).toContain("variety");
   });
-  it("\"Cheapest week\" meets the same targets for no more than \"More usual basket\"", async () => {
-    const usual = await plan({ profile: { ...p, budgetMode: "usual" }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
+  it("\"Cheapest week\" meets the same targets for no more than \"Balanced basket\", which stays within 25% of it", async () => {
+    const usual = await plan({ profile: { ...p, budgetMode: "balanced" }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
     const cheapest = await plan({ profile: { ...p, budgetMode: "cheapest" }, foods: FIXTURE_FOODS, dri: FIXTURE_DRI, ...opts });
     expect(cheapest.targetsMet).toBe(usual.targetsMet);
     // Within the cost stage's 3% MIP gap: both find the minimum only to that precision.
     expect(cheapest.totals.cost).toBeLessThanOrEqual(usual.totals.cost * 1.03 + 0.01);
+    // Balanced spends at most 25% above the cost stage's minimum (plus the 3% MIP gap).
+    const minDay = usual.stages.find((st) => st.name === "cost")!.objective;
+    expect(usual.totals.cost / 7).toBeLessThanOrEqual(minDay * 1.25 * 1.03 + 0.01);
   });
 });

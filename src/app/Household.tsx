@@ -1,11 +1,12 @@
 /**
  * Household editor (SPEC §5.10) and shopping settings (SPEC §5.9). Used by the stepper, Settings and Adjust.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Seg } from "../components/visuals";
 import { MIN_MEMBER_AGE } from "../engine/targets";
 import type { HouseholdMember, Profile, Shopping } from "../engine/types";
 import { kg2lb, lb2kg } from "./format";
+import { sanitizeNumber } from "../components/NumberField";
 
 const ACTIVITY_OPTIONS: Array<{ value: Profile["activity"]; label: string }> = [
   { value: "sedentary", label: "Mostly sitting" },
@@ -36,13 +37,19 @@ function toDraft(m: HouseholdMember): MemberDraft {
   return { id: m.id, label: m.label, age: String(m.ageYears), sex: m.sex, ft: String(Math.floor(inches / 12)), inch: String(Math.round(inches % 12)), lb: String(Math.round(kg2lb(m.weightKg))), activity: m.activity, lifeStage: m.lifeStage, couldBecomePregnant: m.couldBecomePregnant === true, ...(m.trimester ? { trimester: m.trimester } : {}) };
 }
 
-/** Returns the member, or an error message the form shows. */
-function fromDraft(d: MemberDraft, n: number): HouseholdMember | string {
+type MemberField = "age" | "weight" | "height";
+interface DraftError { field: MemberField; msg: string }
+
+/** Returns the member, or the first problem: which field, and how to fix it. */
+function fromDraft(d: MemberDraft, n: number): HouseholdMember | DraftError {
   const age = Number(d.age), ft = Number(d.ft), inch = Number(d.inch || 0), lb = Number(d.lb);
-  if (!(age >= MIN_MEMBER_AGE)) return age > 0 ? "Kirby doesn't plan for children under 4 yet. Their needs (textures, whole milk, choking risks) aren't modelled." : "Enter an age.";
+  if (!(age >= MIN_MEMBER_AGE)) return { field: "age", msg: age > 0 ? "Kirby doesn't plan for children under 4 yet. Their needs (textures, whole milk, choking risks) aren't modelled." : "Enter their age." };
+  if (age > 120) return { field: "age", msg: "Enter an age of 120 or less." };
+  if (!(lb >= 27 && lb <= 700)) return { field: "weight", msg: "Enter a weight from 27 to 700 lb." };
   const cm = (ft * 12 + inch) * 2.54;
   // Same bounds as saved-data validation (src/store/profile.ts), so a saved person is never dropped on reload.
-  if (age > 120 || !(ft >= 2 && ft <= 8) || !(inch >= 0 && inch < 12) || cm < 80 || cm > 250 || !(lb >= 27 && lb <= 700)) return "Check the age, height (at least 2 ft 8 in) and weight (at least 27 lb).";
+  if (!(inch >= 0 && inch < 12)) return { field: "height", msg: "Enter inches from 0 to 11." };
+  if (!(ft >= 2 && ft <= 8) || cm < 80 || cm > 250) return { field: "height", msg: "Enter a height from 2 ft 8 in to 8 ft 2 in." };
   const adultWoman = age >= 18 && d.sex === "female";
   const lifeStage = adultWoman ? d.lifeStage : "none";
   return {
@@ -69,12 +76,12 @@ export function describeMember(m: HouseholdMember): string {
 
 export function HouseholdEditor({ members, onChange }: { members: HouseholdMember[]; onChange: (m: HouseholdMember[]) => void }) {
   const [editing, setEditing] = useState<MemberDraft | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<DraftError | null>(null);
   const save = () => {
     if (!editing) return;
     const idx = members.findIndex((m) => m.id === editing.id);
     const r = fromDraft(editing, idx >= 0 ? idx + 2 : members.length + 2);
-    if (typeof r === "string") return setError(r);
+    if ("msg" in r) return setError(r);
     onChange(idx >= 0 ? members.map((m) => (m.id === r.id ? r : m)) : [...members, r]);
     setEditing(null);
     setError(null);
@@ -89,7 +96,25 @@ export function HouseholdEditor({ members, onChange }: { members: HouseholdMembe
     if (!editing && wasEditing.current) addRef.current?.focus();
     wasEditing.current = editing !== null;
   }, [editing]);
-  const set = (p: Partial<MemberDraft>) => e && setEditing({ ...e, ...p });
+  const set = (p: Partial<MemberDraft>) => {
+    if (!e) return;
+    const next = { ...e, ...p };
+    setEditing(next);
+    // Once an error shows, it follows the answers: it updates or clears as soon as they change, not only on Save.
+    if (error) {
+      const r = fromDraft(next, 0);
+      setError("msg" in r ? r : null);
+    }
+  };
+  // Number boxes: numeric keyboard, only digits (and a decimal point for weight), and marked when they hold the error.
+  const num = (key: "age" | "lb" | "ft" | "inch", field: MemberField, decimals = 0) => ({
+    type: "text",
+    inputMode: decimals ? ("decimal" as const) : ("numeric" as const),
+    autoComplete: "off",
+    value: e?.[key] ?? "",
+    onChange: (ev: ChangeEvent<HTMLInputElement>) => set({ [key]: sanitizeNumber(ev.target.value, decimals) }),
+    ...(error?.field === field ? { "aria-invalid": true, "aria-describedby": "member-error" } : {}),
+  });
   return (
     <div className="stack" style={{ gap: 8 }}>
       {members.length > 0 && (
@@ -112,16 +137,16 @@ export function HouseholdEditor({ members, onChange }: { members: HouseholdMembe
           </label>
           <div className="grid2">
             <label className="field">Their age
-              <input className="input" type="number" inputMode="numeric" min={MIN_MEMBER_AGE} max={120} value={e.age} onChange={(ev) => set({ age: ev.target.value })} />
+              <input className="input" {...num("age", "age")} />
             </label>
             <label className="field">Their weight
-              <span className="input-wrap"><input type="number" inputMode="decimal" aria-label="Their weight in pounds" value={e.lb} onChange={(ev) => set({ lb: ev.target.value })} /><span className="small muted">lb</span></span>
+              <span className="input-wrap"><input aria-label="Their weight in pounds" {...num("lb", "weight", 1)} /><span className="small muted">lb</span></span>
             </label>
           </div>
           <span className="field">Their height</span>
           <div className="grid2">
-            <span className="input-wrap"><input type="number" inputMode="numeric" aria-label="Their height, feet" value={e.ft} onChange={(ev) => set({ ft: ev.target.value })} /><span className="small muted">ft</span></span>
-            <span className="input-wrap"><input type="number" inputMode="numeric" aria-label="Their height, inches" placeholder="0" value={e.inch} onChange={(ev) => set({ inch: ev.target.value })} /><span className="small muted">in</span></span>
+            <span className="input-wrap"><input aria-label="Their height, feet" {...num("ft", "height")} /><span className="small muted">ft</span></span>
+            <span className="input-wrap"><input aria-label="Their height, inches" placeholder="0–11" {...num("inch", "height")} /><span className="small muted">in</span></span>
           </div>
           <Seg label="Their sex" value={e.sex} options={[{ value: "male", label: "Male" }, { value: "female", label: "Female" }]} onChange={(v) => set({ sex: v, ...(v === "male" ? { lifeStage: "none" } : {}) })} />
           <label className="field">Their activity
@@ -144,7 +169,7 @@ export function HouseholdEditor({ members, onChange }: { members: HouseholdMembe
             </>
           )}
           {Number(e.age) > 0 && Number(e.age) < 18 && <p className="small muted">Children get age-based reference values and never a calorie deficit.</p>}
-          {error && <p id="member-error" className="error" role="alert">{error}</p>}
+          {error && <p id="member-error" className="error" role="alert">{error.msg}</p>}
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn btn-primary" onClick={save}>Save person</button>
             <button type="button" className="btn btn-ghost" onClick={() => { setEditing(null); setError(null); }}>Cancel</button>

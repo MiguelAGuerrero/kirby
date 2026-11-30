@@ -8,7 +8,7 @@ import { useState } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { create } from "zustand";
-import { NumberField } from "./NumberField";
+import { NumberField, sanitizeNumber } from "./NumberField";
 
 /** Mirrors how the stepper stores answers: a zustand store, 0 for "not answered", and only in-range targets kept. */
 const useStore = create<{ inches: number; kcal: number | undefined; set: (p: Partial<{ inches: number; kcal: number | undefined }>) => void }>((set) => ({
@@ -83,7 +83,7 @@ describe("NumberField", () => {
   it("keeps decimals as typed", async () => {
     function Kg() {
       const [kg, setKg] = useState<number | undefined>(undefined);
-      return <NumberField aria-label="Kg" value={kg === undefined ? undefined : Math.round(kg)} onValue={setKg} />;
+      return <NumberField aria-label="Kg" decimals={1} value={kg === undefined ? undefined : Math.round(kg)} onValue={setKg} />;
     }
     const user = userEvent.setup();
     render(<Kg />);
@@ -91,4 +91,41 @@ describe("NumberField", () => {
     await user.type(f, "75.5");
     expect(f.value).toBe("75.5");
   });
+
+  it("is a text box with a number keyboard, not type=number (no scroll-wheel or arrow-key changes, no spinners)", () => {
+    render(<NumberField aria-label="A" value={undefined} onValue={() => undefined} />);
+    render(<NumberField aria-label="B" decimals={1} value={undefined} onValue={() => undefined} />);
+    expect(screen.getByLabelText("A").getAttribute("type")).toBe("text");
+    expect(screen.getByLabelText("A").getAttribute("inputmode")).toBe("numeric");
+    expect(screen.getByLabelText("B").getAttribute("inputmode")).toBe("decimal");
+  });
+
+  it("lets in only characters that make sense", async () => {
+    const got: Array<number | undefined> = [];
+    const user = userEvent.setup();
+    render(<NumberField aria-label="Weight" decimals={1} value={undefined} onValue={(v) => got.push(v)} />);
+    const f = screen.getByLabelText("Weight") as HTMLInputElement;
+    await user.type(f, "1a6e5-");
+    expect(f.value).toBe("165");
+    await user.type(f, ",55");
+    expect(f.value).toBe("165.5"); // comma is the decimal point; one decimal place here
+    expect(got.at(-1)).toBe(165.5);
+    await user.clear(f);
+    await user.click(f);
+    await user.paste("$85");
+    expect(f.value).toBe("85");
+  });
 });
+
+describe("sanitizeNumber", () => {
+  it("keeps digits and, when allowed, one decimal point", () => {
+    expect(sanitizeNumber("1e3")).toBe("13");
+    expect(sanitizeNumber("-5")).toBe("5");
+    expect(sanitizeNumber("5.5")).toBe("55");
+    expect(sanitizeNumber("5.5.5", 2)).toBe("5.55");
+    expect(sanitizeNumber("12,345", 2)).toBe("12.34");
+    expect(sanitizeNumber("$1,000")).toBe("1000");
+    expect(sanitizeNumber(" 7 ")).toBe("7");
+  });
+});
+

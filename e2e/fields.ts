@@ -4,7 +4,8 @@
  * Playwright's fill() sets the whole value at once, which hides fields that rewrite themselves between keystrokes
  * (the inches box that snapped back to "0", target boxes that wiped themselves on the first digit).
  *
- * Any control added later is probed automatically; specs also list the fields each screen must have.
+ * Any control added later is probed automatically; specs also list the fields each screen must have. Number boxes
+ * must be text inputs with inputmode (see src/components/NumberField.tsx), so type="number" is reported too.
  */
 import type { Locator, Page } from "@playwright/test";
 
@@ -34,10 +35,11 @@ const SAMPLES: Array<[RegExp, string]> = [
   [/search|find a food|never include|foods you like/i, "rice"],
   [/name or label/i, "Maya"],
 ];
+/** `kind` is "number" for any box with a number keyboard. */
 export const sampleFor = (name: string, kind: string) => SAMPLES.find(([re]) => re.test(name))?.[1] ?? (kind === "number" ? "12" : "hello");
 
 /** Accessible-ish name: aria-label, else the label's own text (not its nested options or hints), else placeholder. */
-async function tagControls(root: Page | Locator): Promise<Array<{ id: string; name: string; tag: string; type: string; disabled: boolean; readOnly: boolean }>> {
+async function tagControls(root: Page | Locator): Promise<Array<{ id: string; name: string; tag: string; type: string; numeric: boolean; disabled: boolean; readOnly: boolean }>> {
   const all = root.locator(CONTROLS);
   const n = await all.count();
   const out = [];
@@ -58,7 +60,7 @@ async function tagControls(root: Page | Locator): Promise<Array<{ id: string; na
           name = copy.textContent ?? "";
         }
         name = (name || e.getAttribute("placeholder") || e.name || "(unnamed)").replace(/\s+/g, " ").trim();
-        return { id: tagId, name, tag: e.tagName.toLowerCase(), type: (e.getAttribute("type") || "").toLowerCase(), disabled: e.disabled, readOnly: e.readOnly };
+        return { id: tagId, name, tag: e.tagName.toLowerCase(), type: (e.getAttribute("type") || "").toLowerCase(), numeric: ["numeric", "decimal"].includes(e.inputMode), disabled: e.disabled, readOnly: e.readOnly };
       }, id),
     );
   }
@@ -74,6 +76,8 @@ export async function probeFields(page: Page, scope?: Locator): Promise<FieldRep
     reports.push(r);
     // The page can change while earlier fields are probed (a sheet closes, a section collapses): skip what's gone.
     if (!(await loc.isVisible().catch(() => false))) continue;
+    // Number inputs change value on scroll-wheel and arrow keys and accept "e" and "-": use a text box with inputmode.
+    if (kind === "number") r.problems.push('type="number" (use type="text" with inputmode)');
     if (c.disabled || c.readOnly) {
       r.problems.push(c.disabled ? "disabled" : "read-only");
       continue;
@@ -109,7 +113,7 @@ export async function probeFields(page: Page, scope?: Locator): Promise<FieldRep
       await page.keyboard.press("Backspace");
       const cleared = await loc.inputValue();
       if (cleared !== "") r.problems.push(`can't be emptied: shows "${cleared}" after select-all + Backspace`);
-      const sample = sampleFor(c.name, kind);
+      const sample = sampleFor(c.name, c.numeric ? "number" : kind);
       await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.press("Backspace");
       await page.keyboard.type(sample, { delay: 20 });

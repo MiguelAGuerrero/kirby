@@ -3,7 +3,7 @@
  * typed one key at a time. Each screen also lists the fields it must have, so a field can't quietly drop out of the
  * crawl, and new fields are crawled without being listed.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fieldNames, fieldProblems, probeFields, type FieldReport } from "./fields";
 import { onboard } from "./helpers";
 
@@ -16,6 +16,13 @@ function expectFields(r: FieldReport[], expected: string[]) {
 async function step(page: Page, n: number, heading: string) {
   await page.goto(`/#/start/${n}`);
   await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+}
+
+/** Continue editing a field the way a person does: click into it and put the cursor at the end. */
+async function atEnd(f: Locator) {
+  await f.click();
+  await f.press("End");
+  return f;
 }
 
 const units = (page: Page, u: "lb · ft" | "kg · cm") => page.getByRole("group", { name: "Units" }).getByRole("button", { name: u }).click();
@@ -130,10 +137,10 @@ test.describe("number fields keep what's typed (regressions)", () => {
     await expect(page.getByLabel("Calories")).toHaveValue("1800");
     await page.getByLabel("Protein (g/day)").pressSequentially("5");
     await page.getByLabel("Protein (g/day)").blur();
-    await expect(page.getByText("Enter 20–400, or leave it empty.")).toBeVisible();
+    await expect(page.getByText("Enter 20–400 g, or leave it empty.")).toBeVisible();
     await expect(page.getByLabel("Protein (g/day)")).toHaveAttribute("aria-invalid", "true");
-    await page.getByLabel("Protein (g/day)").pressSequentially("0");
-    await expect(page.getByText("Enter 20–400, or leave it empty.")).toHaveCount(0);
+    await (await atEnd(page.getByLabel("Protein (g/day)"))).pressSequentially("0");
+    await expect(page.getByText("Enter 20–400 g, or leave it empty.")).toHaveCount(0);
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByText(/1,800 kcal · 50 g protein/)).toBeVisible();
     // Reset empties the fields: outside changes still reach them.
@@ -154,3 +161,90 @@ test.describe("number fields keep what's typed (regressions)", () => {
     await expect(f).toHaveValue("");
   });
 });
+
+test.describe("number fields follow common form practice", () => {
+  test("letters and symbols don't get in, and the scroll wheel doesn't change a value", async ({ page }) => {
+    await step(page, 1, "About you");
+    const age = page.getByLabel("Age", { exact: true });
+    await age.pressSequentially("3a4-e");
+    await expect(age).toHaveValue("34");
+    await expect(age).toHaveAttribute("inputmode", "numeric");
+    await age.hover();
+    await page.mouse.wheel(0, 300);
+    await age.focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(age).toHaveValue("34");
+    await page.getByLabel("Weight in pounds").pressSequentially("165,5");
+    await expect(page.getByLabel("Weight in pounds")).toHaveValue("165.5");
+  });
+
+  test("step 1 checks an answer when you leave its field, and the error clears once it's fixed", async ({ page }) => {
+    await step(page, 1, "About you");
+    const weight = page.getByLabel("Weight in pounds");
+    // Leaving an empty field says nothing: nobody is scolded before they've answered.
+    await weight.focus();
+    await weight.blur();
+    await expect(page.getByText("Enter a weight between 60 and 700 lb.")).toHaveCount(0);
+    await weight.pressSequentially("6");
+    await expect(page.getByText("Enter a weight between 60 and 700 lb.")).toHaveCount(0); // not while typing
+    await weight.blur();
+    await expect(page.getByText("Enter a weight between 60 and 700 lb.")).toBeVisible();
+    await expect(weight).toHaveAttribute("aria-invalid", "true");
+    await (await atEnd(weight)).pressSequentially("5");
+    await expect(page.getByText("Enter a weight between 60 and 700 lb.")).toHaveCount(0);
+    await expect(weight).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("inches above 11 are explained", async ({ page }) => {
+    await step(page, 1, "About you");
+    await page.getByLabel("Height, feet").pressSequentially("5");
+    await page.getByLabel("Height, inches").pressSequentially("14");
+    await page.getByLabel("Height, inches").blur();
+    await expect(page.getByText("Enter inches from 0 to 11.")).toBeVisible();
+    await expect(page.getByLabel("Height, inches")).toHaveValue("14"); // never changed behind the person's back
+  });
+
+  test("training hours above 30 are explained, not quietly changed to 30", async ({ page }) => {
+    await step(page, 2, "Your goal");
+    await page.getByRole("group", { name: "Training" }).getByRole("button", { name: "Cardio" }).click();
+    const hours = page.getByLabel("Training hours per week");
+    await expect(page.getByText("Optional · up to 30.", { exact: false })).toBeVisible();
+    await hours.pressSequentially("45");
+    await hours.blur();
+    await expect(hours).toHaveValue("45");
+    await expect(page.getByText("Enter 0–30 hours, or leave it empty.")).toBeVisible();
+    await (await atEnd(hours)).press("Backspace");
+    await expect(page.getByText("Enter 0–30 hours, or leave it empty.")).toHaveCount(0);
+  });
+
+  test("the budget says its minimum up front and checks it on leaving the field", async ({ page }) => {
+    await step(page, 5, "Budget");
+    await expect(page.getByText("At least $10 a week.")).toBeVisible();
+    const budget = page.getByLabel("Or an exact amount");
+    await budget.fill("");
+    await budget.pressSequentially("5");
+    await budget.blur();
+    await expect(page.getByText("Enter a budget of at least $10 for a week.")).toBeVisible();
+    await (await atEnd(budget)).pressSequentially("0.25");
+    await expect(budget).toHaveValue("50.25");
+    await expect(page.getByText("Enter a budget of at least $10 for a week.")).toHaveCount(0);
+  });
+
+  test("Adjust: an out-of-range target is explained and not saved or clamped", async ({ page }) => {
+    await onboard(page, { budget: 80 });
+    await page.getByRole("button", { name: "Adjust" }).click();
+    const sheet = page.getByRole("dialog");
+    const kcal = sheet.getByLabel("Calories / day");
+    await kcal.pressSequentially("7000");
+    await kcal.press("Enter");
+    await expect(sheet.getByText("Enter 1,000–6,000 kcal, or leave it empty.")).toBeVisible();
+    await expect(kcal).toHaveValue("7000");
+    await expect(sheet.getByRole("button", { name: "Use calculated targets" })).toHaveCount(0); // nothing was saved
+    await kcal.press("ControlOrMeta+a");
+    await kcal.pressSequentially("2500");
+    await expect(sheet.getByText("Enter 1,000–6,000 kcal, or leave it empty.")).toHaveCount(0);
+    await kcal.press("Enter");
+    await expect(sheet.getByRole("button", { name: "Use calculated targets" })).toBeVisible();
+  });
+});
+

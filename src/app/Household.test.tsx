@@ -65,4 +65,36 @@ describe("household form fields", () => {
     await user.click(within(form).getByRole("button", { name: "Save person" }));
     expect(saved[0]).toMatchObject({ ageYears: 41, heightCm: 180 });
   });
+
+  it("points at the field to fix, and the message clears once it's fixed", async () => {
+    const user = userEvent.setup();
+    render(<Harness onSaved={() => undefined} />);
+    await user.click(screen.getByRole("button", { name: "Add a person" }));
+    const form = screen.getByRole("group", { name: "Person details" });
+    const field = (name: string) => within(form).getByLabelText(name) as HTMLInputElement;
+    await user.type(field("Their age"), "30");
+    await user.type(field("Their weight in pounds"), "150");
+    await user.type(field("Their height, feet"), "5");
+    await user.type(field("Their height, inches"), "14");
+    await user.click(within(form).getByRole("button", { name: "Save person" }));
+    expect(within(form).getByRole("alert").textContent).toBe("Enter inches from 0 to 11.");
+    expect(field("Their height, inches").getAttribute("aria-invalid")).toBe("true");
+    expect(field("Their age").getAttribute("aria-invalid")).toBeNull();
+    await user.type(field("Their height, inches"), "{Backspace}");
+    expect(within(form).queryByRole("alert")).toBeNull();
+    expect(field("Their height, inches").getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("number boxes ignore letters and symbols", async () => {
+    const user = userEvent.setup();
+    render(<Harness onSaved={() => undefined} />);
+    await user.click(screen.getByRole("button", { name: "Add a person" }));
+    const form = screen.getByRole("group", { name: "Person details" });
+    const age = within(form).getByLabelText("Their age") as HTMLInputElement;
+    await user.type(age, "3x4.");
+    expect(age.value).toBe("34");
+    expect(age.getAttribute("type")).toBe("text");
+    expect(age.getAttribute("inputmode")).toBe("numeric");
+  });
 });
+

@@ -159,12 +159,12 @@ export function Stepper({ step }: { step: number }) {
         <a href={back} className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back</a>
         <Progress step={s} />
       </div>
-      {s === 1 && <StepAbout d={d} set={set} errors={touched ? errors : {}} />}
+      {s === 1 && <StepAbout d={d} set={set} errors={errors} submitted={touched} />}
       {s === 1 && touched && !step1Valid && <p className="error" role="alert">Fix the {Object.keys(errors).length === 1 ? "highlighted answer" : `${Object.keys(errors).length} highlighted answers`} to continue.</p>}
       {s === 2 && <StepGoal d={d} set={set} dri={data.reference.dri} />}
       {s === 3 && <StepEat d={d} set={set} dri={data.reference.dri} />}
       {s === 4 && <StepFoods d={d} set={set} />}
-      {s === 5 && <StepBudget d={d} set={set} error={budgetTouched ? budgetError : null} />}
+      {s === 5 && <StepBudget d={d} set={set} error={budgetError} submitted={budgetTouched} />}
       <div className="stack" style={{ marginTop: "auto", gap: 4 }}>
         <button type="button" className="btn btn-primary" onClick={next}>
           {s === 5 ? "Build my week" : "Continue"}
@@ -186,7 +186,8 @@ function step1Errors(d: Draft): Partial<Record<Step1Field, string>> {
   else if (d.ageYears > 120) e.age = "Enter an age of 120 or less.";
   if (!(d.weightLb >= 60 && d.weightLb <= 700)) e.weight = d.units === "metric" ? "Enter a weight between 27 and 318 kg." : "Enter a weight between 60 and 700 lb.";
   const inches = d.heightFt * 12 + d.heightIn;
-  if (!(inches >= 36 && inches <= 96 && d.heightIn >= 0)) e.height = d.units === "metric" ? "Enter a height between 91 and 244 cm." : "Enter a height between 3 ft and 8 ft.";
+  if (d.units === "us" && d.heightIn >= 12) e.height = "Enter inches from 0 to 11.";
+  else if (!(inches >= 36 && inches <= 96 && d.heightIn >= 0)) e.height = d.units === "metric" ? "Enter a height between 91 and 244 cm." : "Enter a height between 3 ft and 8 ft.";
   if (!d.sexSet) e.sex = "Choose one to continue.";
   if (!d.activitySet) e.activity = "Choose an activity level to continue.";
   return e;
@@ -203,7 +204,22 @@ const errId = (f: string) => `err-${f}`;
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const FieldError = ({ f, msg }: { f: string; msg?: string }) => (msg ? <span id={errId(f)} className="error">{msg}</span> : null);
 
-function StepAbout({ d, set, errors }: StepProps & { errors: Partial<Record<Step1Field, string>> }) {
+/** Whether a field has an entry yet: empty fields aren't flagged until Continue, so nobody is scolded mid-form. */
+const entered: Record<Step1Field, (d: Draft) => boolean> = {
+  age: (d) => d.ageYears > 0,
+  weight: (d) => d.weightLb > 0,
+  height: (d) => d.heightFt > 0 || d.heightIn > 0,
+  sex: () => false,
+  activity: () => false,
+};
+
+function StepAbout({ d, set, errors: all, submitted }: StepProps & { errors: Partial<Record<Step1Field, string>>; submitted: boolean }) {
+  // Each answer is checked when the person leaves its field (if they entered something) and everything is checked on
+  // Continue. Errors are computed live, so one disappears as soon as the answer is fixed.
+  const [left, setLeft] = useState<ReadonlySet<Step1Field>>(new Set());
+  // Leaving an empty field doesn't count, so the first keystroke after that doesn't show an error either.
+  const leave = (f: Step1Field) => () => entered[f](d) && setLeft((s) => (s.has(f) ? s : new Set(s).add(f)));
+  const errors = submitted ? all : (Object.fromEntries(Object.entries(all).filter(([f]) => left.has(f as Step1Field) && entered[f as Step1Field](d))) as typeof all);
   const female = d.sex === "female";
   const fertileAge = female && d.ageYears >= 18 && d.ageYears <= 50;
   const metric = d.units === "metric";
@@ -217,16 +233,16 @@ function StepAbout({ d, set, errors }: StepProps & { errors: Partial<Record<Step
         {/* Errors sit outside the <label> so they don't become part of the field's name; aria-describedby links them. */}
         <div className="stack" style={{ gap: 4 }}>
           <label className="field">Age
-            <NumberField id="age" className="input" inputMode="numeric" min={18} max={120} placeholder="Years" value={d.ageYears || undefined} onValue={(v) => set({ ageYears: v ?? 0 })} {...inv("age")} />
+            <NumberField id="age" className="input" placeholder="Years" onBlur={leave("age")} value={d.ageYears || undefined} onValue={(v) => set({ ageYears: v ?? 0 })} {...inv("age")} />
           </label>
           <FieldError f="age" msg={errors.age} />
         </div>
         <div className="stack" style={{ gap: 4 }}>
         <label className="field">Weight
           {metric ? (
-            <span className="input-wrap"><NumberField inputMode="decimal" aria-label="Weight in kilograms" placeholder="kg" value={d.weightLb ? round1(lb2kg(d.weightLb)) : undefined} onValue={(v) => set({ weightLb: v ? kg2lb(v) : 0 })} {...inv("weight")} /><span className="small muted">kg</span></span>
+            <span className="input-wrap"><NumberField decimals={1} aria-label="Weight in kilograms" placeholder="kg" onBlur={leave("weight")} value={d.weightLb ? round1(lb2kg(d.weightLb)) : undefined} onValue={(v) => set({ weightLb: v ? kg2lb(v) : 0 })} {...inv("weight")} /><span className="small muted">kg</span></span>
           ) : (
-            <span className="input-wrap"><NumberField inputMode="decimal" min={60} max={700} aria-label="Weight in pounds" placeholder="lb" value={d.weightLb ? round1(d.weightLb) : undefined} onValue={(v) => set({ weightLb: v ?? 0 })} {...inv("weight")} /><span className="small muted">lb</span></span>
+            <span className="input-wrap"><NumberField decimals={1} aria-label="Weight in pounds" placeholder="lb" onBlur={leave("weight")} value={d.weightLb ? round1(d.weightLb) : undefined} onValue={(v) => set({ weightLb: v ?? 0 })} {...inv("weight")} /><span className="small muted">lb</span></span>
           )}
         </label>
         <FieldError f="weight" msg={errors.weight} />
@@ -235,11 +251,11 @@ function StepAbout({ d, set, errors }: StepProps & { errors: Partial<Record<Step
       <div className="stack" style={{ gap: 6 }}>
         <span className="field">Height</span>
         {metric ? (
-          <span className="input-wrap"><NumberField inputMode="numeric" aria-label="Height in centimeters" placeholder="cm" value={cm || undefined} onValue={(v) => { const inches = (v ?? 0) / 2.54; set({ heightFt: Math.floor(inches / 12), heightIn: inches % 12 }); }} {...inv("height")} /><span className="small muted">cm</span></span>
+          <span className="input-wrap"><NumberField aria-label="Height in centimeters" placeholder="cm" onBlur={leave("height")} value={cm || undefined} onValue={(v) => { const inches = (v ?? 0) / 2.54; set({ heightFt: Math.floor(inches / 12), heightIn: inches % 12 }); }} {...inv("height")} /><span className="small muted">cm</span></span>
         ) : (
           <div className="grid2">
-            <span className="input-wrap"><NumberField inputMode="numeric" min={3} max={8} aria-label="Height, feet" placeholder="ft" value={d.heightFt || undefined} onValue={(v) => set({ heightFt: v ?? 0 })} {...inv("height")} /><span className="small muted">ft</span></span>
-            <span className="input-wrap"><NumberField inputMode="numeric" min={0} max={11} aria-label="Height, inches" placeholder="in" value={Math.round(d.heightIn) || undefined} onValue={(v) => set({ heightIn: v ?? 0 })} {...inv("height")} /><span className="small muted">in</span></span>
+            <span className="input-wrap"><NumberField aria-label="Height, feet" placeholder="ft" onBlur={leave("height")} value={d.heightFt || undefined} onValue={(v) => set({ heightFt: v ?? 0 })} {...inv("height")} /><span className="small muted">ft</span></span>
+            <span className="input-wrap"><NumberField aria-label="Height, inches" placeholder="0–11" onBlur={leave("height")} value={Math.round(d.heightIn) || undefined} onValue={(v) => set({ heightIn: v ?? 0 })} {...inv("height")} /><span className="small muted">in</span></span>
           </div>
         )}
         <FieldError f="height" msg={errors.height} />
@@ -311,18 +327,18 @@ function HouseholdStep({ d, set }: StepProps) {
  * An optional target with a valid range. Partial entries (the "1" on the way to "1500") are kept on screen but not
  * saved; an entry that ends up outside the range says so instead of being silently ignored.
  */
-function RangedTarget({ label, hint, min, max, value, placeholder, onValue, style }: { label: string; hint?: string; min: number; max: number; value: number | undefined; placeholder: string; onValue: (v: number | undefined) => void; style?: CSSProperties }) {
+function RangedTarget({ label, hint, min, max, unit, decimals = 0, value, placeholder, onValue, style }: { label: string; hint?: string; min: number; max: number; unit: string; decimals?: number; value: number | undefined; placeholder: string; onValue: (v: number | undefined) => void; style?: CSSProperties }) {
   const [outOfRange, setOutOfRange] = useState(false);
   const [blurred, setBlurred] = useState(false);
   const id = `range-${label.replace(/\W+/g, "-").toLowerCase()}`;
   const showError = outOfRange && blurred;
   return (
     <label className="field" style={style}>{label}
-      <NumberField className="input" inputMode="numeric" min={min} max={max} placeholder={placeholder} value={value}
+      <NumberField className="input" decimals={decimals} placeholder={placeholder} value={value}
         onValue={(v) => { const ok = v !== undefined && v >= min && v <= max; setOutOfRange(v !== undefined && !ok); setBlurred(false); onValue(ok ? v : undefined); }}
         onBlur={() => setBlurred(true)} aria-invalid={showError || undefined} aria-describedby={showError || hint ? `${id}-hint` : undefined} />
       {showError
-        ? <span id={`${id}-hint`} className="error">Enter {min.toLocaleString("en-US")}–{max.toLocaleString("en-US")}, or leave it empty.</span>
+        ? <span id={`${id}-hint`} className="error">Enter {min.toLocaleString("en-US")}–{max.toLocaleString("en-US")} {unit}, or leave it empty.</span>
         : hint ? <span id={`${id}-hint`} className="small muted">{hint}</span> : null}
     </label>
   );
@@ -352,11 +368,8 @@ function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeT
         <span className="field">Training</span>
         <Seg label="Training" value={d.training} options={[{ value: "none", label: "None" }, { value: "endurance", label: "Cardio" }, { value: "strength", label: "Strength" }, { value: "mixed", label: "Mixed" }]} onChange={(v) => set({ training: v, proteinLevel: v === "none" ? "standard" : v === "endurance" ? "active" : "high" })} />
         {(d.training === "endurance" || d.training === "mixed") && (
-          <label className="field">Training hours per week
-            <NumberField className="input" inputMode="decimal" min={0} max={30} placeholder="Hours" value={d.trainingHoursPerWeek} aria-describedby="hours-help"
-              onValue={(v) => set({ trainingHoursPerWeek: v === undefined ? undefined : Math.max(0, Math.min(30, v)) })} />
-            <span id="hours-help" className="small muted">Up to 30 hours a week. Training energy is added on top of your activity level.</span>
-          </label>
+          <RangedTarget label="Training hours per week" hint="Optional · up to 30. Training energy is added on top of your activity level." min={0} max={30} unit="hours" decimals={1} placeholder="Hours"
+            value={d.trainingHoursPerWeek} onValue={(v) => set({ trainingHoursPerWeek: v })} />
         )}
       </div>
       <div className="panel stack" style={{ gap: 12 }}>
@@ -366,8 +379,8 @@ function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeT
         </div>
         {editing && (
           <div className="grid2">
-            <RangedTarget label="Calories" hint="1,000–6,000" min={1000} max={6000} value={d.overrides?.kcal} placeholder={String(t.kcalTotal)} onValue={(v) => set({ overrides: { ...d.overrides, kcal: v } })} />
-            <RangedTarget label="Protein (g/day)" hint="20–400 g" min={20} max={400} value={d.overrides?.proteinGPerDay} placeholder={String(t.proteinG)} onValue={(v) => set({ overrides: { ...d.overrides, proteinGPerDay: v } })} />
+            <RangedTarget label="Calories" hint="Optional · 1,000–6,000 kcal" min={1000} max={6000} unit="kcal" value={d.overrides?.kcal} placeholder={String(t.kcalTotal)} onValue={(v) => set({ overrides: { ...d.overrides, kcal: v } })} />
+            <RangedTarget label="Protein (g/day)" hint="Optional · 20–400 g" min={20} max={400} unit="g" value={d.overrides?.proteinGPerDay} placeholder={String(t.proteinG)} onValue={(v) => set({ overrides: { ...d.overrides, proteinGPerDay: v } })} />
           </div>
         )}
         <details className="small muted">
@@ -413,8 +426,8 @@ function StepEat({ d, set, dri }: StepProps & { dri: Parameters<typeof computeTa
           <Seg label="Protein level" value={d.overrides?.proteinGPerDay ? ("custom" as ProteinLevel) : d.proteinLevel} onChange={(v) => set({ proteinLevel: v, overrides: { ...d.overrides, proteinGPerDay: undefined } })}
             options={levels.map((l) => ({ value: l.id, label: <span className="stack" style={{ gap: 1, alignItems: "center" }}><span style={{ fontSize: 13 }}>{l.label}</span><span className="xsmall">{PROTEIN_G_PER_KG[l.id]} g/kg · {(PROTEIN_G_PER_KG[l.id] / 2.20462).toFixed(2)} g/lb</span></span> }))} />
         )}
-        <RangedTarget label="Or a fixed amount (g/day)" style={{ fontSize: 14 }} min={20} max={400} placeholder="Optional" value={d.overrides?.proteinGPerDay} onValue={(v) => set({ overrides: { ...d.overrides, proteinGPerDay: v } })}
-          hint={d.overrides?.proteinGPerDay ? "Custom target in use. Choosing a level above replaces it." : undefined} />
+        <RangedTarget label="Or a fixed amount (g/day)" style={{ fontSize: 14 }} min={20} max={400} unit="g" placeholder="Optional" value={d.overrides?.proteinGPerDay} onValue={(v) => set({ overrides: { ...d.overrides, proteinGPerDay: v } })}
+          hint={d.overrides?.proteinGPerDay ? "Custom target in use. Choosing a level above replaces it." : "Optional · 20–400 g"} />
       </div>
       <div className="card stack-lg">
         <span className="field">Your day · {kcal.toLocaleString("en-US")} kcal</span>
@@ -535,7 +548,9 @@ export function PlantsGoalToggle({ value, onChange }: { value: boolean | undefin
   );
 }
 
-function StepBudget({ d, set, error }: StepProps & { error: string | null }) {
+function StepBudget({ d, set, error: budgetError, submitted }: StepProps & { error: string | null; submitted: boolean }) {
+  const [left, setLeft] = useState(false);
+  const error = submitted || (left && d.budget.amount > 0) ? budgetError : null;
   // Plans are weekly only (SPEC v0.5).
   const weeks = 1;
   const perWeek = d.budget.amount;
@@ -551,9 +566,9 @@ function StepBudget({ d, set, error }: StepProps & { error: string | null }) {
         <label className="field" htmlFor="budget">Or an exact amount</label>
         <span className="input-wrap" style={{ height: 56 }}>
           <span style={{ fontSize: 22, fontWeight: 700, color: "var(--muted)" }}>$</span>
-          <NumberField id="budget" inputMode="decimal" min={MIN_WEEKLY_BUDGET * weeks} value={d.budget.amount || undefined} onValue={(v) => set({ budget: { ...d.budget, amount: Math.max(0, v ?? 0) } })} style={{ fontSize: 22, fontWeight: 700 }} {...(error ? { "aria-invalid": true, "aria-describedby": "err-budget" } : {})} />
+          <NumberField id="budget" decimals={2} onBlur={() => setLeft(true)} value={d.budget.amount || undefined} onValue={(v) => set({ budget: { ...d.budget, amount: Math.max(0, v ?? 0) } })} style={{ fontSize: 22, fontWeight: 700 }} aria-invalid={error ? true : undefined} aria-describedby={error ? "err-budget" : "budget-hint"} />
         </span>
-        {error && <span id="err-budget" className="error" role="alert">{error}</span>}
+        {error ? <span id="err-budget" className="error" role="alert">{error}</span> : <span id="budget-hint" className="small muted">At least ${MIN_WEEKLY_BUDGET} a week.</span>}
       </div>
       <ShoppingFields value={d.shopping ?? DEFAULT_SHOPPING} onChange={(v) => set({ shopping: v })} />
       <BudgetModeChoice value={d.budgetMode} onChange={(v) => set({ budgetMode: v })} />

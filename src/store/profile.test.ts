@@ -76,6 +76,7 @@ describe("v2 profile fields", () => {
     expect(p.budget).toEqual({ amount: 60, period: "weekly" });
     expect(p.plantsGoal).toBe(false);
     const usual = sanitizeProfile({ ...old, priorities: ["protein", "micros", "budget", "variety"] })!;
-    expect(usual.budgetMode).toBe("usual");
+    expect(usual.budgetMode).toBe("balanced");
+    expect(sanitizeProfile({ ...old, budgetMode: "usual" })!.budgetMode).toBe("balanced"); // v0.5 "More usual basket"
   });
 });

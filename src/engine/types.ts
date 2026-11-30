@@ -2,7 +2,7 @@ import type { Allergen, EatingPattern, FoodGroup, NutrientId, TemplateGroupId } 
 
 export type SupplementKind = "b12" | "vit_d" | "prenatal" | "calcium" | "fish_oil" | "multivitamin" | "iron";
 export type Priority = "protein" | "micros" | "variety" | "budget";
-export type BudgetMode = "usual" | "cheapest";
+export type BudgetMode = "balanced" | "cheapest";
 export type MacroPresetId = "higher_carb" | "balanced" | "lower_carb" | "low_carb";
 export type ProteinLevel = "standard" | "active" | "high" | "very_high";
 export type Period = "weekly" | "biweekly" | "monthly";
@@ -43,7 +43,8 @@ export interface Profile {
   priorities: Priority[];
   /** Range bands aren't shipped, so this has no effect and is not shown (SPEC §3.1). Always false. */
   conservativeMode: boolean;
-  /** "usual" (default): stages after cost may use some budget slack for a more usual basket. "cheapest": the strict
+  /** "balanced" (default): stages after cost may spend up to 25% above the minimum for a basket closer to the USDA
+   *  pattern (more fruit, vegetables, varied protein). "cheapest": the strict
    *  cheapest week that meets the same targets. Nutrition always comes before cost either way (SPEC v0.5). */
   budgetMode?: BudgetMode;
   /** Opt-in 30-plants-a-week target (graded emerging). Off: the plant count is shown but not pursued. */

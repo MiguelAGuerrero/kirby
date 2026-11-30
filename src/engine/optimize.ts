@@ -467,8 +467,6 @@ interface Stage {
   terms: Array<[number, number]>;
   relTol: number;
   absTol: number;
-  /** The lock is at least min(abs, opt × maxMult): later stages may use some budget slack for a better basket. */
-  lockFloor?: { abs: number; maxMult: number };
 }
 
 function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
@@ -477,14 +475,11 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   const slack = (pred: (n: NutrientTarget) => boolean) =>
     t.nutrients.filter((n) => pred(n) && b.slackBy.has(n.nutrient)).map((n) => [b.slackBy.get(n.nutrient)!, 1] as [number, number]);
   const stages: Stage[] = [{ name: "feasibility", terms: b.feasibilityTerms, relTol: 0.001, absTol: 1e-4 }];
-  // "Cheapest week" (SPEC v0.5) keeps the cost lock tight (2%, about the MIP gap), so later stages such as the template
-  // can't spend back up to +25%. Explicit tolerances (matrix builds, trade-off modes) keep their exact meaning.
+  // "Balanced basket" (the default, SPEC v0.5): later stages (template, preferences) may spend up to 25% above the
+  // minimum cost for a basket closer to the USDA pattern. "Cheapest week" keeps the lock tight (2%, about the MIP gap).
+  // This replaced "More usual basket", whose lock floor allowed up to the lower of 75% of the budget and 1.6× the
+  // minimum. Explicit tolerances (matrix builds, trade-off modes) keep their exact meaning.
   const budgetTol = req.budgetTolerance ?? (req.profile.budgetMode === "cheapest" && mode === "default" ? 0.02 : 0.25);
-  // When "Staying under budget" isn't the top priority, later stages (template, variety) may spend up to the lower of
-  // 75% of the budget and 1.6× the minimum cost, for a more usual basket: fruit, vegetables, varied protein (persona
-  // audit P1). Ranking budget first keeps the strict cheapest week. Explicit tolerances (matrix builds, trade-off
-  // modes) keep their exact meaning.
-  const slackFloor = req.budgetTolerance === undefined && mode === "default" && req.profile.budgetMode !== "cheapest" && pri[0] !== "budget" ? { lockFloor: { abs: 0.75 * b.budgetDay, maxMult: 1.6 } } : {};
   if (mode === "stretch" || mode === "balanced") {
     if (mode === "stretch") stages.push({ name: "all_targets", terms: [...slack(() => true), ...b.extraSlack], relTol: req.stretchSlack !== undefined ? 0.02 : 0.001, absTol: req.stretchSlack ?? 1e-3 });
     else stages.push({ name: "balanced", terms: [], relTol: 0.01, absTol: 1e-4 }); // max-shortfall handled in solve()
@@ -505,7 +500,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     else if (pr === "micros") stages.push({ name: "micros", terms: [...slack((n) => n.bucket === "micros"), ...b.extraSlack], relTol: 0.01, absTol: 1e-3 });
     else if (pr === "variety" && b.varietyCol !== undefined) stages.push({ name: "variety", terms: [[b.varietyCol, 1 / 30]], relTol: 0.0, absTol: 0.5 / 30 });
     else if (pr === "budget") {
-      stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01, ...slackFloor });
+      stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01 });
       // Settle the first-trip (package) spend with the budget, before lower-ranked variety (UI audit P0).
       if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
       costDone = true;
@@ -516,7 +511,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     }
   }
   if (!costDone) {
-    stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01, ...slackFloor });
+    stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01 });
     if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
   }
   // "Change it up" runs right after nutrition (and diversity) and cost/trip are all settled, whatever the ranking
@@ -644,7 +639,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
         const entries = new Map<number, number>();
         for (const [c, w] of terms) entries.set(c, (entries.get(c) ?? 0) + w);
         const sorted = [...entries.entries()].sort((a, b2) => a[0] - b2[0]);
-        model.addRow(-highs.infinity, Math.max(opt + Math.max(st.absTol, Math.abs(opt) * st.relTol), st.lockFloor ? Math.min(st.lockFloor.abs, opt * st.lockFloor.maxMult) : -Infinity), { indices: sorted.map((e) => e[0]), values: sorted.map((e) => e[1]) });
+        model.addRow(-highs.infinity, opt + Math.max(st.absTol, Math.abs(opt) * st.relTol), { indices: sorted.map((e) => e[0]), values: sorted.map((e) => e[1]) });
       }
     }
     const amounts: Array<[string, number]> = last ? b.foods.map((f) => [f.id, Math.max(0, last![b.x.get(f.id)!]!)]) : [];

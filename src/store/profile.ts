@@ -76,7 +76,8 @@ const ProfileFieldsZ = z.object({
   budget: z.object({ amount: num(1, 100_000), period: z.enum(["weekly", "biweekly", "monthly"]) }),
   priorities: z.array(z.enum(["protein", "micros", "variety", "budget"])).length(4),
   conservativeMode: z.boolean(),
-  budgetMode: z.enum(["usual", "cheapest"]),
+  // "usual" (v0.5 before the balanced default) is read and migrated to "balanced" below.
+  budgetMode: z.enum(["balanced", "cheapest", "usual"]),
   plantsGoal: z.boolean(),
   members: MembersZ,
   shopping: z.object({ tripsPerWeek: z.union([z.literal(1), z.literal(2)]), freezer: z.boolean() }),
@@ -104,6 +105,8 @@ export function sanitizeProfile(raw: unknown): Profile | null {
   // SPEC v0.5 consolidation. The priority ranking became one choice: a profile that ranked budget first meant
   // "cheapest week". Nutrition now always comes first, so the ranking itself resets to the fixed order.
   if (!("budgetMode" in r) && Array.isArray(r.priorities) && r.priorities[0] === "budget") p.budgetMode = "cheapest";
+  // "More usual basket" (up to 1.6× the minimum) was replaced by "Balanced basket" (up to 1.25×).
+  if ((p.budgetMode as string) === "usual") p.budgetMode = "balanced";
   p.priorities = base.priorities;
   // Range bands aren't shipped, so conservative mode had no effect; it's off and hidden.
   p.conservativeMode = false;

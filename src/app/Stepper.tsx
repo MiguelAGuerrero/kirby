@@ -496,11 +496,11 @@ function StepFoods({ d, set }: StepProps) {
 
 /** How hard to save (SPEC v0.5): replaces the 4-item priority ranking. Nutrition always comes before cost. */
 export function BudgetModeChoice({ value, onChange }: { value: BudgetMode | undefined; onChange: (v: BudgetMode) => void }) {
-  const mode = value ?? "usual";
+  const mode = value ?? "balanced";
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <Seg label="How to spend" value={mode} options={[{ value: "usual", label: "More usual basket" }, { value: "cheapest", label: "Cheapest week" }]} onChange={onChange} />
-      <span className="xsmall muted">{mode === "cheapest" ? "The lowest cost that meets your targets, even if the basket is plainer." : "Meets your targets first, then may spend a little more (up to 75% of your budget) on fruit, vegetables and varied protein."}</span>
+      <Seg label="How to spend" value={mode} options={[{ value: "balanced", label: "Balanced basket" }, { value: "cheapest", label: "Cheapest week" }]} onChange={onChange} />
+      <span className="xsmall muted">{mode === "cheapest" ? "The lowest cost that meets your targets, even if the basket is plainer." : "Meets your targets first, then may spend up to a quarter more than the cheapest week on fruit, vegetables and varied protein."}</span>
     </div>
   );
 }

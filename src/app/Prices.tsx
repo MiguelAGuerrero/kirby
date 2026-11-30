@@ -162,7 +162,8 @@ export function Prices() {
         </section>
       )}
 
-      <div style={{ marginTop: "auto" }}>
+      <div className="stack" style={{ marginTop: "auto", gap: 8 }}>
+        <a href="#/prices/sheet" className="btn">Price a whole store at once</a>
         <button ref={addRef} type="button" className="btn btn-primary" onClick={() => setSheet({ foodId: bp?.items[0]?.foodId ?? data.foods[0]!.id })}>Add a price</button>
       </div>
       {open && <PriceSheet key={`${open.foodId}-${open.edit?.id ?? "new"}`} foodId={open.foodId} edit={open.edit} onClose={close} />}

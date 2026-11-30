@@ -6,6 +6,7 @@ import { Stepper } from "./Stepper";
 import { Report } from "./Report";
 import { FoodDetail } from "./FoodDetail";
 import { Prices } from "./Prices";
+import { StoreSheet } from "./StoreSheet";
 import { FoodLibrary } from "./FoodLibrary";
 import { Settings } from "./Settings";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -53,6 +54,7 @@ export function App() {
   if (r0 === "start") view = <Stepper step={Number(r1 ?? 1)} />;
   else if (r0 === "report") view = <Report />;
   else if (r0 === "food" && r1) view = <FoodDetail foodId={r1} />;
+  else if (r0 === "prices" && r1 === "sheet") view = <StoreSheet />;
   else if (r0 === "prices") view = <Prices />;
   else if (r0 === "foods") view = <FoodLibrary />;
   else if (r0 === "settings") view = <Settings />;

@@ -16,7 +16,7 @@ data/raw/…  ──ingest/adapters/*──►  data/canonical/<kind>.json  ─�
 | `KIRBY_STRICT=1 npm run data` | Same, but fails on any `recalled` provenance or any referenced citation with `verified: false`. |
 | `npm run data:ingest` | Adapters only → `data/canonical/`. |
 | `npm run data:ingest -- --refresh <adapterId>` | Re-download that source, rewrite its snapshot (prints which files changed), then ingest. |
-| `npm run prices:refresh` | Re-download the BLS average price and CPI snapshots, ingest, build, and write `data/.download/price-changes.md` (what moved). Run monthly by `.github/workflows/prices.yml`, which opens a pull request. Set `BLS_CONTACT_EMAIL` to send BLS a contact address in the User-Agent. |
+| `npm run prices:refresh` | Re-download the BLS average price, BLS CPI and USDA AMS retail snapshots, ingest, build, and write `data/.download/price-changes.md` (what moved). Run monthly by `.github/workflows/prices.yml`, which opens a pull request. Set `BLS_CONTACT_EMAIL` to send BLS a contact address in the User-Agent. |
 | `npx vitest run ingest scripts` | Adapter and build tests (fixtures in `ingest/__fixtures__/`). |
 
 ## Active adapters
@@ -30,6 +30,7 @@ data/raw/…  ──ingest/adapters/*──►  data/canonical/<kind>.json  ─�
 | storage | `fsis.foodkeeper` | `data/raw/fsis-foodkeeper/v128-mirror/foodkeeper.json`, `source.json` | FSIS FoodKeeper v128 (2018) from a GitHub mirror; the official file returned 403, so records are `derived` and citation `fsis-foodkeeper` is unverified. One record per product with pantry/fridge/freezer min/max days (DOP_ "from date of purchase" field preferred; week 7, month 30, year 365, hour 1/24 days). "Not Recommended", "Package use-by date", "When Ripe", "Indefinitely" become kinds with no day count; an unknown metric fails the ingest. `data/foodkeeper-map.yaml` maps each curated food to a product and storage location; the build sets `perishability` from it (`shelfDays` = min at that location, `freezable`, `freezerDays`), and refuses a map that misses a food, names a wrong product, or overrides a printed day count. |
 | prices | `usda.ers.fv-prices.2023` | `data/raw/ers-fv-prices/2023/{fruit,vegetables}.csv`, `source.json` | USDA ERS Fruit and Vegetable Prices, 2023 averages per pound. `data/price-map.yaml` maps a food to a product and a CPI series; the build restates the price in current dollars (price × CPI latest month ÷ CPI 2023 annual average). |
 | bls-prices | `bls.average-prices` | `data/raw/bls-average-prices/latest/{prices,items}.tsv`, `source.json` | BLS Average Price Data, US city average (`APU0000…`), last 3 calendar years of `ap.data.3.Food`. One record per item: latest published month, the quantity priced (grams when it is a weight), up to 13 months of history, and `stale` when that month is over 6 months behind the newest in the snapshot. `data/price-map.yaml` maps a food to an item code; count and volume items (`per doz.`, `per gal.`) need the food's equal purchase unit. |
+| ams-retail | `usda.ams.retail-features` | `data/raw/ams-retail/latest/rows.tsv`, `source.json` | USDA AMS Market News weekly grocery feature reports (dairy 2995, chicken 2756, turkey 2867, beef 3228) through the MARS API: national, conventional rows of the last 8 weeks. One record per item and pack: the store-weighted mean of the weekly advertised averages. These are sale prices, so slightly low. Refresh needs `MARS_API_KEY` (basic-auth username). |
 | cpi | `bls.cpi.food` | `data/raw/bls-cpi/latest/{cpi,items}.tsv`, `source.json` | BLS CPI-U food and beverage series, US city average, not seasonally adjusted (`CUUR0000…`), from 2023: latest month and printed annual averages (period M13). |
 
 `data/canonical/price-history.json` is written by the build, not an adapter: one row per food, month and source for
@@ -58,7 +59,7 @@ servings → cup/oz-eq factors, each with its own provenance) and one line in `d
 ## Conventions and known gaps
 
 - `refusePct`, caps, purchase units and added sugars are curated (`kirby.curation`, status `estimate`), and so are the
-  prices of the 46 foods `data/price-map.yaml` leaves unmapped (`kirby.price-estimate`). FDC's SR Legacy CSV has no
+  prices of the 40 foods `data/price-map.yaml` leaves unmapped (`kirby.price-estimate`). FDC's SR Legacy CSV has no
   refuse field (it was in SR28 `FOOD_DES`).
 - BLS answers 403 to anonymous automated clients (curl's default User-Agent); a descriptive client name is accepted.
   The rolling BLS snapshots live under `latest/`, so `git log` on them is the edition history.

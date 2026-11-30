@@ -152,3 +152,28 @@ export const CpiSeriesZ = z.object({
   annual: z.record(z.string().regex(/^\d{4}$/), z.number().positive()),
 });
 export type CpiSeries = z.infer<typeof CpiSeriesZ>;
+
+/**
+ * kind "ams-retail": one product and pack of a USDA AMS weekly grocery feature (advertised price) report, national,
+ * conventional: the store-weighted mean of the weekly averages in the snapshot. Mapped by data/price-map.yaml.
+ */
+export const AmsRetailPriceZ = z.object({
+  /** "report|item|pack", e.g. "dairy|Yogurt, Greek|32 oz", "chicken|Thighs, Boneless/Skinless, Fresh|Regular". */
+  key: z.string(),
+  report: z.string(),
+  item: z.string(),
+  pack: z.string(),
+  /** "lb": price per pound. "pack": price of the pack named in `pack`. */
+  per: z.enum(["lb", "pack"]),
+  grams: z.number().positive().optional(),
+  /** USD, store-weighted mean over `weeks` weekly reports. */
+  price: z.number().positive(),
+  weeks: z.number().int().positive(),
+  /** Sum of stores with ads over those weeks. */
+  stores: z.number().int().positive(),
+  /** "YYYY-MM" of the latest week, and that week's end date. */
+  period: z.string().regex(/^\d{4}-\d{2}$/),
+  latestWeek: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  weekly: z.array(z.object({ week: z.string(), price: z.number().positive(), stores: z.number().int().positive() })).min(1),
+});
+export type AmsRetailPrice = z.infer<typeof AmsRetailPriceZ>;

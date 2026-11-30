@@ -34,6 +34,10 @@ active:
     # BLS Average Price Data, US city average, latest month per item (meat, eggs, dairy, staples, some produce).
     # Precedence in data/price-map.yaml: a food names one source; a bls: entry may name an ers: fallback.
     adapters: [bls.average-prices]
+  ams-retail:
+    # USDA AMS weekly grocery feature (advertised price) reports: dairy, chicken, turkey, beef. National, conventional,
+    # store-weighted over the last 8 weeks. Needs MARS_API_KEY to refresh.
+    adapters: [usda.ams.retail-features]
   cpi:
     # BLS CPI-U food series, US city average, not seasonally adjusted: latest month and annual averages.
     adapters: [bls.cpi.food]
@@ -47,6 +51,7 @@ sourceCitations:
   usda.ers: usda-ers-fv-prices
   bls.ap: bls-average-prices
   bls.cpi: bls-cpi
+  usda.ams: usda-ams-retail-features
   kirby.equivalents: null # DGA quantity-equivalent definitions × FDC portion weights (derived) or curated factors (estimate)
   kirby.curation: null # curated estimates (refuse, caps, added sugar, purchase units); not a citation
   kirby.price-estimate: null

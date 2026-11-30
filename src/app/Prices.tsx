@@ -89,7 +89,7 @@ export function Prices() {
       <a href="#/report" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back to your week</a>
       <div className="stack" style={{ gap: 4 }}>
         <h1 style={{ fontSize: 26 }}>My prices</h1>
-        <p className="small muted">Saved on this device. Unpriced foods use national averages: monthly BLS average prices for staples like eggs, milk, chicken and bread, USDA ERS prices in current dollars for most fruit, vegetables and beans, and Kirby estimates for the rest.</p>
+        <p className="small muted">Saved on this device. Unpriced foods use national averages: monthly BLS average prices for staples like eggs, milk, chicken and bread, USDA averages of advertised supermarket prices for yogurt, cottage cheese, chicken thighs and ground turkey, USDA ERS prices in current dollars for most fruit, vegetables and beans, and Kirby estimates for the rest.</p>
       </div>
 
       {first.length > 0 && (

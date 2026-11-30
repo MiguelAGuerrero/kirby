@@ -3,6 +3,7 @@
  * that price into the food's price unit plus a provenance entry.
  *
  *   bls   BLS Average Price Data, US city average, latest month. Used as published.
+ *   ams   USDA AMS weekly grocery feature reports: the national advertised price, store-weighted over the last 8 weeks.
  *   ers   USDA ERS Fruit and Vegetable Prices (2023 average per pound), brought to current dollars with a BLS CPI-U
  *         category index: price × index in the latest month ÷ the index's annual average for the ERS data year.
  */
@@ -10,7 +11,7 @@ import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import type { Food, Provenance } from "../../src/data/schema";
 import { weakestStatus, type Canonical } from "../../ingest/types";
-import type { BlsAveragePrice, CpiSeries, RetailPrice } from "../../ingest/canonical";
+import type { AmsRetailPrice, BlsAveragePrice, CpiSeries, RetailPrice } from "../../ingest/canonical";
 import type { CuratedFood } from "./curated";
 
 export const GRAMS_PER_LB = 453.592;
@@ -26,7 +27,15 @@ const BlsEntryZ = z.union([
   z.object({ ...BlsShape, match: z.literal("same"), note: note.optional() }).strict(),
   z.object({ ...BlsShape, match: z.literal("similar"), note }).strict(),
 ]);
-export const PriceMapEntryZ = z.union([z.object({ unmapped: note }).strict(), BlsEntryZ, ErsEntryZ]);
+const AmsShape = { ams: z.string().regex(/^[a-z]+\|[^|]+\|[^|]*$/), unit: z.string().min(1).optional() };
+const AmsEntryZ = z.union([
+  z.object({ ...AmsShape, match: z.literal("same"), note: note.optional() }).strict(),
+  z.object({ ...AmsShape, match: z.literal("similar"), note }).strict(),
+]);
+export const PriceMapEntryZ = z.union([z.object({ unmapped: note }).strict(), BlsEntryZ, AmsEntryZ, ErsEntryZ]);
+export type AmsEntry = z.infer<typeof AmsEntryZ>;
+/** A food mapped to an AMS item with fewer weekly reports than this keeps its curated estimate. */
+export const AMS_MIN_WEEKS = 4;
 export type ErsEntry = z.infer<typeof ErsEntryZ>;
 export type BlsEntry = z.infer<typeof BlsEntryZ>;
 export type PriceMapEntry = z.infer<typeof PriceMapEntryZ>;
@@ -44,6 +53,8 @@ export interface PriceSources {
   ers: Map<string, Canonical<RetailPrice>>;
   /** data/canonical/bls-prices.json, by BLS item code. */
   bls: Map<string, Canonical<BlsAveragePrice>>;
+  /** data/canonical/ams-retail.json, by "report|item|pack". */
+  ams: Map<string, Canonical<AmsRetailPrice>>;
   /** data/canonical/cpi.json, by CPI item code. */
   cpi: Map<string, Canonical<CpiSeries>>;
 }
@@ -71,6 +82,14 @@ export function checkPriceMap(curated: CuratedFood[], map: Record<string, PriceM
     if ("unmapped" in e) continue;
     if ("ers" in e) {
       checkErs(id, e, src, errors);
+      continue;
+    }
+    if ("ams" in e) {
+      const a = src.ams.get(e.ams)?.record;
+      if (!a) errors.push(`${id}: unknown AMS retail item "${e.ams}"`);
+      else if (a.per === "pack" && !e.unit) errors.push(`${id}: AMS "${e.ams}" is priced per pack; add unit: "<purchase unit equal to that pack>"`);
+      else if (a.per === "lb" && e.unit) errors.push(`${id}: AMS "${e.ams}" is priced per pound; remove unit:`);
+      if (e.unit && !c.units.some((u) => u[0] === e.unit)) errors.push(`${id}: unit "${e.unit}" is not one of its purchase units`);
       continue;
     }
     const b = src.bls.get(e.bls)?.record;
@@ -141,10 +160,31 @@ function blsPrice(c: CuratedFood, e: BlsEntry, b: Canonical<BlsAveragePrice>): P
   };
 }
 
+function amsPrice(c: CuratedFood, e: AmsEntry, a: Canonical<AmsRetailPrice>): PriceResult {
+  const [label, grams] = priceUnit(c);
+  const perGrams = a.record.grams ?? c.units.find((u) => u[0] === e.unit)?.[1];
+  if (!perGrams) throw new Error(`${c.id}: AMS "${e.ams}" is priced per pack; data/price-map.yaml needs a valid unit:`);
+  const basis = a.record.grams !== undefined ? `${a.record.grams} g/lb` : `${perGrams} g per ${e.unit} (= ${a.record.pack})`;
+  return {
+    estimate: c.price[0],
+    quote: { amount: cents((a.record.price * grams) / perGrams), unitLabel: label, source: "ams", observedDate: a.record.period, region: "US national" },
+    provenance: {
+      ...a.provenance,
+      locator: `default price: ${a.provenance.locator}, $${a.record.price} × ${grams} g per ${label} ÷ ${basis}; ${matchText(c.id, e)}`,
+      status: weakestStatus([a.provenance.status, e.match === "same" ? "derived" : "estimate"]),
+    },
+  };
+}
+
 /** The published-price default for one curated food, or undefined when it keeps the curated estimate. */
 export function priceFor(c: CuratedFood, e: PriceMapEntry | undefined, src: PriceSources): PriceResult | undefined {
   if (!e || "unmapped" in e) return undefined;
   if ("ers" in e) return ersPrice(c, e, src);
+  if ("ams" in e) {
+    const a = src.ams.get(e.ams);
+    if (!a) throw new Error(`${c.id}: unknown AMS retail item "${e.ams}"`);
+    return a.record.weeks >= AMS_MIN_WEEKS ? amsPrice(c, e, a) : undefined;
+  }
   const b = src.bls.get(e.bls);
   if (!b) throw new Error(`${c.id}: unknown BLS item "${e.bls}"`);
   if (!b.record.stale) return blsPrice(c, e, b);
@@ -152,10 +192,14 @@ export function priceFor(c: CuratedFood, e: PriceMapEntry | undefined, src: Pric
   return e.fallback ? { ...ersPrice(c, e.fallback, src), warning: `${why}; using ERS × CPI instead` } : undefined;
 }
 
-/** Foods mapped to a BLS item with no recent value and no fallback: they keep the curated estimate. */
+/** Foods mapped to a BLS item with no recent value and no fallback, or to a thinly advertised AMS item: they keep the curated estimate. */
 export function staleWithoutFallback(curated: CuratedFood[], map: Record<string, PriceMapEntry>, src: PriceSources): string[] {
   return curated.flatMap((c) => {
     const e = map[c.id];
+    if (e && "ams" in e) {
+      const a = src.ams.get(e.ams)?.record;
+      return a && a.weeks < AMS_MIN_WEEKS ? [`${c.id}: AMS "${e.ams}" was advertised in only ${a.weeks} of the last weekly reports; keeping the curated estimate`] : [];
+    }
     if (!e || !("bls" in e) || e.fallback) return [];
     const b = src.bls.get(e.bls)?.record;
     return b?.stale ? [`${c.id}: BLS ${e.bls} (${b.itemName}) was last published for ${b.period}; keeping the curated estimate`] : [];

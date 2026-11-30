@@ -6,6 +6,7 @@ import { foodkeeperAdapter } from "./adapters/fsis-foodkeeper";
 import { iodineAdapter } from "./adapters/usda-iodine";
 import { ersPricesAdapter } from "./adapters/ers-fv-prices";
 import { blsAveragePricesAdapter } from "./adapters/bls-average-prices";
+import { amsRetailAdapter } from "./adapters/ams-retail";
 import { blsCpiAdapter } from "./adapters/bls-cpi";
 import type { SourceAdapter } from "./types";
 
@@ -21,6 +22,7 @@ export const ADAPTERS: Record<string, (root: string) => AnyAdapter> = {
   "usda.ers.fv-prices.2023": () => ersPricesAdapter,
   "bls.average-prices": () => blsAveragePricesAdapter,
   "bls.cpi.food": () => blsCpiAdapter,
+  "usda.ams.retail-features": () => amsRetailAdapter,
 };
 
 export function getAdapter(id: string, root: string): AnyAdapter {

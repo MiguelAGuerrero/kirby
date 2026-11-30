@@ -61,6 +61,17 @@ citations:
     verified: true
     claim: "BLS publishes monthly U.S. city average retail prices for about 70 food items (meats, eggs, dairy, bread, rice, pasta and some produce), each for a stated quantity such as a pound, a dozen or a gallon."
     caveat: "Verified by downloading ap.item and ap.data.3.Food on 2026-11-30 (sha256 in data/raw/bls-average-prices/latest/source.json); 71 U.S. city average food items had data in 2024-2026, 56 of them published within 6 months of October 2026. Averages are across brands, sizes and store types in urban areas, so a given store will differ. Some items are published only in season or with gaps; Kirby uses the latest month and labels it. Refreshed monthly (npm run prices:refresh)."
+  - id: usda-ams-retail-features
+    title: "Weekly Grocery Store Feature Activity reports (Dairy, Chicken, Turkey, Beef)"
+    org: USDA Agricultural Marketing Service, Market News
+    year: 2026
+    edition: "weekly; snapshot of the 8 reports to November 27, 2026"
+    url: https://mymarketnews.ams.usda.gov/
+    type: dataset
+    claimType: method
+    verified: true
+    claim: "USDA Market News publishes, each week, the national store-weighted average prices that major grocery store outlets advertised for dairy, chicken, turkey and beef products, by product and pack size, with the number of stores advertising each."
+    caveat: "Verified by reading the four reports through the Market News API on 2026-11-30 (report ids 2995, 2756, 2867, 3228; sha256 of each response in data/raw/ams-retail/latest/source.json). These are advertised feature (sale) prices, not everyday shelf prices, so they run somewhat low, and a single week swings widely; Kirby uses the store-weighted mean of the last 8 weeks, conventional products only, and labels the result as advertised."
   - id: bls-cpi
     title: "Consumer Price Index for All Urban Consumers (CPI-U), food and beverages, U.S. city average, not seasonally adjusted"
     org: U.S. Bureau of Labor Statistics

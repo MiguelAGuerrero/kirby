@@ -1,10 +1,12 @@
 name: Refresh prices
 
-# Monthly: re-download BLS average prices and CPI, rebuild the default prices and open a pull request with the changes.
+# Monthly: re-download BLS average prices, BLS CPI and USDA weekly advertised prices, rebuild the default prices and open a pull request with the changes.
 # BLS publishes the previous month's figures around the middle of each month.
 #
 # Setup:
 #   - Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+#   - Repository secret MARS_API_KEY: a free USDA My Market News API key (mymarketnews.ams.usda.gov → profile), for
+#     the weekly advertised-price reports. Without it those prices are not refreshed and the pull request says so.
 #   - Optional: repository secret BLS_CONTACT_EMAIL, sent to BLS as the contact in the User-Agent (BLS asks automated
 #     clients for one and may block clients without it).
 # Pull requests opened with the workflow token do not start the ci workflow; close and reopen the PR to run it, or run
@@ -35,6 +37,7 @@ jobs:
       - run: npm run prices:refresh
         env:
           BLS_CONTACT_EMAIL: ${{ secrets.BLS_CONTACT_EMAIL }}
+          MARS_API_KEY: ${{ secrets.MARS_API_KEY }}
       # The precomputed first-result plans are solved at default prices, so they are rebuilt with them.
       - run: npm run matrix
       - run: npx vitest run ingest scripts

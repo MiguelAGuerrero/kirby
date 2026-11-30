@@ -35,15 +35,16 @@ export function monthYear(date: string): string {
 /** How a food's default price is described (audit P1: say whose figure and when). */
 export function defaultPriceLabel(q: { source: string; observedDate: string; adjustedFrom?: string }): string {
   if (q.source === "ers" && q.adjustedFrom) return `USDA ERS ${q.adjustedFrom} US average, in ${monthYear(q.observedDate)} dollars`;
+  if (q.source === "ams") return `USDA average advertised US price (${monthYear(q.observedDate)})`;
   const who = q.source === "estimate" ? "Kirby estimate of US average" : q.source === "ers" ? "USDA ERS US average" : `${q.source.toUpperCase()} US average`;
   return `${who} (${monthYear(q.observedDate)})`;
 }
 
-/** One line naming the national averages behind a set of default-price sources ("estimate" | "ers" | "bls"); null when empty. */
+/** One line naming the national averages behind a set of default-price sources ("estimate" | "ers" | "ams" | "bls"); null when empty. */
 export function defaultSourcesLabel(sources: Iterable<string>): string | null {
   const s = new Set(sources);
   if (!s.size) return null;
-  const official = [s.has("bls") ? "BLS" : "", s.has("ers") ? "USDA" : ""].filter(Boolean).join(" + ");
+  const official = [s.has("bls") ? "BLS" : "", s.has("ers") || s.has("ams") ? "USDA" : ""].filter(Boolean).join(" + ");
   if (!official) return "est. · Kirby US averages";
   return s.has("estimate") ? `est. · ${official} + Kirby US averages` : `${official} US averages`;
 }

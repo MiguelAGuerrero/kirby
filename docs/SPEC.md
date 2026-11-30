@@ -26,14 +26,14 @@ Release plan: a personal tool first, then released free to the public once it's 
 - **Built:**
   - The report headline is "Meets N targets for $X/week". The budget is a ceiling and a bar, the first trip has equal weight, and a "Biggest cost driver" line links to the Nutrients tab (§2.2).
   - **What your targets cost:** the weekly cost of each target, from least-cost LPs over the allowed foods (§2.2, §5.5).
-  - **Real default prices, refreshed monthly:** BLS average prices for 16 foods and USDA ERS 2023 prices in current dollars (BLS CPI) for 33, through `data/price-map.yaml` and `npm run prices:refresh` (§3.2).
+  - **Real default prices, refreshed monthly:** BLS average prices for 16 foods, USDA weekly advertised prices for 6 and USDA ERS 2023 prices in current dollars (BLS CPI) for 33, through `data/price-map.yaml` and `npm run prices:refresh` (§3.2).
   - **One budget choice:** "More usual basket" (default) or "Cheapest week" replaces the 4-item ranking. Nutrition always comes before cost (§2.1, §5.2).
   - **Weekly plans only.** Saved 2-week and monthly budgets convert to weekly (§2.1).
   - **The 30-plants target is opt-in** (off by default). The ring shows the plant count with no goal (§5.1).
   - **Conservative mode is hidden.** No food has range bands yet (§3.1).
 - **Parked** (code kept, off the roadmap): households (§5.10), outcome packs (§7.4), the meal-by-meal view, "More filling" and sensitive mode (§1.4).
 - **Not done:**
-  - **Published prices for the 46 foods still on estimates** (seafood, nuts, soy foods, oils, some grains and dairy): BLS has none (§3.2).
+  - **Published prices for the 40 foods still on estimates** (seafood, nuts, soy foods, oils, some grains): no current government series (§3.2).
   - Range bands (§3.1).
 - **Competitive context:** retailer AI cart builders (Kroger, Jul 2026; Instacart "Clementine", Sep 2026; Walmart Sparky) turn a budget prompt into one store's cart. None enforces nutrient targets, and reports link them to bigger baskets. Closest indie peers are Optimised Eats, CostBite and MealZo (Kroger API prices). Snippet-level evidence only.
 
@@ -212,12 +212,13 @@ The user wants nutrient values that vary like real products do, without naming b
 6. In the UI, the user's slider moves a food's value within its band (or a custom value). The optimizer uses whatever the user set.
 
 ### 3.2 Default prices
-> **[v0.5] Real default prices: 49 of 95 foods, refreshed monthly.**
+> **[v0.5] Real default prices: 55 of 95 foods, refreshed monthly.**
 > - **BLS average prices (built):** the `bls.average-prices` adapter reads BLS *Average Price Data* (US city average, monthly; snapshot in `data/raw/bls-average-prices/latest/`). `data/price-map.yaml` maps 16 foods (chicken breast, lean ground beef, pork chops, eggs, milk, cheddar, butter, white rice, pasta, both breads, bananas, oranges, potatoes, tomatoes, dried chickpeas) to an item. The price is used as published, for its latest month, and labelled "BLS US average (Oct 2026)". An item with nothing published in 6 months is not used: the food takes its mapped ERS fallback or its curated estimate, and the build says so.
+> - **USDA advertised prices (built):** the `usda.ams.retail-features` adapter reads USDA Market News weekly grocery feature reports (dairy, chicken, turkey, beef) through its API. 6 foods (boneless skinless chicken thighs, 93% ground turkey, beef liver, 32-oz yogurt and Greek yogurt, 16-oz cottage cheese) take the national store-weighted mean of the last 8 weeks, labelled "USDA average advertised US price (Nov 2026)". These are sale prices, so they run a little under shelf prices. An item advertised in fewer than 4 of the 8 weeks is not used.
 > - **ERS in current dollars (built):** the `usda.ers.fv-prices.2023` adapter reads the ERS *Fruit and Vegetable Prices* CSVs (2023 Circana scanner data; snapshot in `data/raw/ers-fv-prices/2023/`). The map names a BLS CPI-U category series for each of 33 foods; the 2023 price per pound is multiplied by (index in the latest month ÷ 2023 annual average), from the `bls.cpi.food` adapter. Labelled "USDA ERS 2023 US average, in Oct 2026 dollars". This applies the category's inflation, not the product's own.
 > - `match: same` gives provenance `derived`; `match: similar` gives `estimate`. Every curated food must appear in the map: mapped, or `unmapped` with a reason.
-> - **Refresh:** `npm run prices:refresh` re-downloads both BLS snapshots and rebuilds. `.github/workflows/prices.yml` runs it on the 20th of each month, rebuilds the matrix and opens a pull request listing each price that moved (moves over 25% are marked). `data/canonical/price-history.json` keeps every default price by food and month.
-> - **Still estimates (46):** seafood, nuts and seeds, soy foods, oils, oats, brown rice, whole-wheat pasta, cereal, yogurt, other cheeses, ground turkey, chicken thighs. BLS publishes no average price for them. A retailer API (Kroger) is the realistic source; it needs a client secret, which a scheduled workflow can hold.
+> - **Refresh:** `npm run prices:refresh` re-downloads the BLS and USDA AMS snapshots and rebuilds. `.github/workflows/prices.yml` runs it on the 20th of each month, rebuilds the matrix and opens a pull request listing each price that moved (moves over 25% are marked). `data/canonical/price-history.json` keeps every default price by food and month.
+> - **Still estimates (40):** seafood, nuts and seeds, soy foods, oils, oats, brown rice, whole-wheat pasta, cereal, mozzarella, deli ham. No government series prices them currently (USDA Purchase to Plate does, for 2017-18 only). A retailer API (Kroger) is the realistic source; it needs a client secret, which a scheduled workflow can hold.
 > - **Next:** make price entry cheaper with "Price these first" plus a quick "my store" sheet of about 15 staples.
 > - **Worth a spike:** Open Food Facts' Open Prices (ODbL, receipt and price-tag extraction) as a user-triggered import. Check its US coverage and CORS first.
 

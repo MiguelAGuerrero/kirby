@@ -33,7 +33,7 @@ import { parseCurated, patternsFor, type CuratedFood } from "./lib/curated";
 import { checkFoodkeeperMap, parseFoodkeeperMap, perishabilityFor, type PerishabilityResult } from "./lib/foodkeeper-map";
 import type { IodineFood, StorageLife } from "../ingest/canonical";
 import { checkIodineMap, iodineFor, parseIodineMap, type IodineResult } from "./lib/iodine-map";
-import type { BlsAveragePrice, CpiSeries, RetailPrice } from "../ingest/canonical";
+import type { AmsRetailPrice, BlsAveragePrice, CpiSeries, RetailPrice } from "../ingest/canonical";
 import { checkPriceMap, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceHistoryRow, type PriceResult, type PriceSources } from "./lib/price-map";
 
 export const DATA_VERSION = 1;
@@ -203,6 +203,7 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const priceSources: PriceSources = {
     ers: new Map(records<RetailPrice>("prices").map((r) => [r.record.key, r])),
     bls: new Map(records<BlsAveragePrice>("bls-prices").map((r) => [r.record.itemCode, r])),
+    ams: new Map(records<AmsRetailPrice>("ams-retail").map((r) => [r.record.key, r])),
     cpi: new Map(records<CpiSeries>("cpi").map((r) => [r.record.itemCode, r])),
   };
   const priceMap = parsePriceMap(readFileSync(join(root, "data/price-map.yaml"), "utf8"));
@@ -229,7 +230,7 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const priced = curated.map((c) => ({ c, r: priceFor(c, priceMap[c.id], priceSources) })).filter((x) => x.r);
   const from = (src: string) => priced.filter((x) => x.r!.quote.source === src);
   log(`prices: ${from("bls").length} foods from BLS average prices (${[...new Set(from("bls").map((x) => x.r!.quote.observedDate))].sort().join(", ")}), ` +
-    `${from("ers").length} from USDA ERS 2023 in ${from("ers")[0]?.r?.quote.observedDate ?? "?"} dollars (BLS CPI), ${curated.length - priced.length} keep the curated estimate; biggest changes vs estimate: ` +
+    `${from("ams").length} from USDA AMS advertised prices (${from("ams")[0]?.r?.quote.observedDate ?? "?"}), ${from("ers").length} from USDA ERS 2023 in ${from("ers")[0]?.r?.quote.observedDate ?? "?"} dollars (BLS CPI), ${curated.length - priced.length} keep the curated estimate; biggest changes vs estimate: ` +
     priced.map(({ c, r }) => ({ id: c.id, d: r!.quote.amount / r!.estimate })).sort((a, b) => Math.abs(Math.log(b.d)) - Math.abs(Math.log(a.d))).slice(0, 6).map((x) => `${x.id} ×${x.d.toFixed(2)}`).join(", "));
   for (const w of [...priced.flatMap((x) => (x.r!.warning ? [x.r!.warning] : [])), ...staleWithoutFallback(curated, priceMap, priceSources)]) log(`WARNING: price ${w}`);
   const unmapped = curated.filter((c) => "unmapped" in fkMap[c.id]!).map((c) => c.id);

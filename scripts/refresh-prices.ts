@@ -1,6 +1,7 @@
 /**
- * `npm run prices:refresh`: re-download the BLS average price and CPI snapshots, then ingest and rebuild public/data.
+ * `npm run prices:refresh`: re-download the BLS average price, BLS CPI and USDA AMS retail snapshots, then ingest and rebuild public/data.
  * BLS_CONTACT_EMAIL, when set, is sent to BLS as the contact in the User-Agent (ingest/lib/bls.ts).
+ * MARS_API_KEY is the USDA My Market News key for the weekly retail reports (ingest/adapters/ams-retail.ts).
  * Writes data/.download/price-changes.md (gitignored): the default prices that moved, for the pull request the monthly
  * workflow (.github/workflows/prices.yml) opens.
  */
@@ -55,6 +56,14 @@ async function main(root: string) {
   await ingest(root, { refresh: "bls.average-prices" });
   await ingest(root, { refresh: "bls.cpi.food" });
   const warnings: string[] = [];
+  // The USDA retail reports need an API key. Without one (or when USDA is down) the previous snapshot is kept.
+  try {
+    await ingest(root, { refresh: "usda.ams.retail-features" });
+  } catch (e) {
+    const w = `USDA AMS advertised prices were NOT refreshed (${(e as Error).message}); the previous snapshot is in use`;
+    console.log(WARNING + w);
+    warnings.push(w);
+  }
   const log = (s: string) => {
     console.log(s);
     if (s.startsWith(WARNING)) warnings.push(s.slice(WARNING.length));

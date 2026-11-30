@@ -82,7 +82,7 @@ export const PurchaseUnitZ = z.object({
 export const PriceQuoteZ = z.object({
   amount: z.number().positive(),
   unitLabel: z.string(), // must match a purchaseUnits[].label
-  source: z.string(), // "estimate" | "ers" | "bls" | user store label
+  source: z.string(), // "estimate" | "ers" | "ams" | "bls" | user store label
   observedDate: z.string(),
   /** Data year of the underlying price when it was brought to `observedDate` dollars with a CPI index (ERS: "2023"). */
   adjustedFrom: z.string().optional(),

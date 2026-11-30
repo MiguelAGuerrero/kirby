@@ -1,0 +1,27 @@
+{
+  "page": "https://mymarketnews.ams.usda.gov/",
+  "retrievedAt": "2026-11-30",
+  "filter": "region National; conventional (not organic); last 8 weekly reports; meat rows priced per lb only",
+  "files": [
+    {
+      "name": "Weekly Grocery Store Dairy Feature Activity",
+      "url": "https://marsapi.ams.usda.gov/services/v1.2/reports/2995?lastReports=8",
+      "sha256": "sha256:5c92b912005debd1c66626d7033f6befe15df1f5793e4f919e8a2d9ed3199f4f"
+    },
+    {
+      "name": "Weekly Grocery Store Chicken Feature Activity",
+      "url": "https://marsapi.ams.usda.gov/services/v1.2/reports/2756/Report%20Details?lastReports=8",
+      "sha256": "sha256:9e371118bc3d020d5f4faf6dca4e20dbadd161eb728095ab1c87638cda7a5ff7"
+    },
+    {
+      "name": "Weekly Grocery Store Turkey Feature Activity",
+      "url": "https://marsapi.ams.usda.gov/services/v1.2/reports/2867/Report%20Details?lastReports=8",
+      "sha256": "sha256:57ed13cc7310958cd00ebdda1fba7e49e6b992ac587cca520204ae1d9e296df9"
+    },
+    {
+      "name": "Weekly Grocery Store Beef Feature Activity",
+      "url": "https://marsapi.ams.usda.gov/services/v1.2/reports/3228/Report%20Details?lastReports=8",
+      "sha256": "sha256:85232d95ba5cb5bd4c797df09949a7d4ff6a50da2374f818b022a1d2e554abf2"
+    }
+  ]
+}

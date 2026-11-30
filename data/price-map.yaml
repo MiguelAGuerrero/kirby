@@ -6,6 +6,10 @@
 #                        ("per doz.", "per gal.") needs  unit: "<the food's purchase unit that equals that quantity>".
 #                        fallback: { ers…, cpi… } is used when BLS has published nothing for the item in 6 months;
 #                        without one the curated estimate is used and the build says so.
+#   ams: "report|item|pack"  USDA AMS weekly grocery feature report item (data/canonical/ams-retail.json): the national
+#                        ADVERTISED price, store-weighted over the last 8 weeks. Sale prices: a little under shelf prices.
+#                        Per-pound items convert by weight; a pack price needs  unit: "<purchase unit equal to the pack>".
+#                        An item advertised in fewer than 4 of those weeks is not used (the curated estimate stays).
 #   ers: "Item|Form"     USDA ERS Fruit and Vegetable Prices product, exactly as printed (2023 average, per pound only),
 #   cpi: <item code>     brought to current dollars with this BLS CPI-U series (data/canonical/cpi.json):
 #                        price × latest month ÷ 2023 annual average. The index is the product's category, not the product.
@@ -20,12 +24,12 @@
 foods:
   # ---- poultry, meat, eggs ----
   chicken-breast: { bls: "FF1101", match: same }
-  chicken-thigh: { unmapped: "BLS prices bone-in chicken legs, not boneless skinless thighs" }
-  ground-turkey-93: { unmapped: "BLS has no ground turkey" }
+  chicken-thigh: { ams: "chicken|Thighs, Boneless/Skinless, Fresh|Regular", match: same }
+  ground-turkey-93: { ams: "turkey|Ground Turkey (93%), Fresh|1-2 Lbs", match: same }
   ground-beef-90: { bls: "703113", match: similar, note: "BLS 'lean and extra lean' ground beef covers several lean percentages" }
   pork-loin-chops: { bls: "704212", match: same }
   ham-deli: { unmapped: "BLS prices boneless ham by the pound, not packaged deli slices" }
-  beef-liver: { unmapped: "BLS has no organ meats" }
+  beef-liver: { ams: "beef|Liver, Fresh|", match: same }
   eggs: { bls: "708111", unit: "dozen large", match: same }
   # ---- seafood ----
   tuna-light-canned: { unmapped: "BLS publishes no average price for seafood" }
@@ -37,11 +41,11 @@ foods:
   shrimp-frozen: { unmapped: "BLS publishes no average price for seafood" }
   # ---- dairy ----
   milk-1pct: { bls: "FJ1101", unit: "gallon", match: similar, note: "BLS averages low-fat, reduced-fat and skim milk together" }
-  greek-yogurt-nonfat: { unmapped: "BLS prices all yogurt per 8 oz, mostly single cups; a 32-oz tub of Greek yogurt costs differently per ounce" }
-  yogurt-plain-lowfat: { unmapped: "BLS prices all yogurt per 8 oz, mostly single cups; a 32-oz tub costs much less per ounce" }
+  greek-yogurt-nonfat: { ams: "dairy|Yogurt, Greek|32 oz", unit: "32-oz tub", match: similar, note: "AMS averages all 32-oz Greek yogurt: every fat level, plain and flavored" }
+  yogurt-plain-lowfat: { ams: "dairy|Yogurt, Yogurt|32 oz", unit: "32-oz tub", match: similar, note: "AMS averages all 32-oz regular yogurt: every fat level, plain and flavored" }
   cheddar: { bls: "710212", match: same }
-  mozzarella-part-skim: { unmapped: "BLS prices cheddar and American cheese only" }
-  cottage-cheese-1pct: { unmapped: "BLS has no cottage cheese" }
+  mozzarella-part-skim: { unmapped: "BLS prices cheddar and American only; AMS lumps all natural cheese varieties, which runs about a third above mozzarella" }
+  cottage-cheese-1pct: { ams: "dairy|Cottage Cheese|16 oz", unit: "16-oz tub", match: similar, note: "AMS averages all fat levels of 16-oz cottage cheese" }
   # ---- nuts and seeds ----
   peanut-butter: { unmapped: "BLS stopped publishing a peanut butter average price" }
   peanuts-dry-roasted: { unmapped: "BLS has no nuts or seeds" }

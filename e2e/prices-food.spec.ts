@@ -76,7 +76,7 @@ test.describe("prices and foods", () => {
   test("food detail's 'Add your price' opens the sheet for that food and names the price used", async ({ page }) => {
     await onboard(page, { budget: 70 });
     await page.goto("/#/food/lentils-dry");
-    await expect(page.getByText(/USDA ERS US average \(2023\)/)).toBeVisible();
+    await expect(page.getByText(/USDA ERS 2023 US average, in [A-Z][a-z]{2} \d{4} dollars/)).toBeVisible();
     await expect(page.getByText(/per 100 g edible · \$[\d.]+\/lb edible · \$[\d.]+ per 10 g protein/)).toBeVisible();
     await page.getByRole("link", { name: "Add your price" }).click();
     const sheet = page.getByRole("dialog", { name: "Add a price" });

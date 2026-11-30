@@ -12,7 +12,7 @@ export { ProvenanceZ };
 export type { Provenance };
 export type ProvenanceStatus = Provenance["status"];
 
-export type SourceKind = "nutrients" | "portions" | "food-equivalents" | "prices" | "dri" | "pattern-table" | "storage" | "iodine";
+export type SourceKind = "nutrients" | "portions" | "food-equivalents" | "prices" | "dri" | "pattern-table" | "storage" | "iodine" | "bls-prices" | "cpi";
 
 export interface Canonical<T> {
   record: T;

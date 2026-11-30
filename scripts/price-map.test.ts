@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { RetailPriceZ } from "../ingest/canonical";
+import { RetailPriceZ, type BlsAveragePrice, type CpiSeries } from "../ingest/canonical";
+import { blsAveragePricesAdapter } from "../ingest/adapters/bls-average-prices";
+import { blsCpiAdapter } from "../ingest/adapters/bls-cpi";
+import type { Canonical } from "../ingest/types";
 import { ersPricesAdapter, unitOf } from "../ingest/adapters/ers-fv-prices";
 import { readRawFiles, runAdapter } from "../ingest/lib/run";
 import { parseCurated } from "./lib/curated";
-import { checkPriceMap, GRAMS_PER_LB, parsePriceMap, priceFor } from "./lib/price-map";
+import { checkPriceMap, GRAMS_PER_LB, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceMapEntry, type PriceSources } from "./lib/price-map";
 
 const root = join(__dirname, "..");
 const records = runAdapter(ersPricesAdapter, readRawFiles(root, ersPricesAdapter.rawFiles));
@@ -29,28 +32,112 @@ describe("USDA ERS fruit and vegetable prices adapter (SPEC §3.2)", () => {
   });
 });
 
+const byCode = <T extends { itemCode: string }>(rs: Canonical<T>[]) => new Map(rs.map((r) => [r.record.itemCode, r]));
+/** The committed snapshots: these change every month, so tests on them assert structure, never amounts. */
+const live: PriceSources = {
+  ers: prices,
+  bls: byCode(runAdapter(blsAveragePricesAdapter, readRawFiles(root, blsAveragePricesAdapter.rawFiles))),
+  cpi: byCode(runAdapter(blsCpiAdapter, readRawFiles(root, blsCpiAdapter.rawFiles))),
+};
+
+const prov = { sourceId: "bls.ap", edition: "t", locator: "t", retrievedAt: "2026-11-30", rawChecksum: "sha256:0", status: "verified" as const };
+const bls = (itemCode: string, itemName: string, price: number, o: Partial<BlsAveragePrice> = {}): Canonical<BlsAveragePrice> => ({
+  record: { itemCode, seriesId: "APU0000" + itemCode, itemName, per: itemName.split("per ")[1]!, price, period: "2026-10", stale: false, history: [{ period: "2026-09", price: price - 0.1 }, { period: "2026-10", price }], ...o },
+  provenance: prov,
+});
+const cpi = (itemCode: string, value: number, base: number): Canonical<CpiSeries> => ({
+  record: { seriesId: "CUUR0000" + itemCode, itemCode, itemName: itemCode, period: "2026-10", value, annual: { "2023": base } },
+  provenance: { ...prov, sourceId: "bls.cpi" },
+});
+/** Fixed sources: the real ERS 2023 edition plus hand-made BLS and CPI records. */
+const fixed: PriceSources = {
+  ers: prices,
+  bls: byCode([bls("708111", "Eggs, grade A, large, per doz.", 2.4), bls("FF1101", "Chicken breast, boneless, per lb. (453.6 gm)", 4, { grams: GRAMS_PER_LB }), bls("711211", "Bananas, per lb. (453.6 gm)", 0.6, { grams: GRAMS_PER_LB, stale: true, period: "2026-01" })]),
+  cpi: byCode([cpi("SEFL01", 110, 100), cpi("SEFK02", 105, 100), cpi("SEFL04", 120, 100)]),
+};
+const food = (id: string) => curated.find((c) => c.id === id)!;
+
 describe("data/price-map.yaml", () => {
-  it("covers every fruit, vegetable and legume food and names only per-pound ERS products", () => {
-    expect(checkPriceMap(curated, map, prices)).toEqual([]);
+  it("covers every curated food and names only products, items and series the snapshots have", () => {
+    expect(checkPriceMap(curated, map, live)).toEqual([]);
+    expect(Object.keys(map).sort()).toEqual(curated.map((c) => c.id).sort());
   });
-  it("flags a missing produce food, an unknown product and a per-pint product", () => {
-    const bad = { ...map, bananas: { ers: "Bananas|Frozen", match: "same" as const }, apples: { ers: "Apples, ready to drink|Juice", match: "same" as const } };
-    delete (bad as Record<string, unknown>).carrots;
-    const errors = checkPriceMap(curated, bad, prices).join("\n");
+  it("prices every mapped food from the committed snapshots, in its own price unit", () => {
+    for (const c of curated) {
+      const r = priceFor(c, map[c.id], live);
+      if (!r) continue;
+      expect(r.quote.unitLabel).toBe(c.price[1]);
+      expect(r.quote.amount).toBeGreaterThan(0);
+      expect(r.quote.observedDate).toMatch(/^\d{4}-\d{2}$/);
+      // A published price more than 4× or under ¼ of the curated estimate means a wrong item or unit.
+      expect(r.quote.amount / c.price[0], c.id).toBeGreaterThan(0.25);
+      expect(r.quote.amount / c.price[0], c.id).toBeLessThan(4);
+    }
+  });
+  it("flags a missing food, unknown products, items and series, and unit mistakes", () => {
+    const bad: Record<string, PriceMapEntry> = {
+      ...map,
+      bananas: { ers: "Bananas|Frozen", cpi: "SEFK02", match: "same" },
+      apples: { ers: "Apples, ready to drink|Juice", cpi: "NOPE", match: "same" },
+      eggs: { bls: "708111", match: "same" },
+      "chicken-breast": { bls: "FF1101", unit: "lb", match: "same" },
+      butter: { bls: "999999", match: "same" },
+      "milk-1pct": { bls: "708111", unit: "quart", match: "same" },
+      nope: { unmapped: "not a food" },
+    };
+    delete bad.carrots;
+    const errors = checkPriceMap(curated, bad, fixed).join("\n");
     expect(errors).toMatch(/carrots: missing/);
     expect(errors).toMatch(/bananas: unknown ERS product/);
     expect(errors).toMatch(/apples: .*per pint/);
+    expect(errors).toMatch(/apples: unknown CPI series "NOPE"/);
+    expect(errors).toMatch(/eggs: BLS 708111 is priced per doz\., not by weight/);
+    expect(errors).toMatch(/chicken-breast: .*remove unit/);
+    expect(errors).toMatch(/butter: unknown BLS item "999999"/);
+    expect(errors).toMatch(/milk-1pct: unit "quart" is not one of its purchase units/);
+    expect(errors).toMatch(/nope: not a curated food/);
   });
-  it("converts the price per pound to the food's price unit, with provenance by match quality", () => {
-    const potatoes = curated.find((c) => c.id === "potatoes")!; // priced per 5-lb bag
-    const r = priceFor(potatoes, map.potatoes, prices)!;
+  it("brings an ERS price to current dollars with its CPI series, with provenance by match quality", () => {
+    const potatoes = food("potatoes"); // priced per 5-lb bag
+    const r = priceFor(potatoes, { ers: "Potatoes|Fresh", cpi: "SEFL01", match: "same" }, fixed)!;
     const grams = potatoes.units.find((u) => u[0] === potatoes.price[1])![1];
-    expect(r.quote).toMatchObject({ source: "ers", observedDate: "2023", unitLabel: "5-lb bag" });
-    expect(r.quote.amount).toBeCloseTo((prices.get("Potatoes|Fresh")!.record.price * grams) / GRAMS_PER_LB, 2);
-    expect(r.provenance.status).toBe("derived");
-    const spinach = curated.find((c) => c.id === "spinach-fresh")!;
-    expect(priceFor(spinach, map["spinach-fresh"], prices)!.provenance.status).toBe("estimate"); // match: similar
-    expect(priceFor(curated.find((c) => c.id === "garlic")!, map.garlic, prices)).toBeUndefined();
-    expect(priceFor(curated.find((c) => c.id === "eggs")!, undefined, prices)).toBeUndefined();
+    expect(r.quote).toMatchObject({ source: "ers", observedDate: "2026-10", adjustedFrom: "2023", unitLabel: "5-lb bag" });
+    expect(r.quote.amount).toBeCloseTo(((prices.get("Potatoes|Fresh")!.record.price * grams) / GRAMS_PER_LB) * 1.1, 2);
+    expect(r.provenance).toMatchObject({ sourceId: "usda.ers", status: "derived" });
+    expect(r.provenance.locator).toMatch(/× 1\.1000 \(BLS CPI-U CUUR0000SEFL01/);
+    const similar = priceFor(food("spinach-fresh"), { ers: "Spinach, eaten raw|Fresh", cpi: "SEFL04", match: "similar", note: "bunches and bags" }, fixed)!;
+    expect(similar.provenance.status).toBe("estimate");
+    expect(priceFor(food("garlic"), { unmapped: "ERS has no garlic" }, fixed)).toBeUndefined();
+    expect(priceFor(food("eggs"), undefined, fixed)).toBeUndefined();
+  });
+  it("uses a BLS average price as published, converting by weight or by the named unit", () => {
+    const eggs = priceFor(food("eggs"), { bls: "708111", unit: "dozen large", match: "same" }, fixed)!;
+    expect(eggs.quote).toEqual({ amount: 2.4, unitLabel: "dozen large", source: "bls", observedDate: "2026-10", region: "US national" });
+    expect(eggs.provenance).toMatchObject({ sourceId: "bls.ap", status: "derived" });
+    const chicken = priceFor(food("chicken-breast"), { bls: "FF1101", match: "similar", note: "test" }, fixed)!;
+    expect(chicken.quote.amount).toBeCloseTo((4 * 453.6) / GRAMS_PER_LB, 2);
+    expect(chicken.provenance.status).toBe("estimate");
+  });
+  it("falls back to ERS × CPI when the BLS item is stale, or to the estimate when there is no fallback", () => {
+    const withFallback: PriceMapEntry = { bls: "711211", match: "same", fallback: { ers: "Bananas|Fresh", cpi: "SEFK02", match: "same" } };
+    const r = priceFor(food("bananas"), withFallback, fixed)!;
+    expect(r.quote).toMatchObject({ source: "ers", adjustedFrom: "2023" });
+    expect(r.warning).toMatch(/BLS 711211 .* last published for 2026-01; using ERS × CPI/);
+    const none: PriceMapEntry = { bls: "711211", match: "same" };
+    expect(priceFor(food("bananas"), none, fixed)).toBeUndefined();
+    expect(staleWithoutFallback(curated, { bananas: none }, fixed)).toEqual([expect.stringMatching(/^bananas: BLS 711211 .* keeping the curated estimate$/)]);
+    expect(staleWithoutFallback(curated, { bananas: withFallback }, fixed)).toEqual([]);
+  });
+  it("keeps earlier months in the price history and fills BLS months from the series", () => {
+    const entries: Record<string, PriceMapEntry> = { eggs: { bls: "708111", unit: "dozen large", match: "same" } };
+    const prev = [
+      { foodId: "eggs", observed: "2026-08", amount: 3, unit: "dozen large", source: "bls" },
+      { foodId: "eggs", observed: "2026-10", amount: 9, unit: "dozen large", source: "bls" },
+    ];
+    const defaults = new Map([["eggs", priceFor(food("eggs"), entries.eggs, fixed)!.quote], ["garlic", { amount: 0.59, unitLabel: "head", source: "estimate", observedDate: "2026-11" }]]);
+    const rows = mergePriceHistory(prev, curated, entries, fixed, defaults);
+    expect(rows.filter((r) => r.foodId === "eggs").map((r) => [r.observed, r.amount])).toEqual([["2026-08", 3], ["2026-09", 2.3], ["2026-10", 2.4]]);
+    expect(rows.find((r) => r.foodId === "garlic")).toEqual({ foodId: "garlic", observed: "2026-11", amount: 0.59, unit: "head", source: "estimate" });
+    expect(mergePriceHistory(rows, curated, entries, fixed, defaults)).toEqual(rows);
   });
 });

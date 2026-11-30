@@ -1,0 +1,17 @@
+{
+  "page": "https://www.bls.gov/cpi/data.htm",
+  "retrievedAt": "2026-11-30",
+  "filter": "CPI-U, US city average, not seasonally adjusted (CUUR0000…), from 2023; cells trimmed",
+  "files": [
+    {
+      "name": "cu.item",
+      "url": "https://download.bls.gov/pub/time.series/cu/cu.item",
+      "sha256": "sha256:376f2a9dd2cc7bb358118e6c0e031a404941cfe158b82612e807e44eabcec8fa"
+    },
+    {
+      "name": "cu.data.11.USFoodBeverage",
+      "url": "https://download.bls.gov/pub/time.series/cu/cu.data.11.USFoodBeverage",
+      "sha256": "sha256:85231910b1a1e8f643e104632b20c9ce566ea1e97b9632f2430f41fa16aea08f"
+    }
+  ]
+}

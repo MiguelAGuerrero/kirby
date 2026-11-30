@@ -1,0 +1,62 @@
+name: Refresh prices
+
+# Monthly: re-download BLS average prices and CPI, rebuild the default prices and open a pull request with the changes.
+# BLS publishes the previous month's figures around the middle of each month.
+#
+# Setup:
+#   - Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+#   - Optional: repository secret BLS_CONTACT_EMAIL, sent to BLS as the contact in the User-Agent (BLS asks automated
+#     clients for one and may block clients without it).
+# Pull requests opened with the workflow token do not start the ci workflow; close and reopen the PR to run it, or run
+# the checks locally (`npx vitest run`, `npm run test:e2e`).
+on:
+  schedule:
+    - cron: "17 15 20 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run prices:refresh
+        env:
+          BLS_CONTACT_EMAIL: ${{ secrets.BLS_CONTACT_EMAIL }}
+      # The precomputed first-result plans are solved at default prices, so they are rebuilt with them.
+      - run: npm run matrix
+      - run: npx vitest run ingest scripts
+      - name: Open a pull request when prices changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          if git diff --quiet -- data public; then
+            echo "No price changes."
+            exit 0
+          fi
+          month=$(date -u +%Y-%m)
+          branch="prices/$month"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add data public
+          git commit -m "Prices: BLS refresh $month"
+          git push --force origin "$branch"
+          open=$(gh pr list --head "$branch" --state open --json number --jq 'length')
+          if [ "$open" = "0" ]; then
+            gh pr create --base "$BASE" --head "$branch" --title "Prices: BLS refresh $month" --body-file data/.download/price-changes.md
+          else
+            gh pr edit "$branch" --body-file data/.download/price-changes.md
+          fi

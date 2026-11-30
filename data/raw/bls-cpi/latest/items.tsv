@@ -1,0 +1,132 @@
+item_code	item_name
+SAF	Food and beverages
+SAF1	Food
+SAF11	Food at home
+SAF111	Cereals and bakery products
+SAF112	Meats, poultry, fish, and eggs
+SAF1121	Meats, poultry, and fish
+SAF11211	Meats
+SAF113	Fruits and vegetables
+SAF1131	Fresh fruits and vegetables
+SAF114	Nonalcoholic beverages and beverage materials
+SAF115	Other food at home
+SAF116	Alcoholic beverages
+SEFA	Cereals and cereal products
+SEFA01	Flour and prepared flour mixes
+SEFA02	Breakfast cereal
+SEFA03	Rice, pasta, cornmeal
+SEFB	Bakery products
+SEFB01	Bread
+SEFB02	Fresh biscuits, rolls, muffins
+SEFB03	Cakes, cupcakes, and cookies
+SEFB04	Other bakery products
+SEFC	Beef and veal
+SEFC01	Uncooked ground beef
+SEFC02	Uncooked beef roasts
+SEFC03	Uncooked beef steaks
+SEFC04	Uncooked other beef and veal
+SEFD	Pork
+SEFD01	Bacon, breakfast sausage, and related products
+SEFD02	Ham
+SEFD03	Pork chops
+SEFD04	Other pork including roasts, steaks, and ribs
+SEFE	Other meats
+SEFF	Poultry
+SEFF01	Chicken
+SEFF02	Other uncooked poultry including turkey
+SEFG	Fish and seafood
+SEFG01	Fresh fish and seafood
+SEFG02	Processed fish and seafood
+SEFH	Eggs
+SEFJ	Dairy and related products
+SEFJ01	Milk
+SEFJ02	Cheese and related products
+SEFJ03	Ice cream and related products
+SEFJ04	Other dairy and related products
+SEFK	Fresh fruits
+SEFK01	Apples
+SEFK02	Bananas
+SEFK03	Citrus fruits
+SEFK04	Other fresh fruits
+SEFL	Fresh vegetables
+SEFL01	Potatoes
+SEFL02	Lettuce
+SEFL03	Tomatoes
+SEFL04	Other fresh vegetables
+SEFM	Processed fruits and vegetables
+SEFM01	Canned fruits and vegetables
+SEFM02	Frozen fruits and vegetables
+SEFM03	Other processed fruits and vegetables including dried
+SEFN	Juices and nonalcoholic drinks
+SEFN01	Carbonated drinks
+SEFN02	Frozen noncarbonated juices and drinks
+SEFN03	Nonfrozen noncarbonated juices and drinks
+SEFP	Beverage materials including coffee and tea
+SEFP01	Coffee
+SEFP02	Other beverage materials including tea
+SEFR	Sugar and sweets
+SEFR01	Sugar and sugar substitutes
+SEFR02	Candy and chewing gum
+SEFR03	Other sweets
+SEFS	Fats and oils
+SEFS01	Butter and margarine
+SEFS02	Salad dressing
+SEFS03	Other fats and oils including peanut butter
+SEFT	Other foods
+SEFT01	Soups
+SEFT02	Frozen and freeze dried prepared foods
+SEFT03	Snacks
+SEFT04	Spices, seasonings, condiments, sauces
+SEFT05	Baby food and formula
+SEFT06	Other miscellaneous foods
+SEFV	Food away from home
+SEFV01	Full service meals and snacks
+SEFV02	Limited service meals and snacks
+SEFV03	Food at employee sites and schools
+SEFV04	Food from vending machines and mobile vendors
+SEFV05	Other food away from home
+SEFW	Alcoholic beverages at home
+SEFW01	Beer, ale, and other malt beverages at home
+SEFW02	Distilled spirits at home
+SEFW03	Wine at home
+SEFX	Alcoholic beverages away from home
+SS01031	Rice
+SS02011	White bread
+SS02021	Bread other than white
+SS02041	Fresh cakes and cupcakes
+SS02042	Cookies
+SS02063	Fresh sweetrolls, coffeecakes, doughnuts
+SS0206A	Crackers, bread, and cracker products
+SS0206B	Frozen and refrigerated bakery products, pies, tarts, turnovers
+SS04011	Bacon and related products
+SS04012	Breakfast sausage and related products
+SS04031	Ham, excluding canned
+SS05011	Frankfurters
+SS0501A	Lunchmeats
+SS06011	Fresh whole chicken
+SS06021	Fresh and frozen chicken parts
+SS07011	Shelf stable fish and seafood
+SS07021	Frozen fish and seafood
+SS09011	Fresh whole milk
+SS09021	Fresh milk other than whole
+SS10011	Butter
+SS11031	Oranges, including tangerines
+SS13031	Canned fruits
+SS14011	Frozen vegetables
+SS14021	Canned vegetables
+SS14022	Dried beans, peas, and lentils
+SS16011	Margarine
+SS16014	Peanut butter
+SS17031	Roasted coffee
+SS17032	Instant coffee
+SS18041	Salt and other seasonings and spices
+SS18042	Olives, pickles, relishes
+SS18043	Sauces and gravies
+SS1804B	Other condiments
+SS18064	Prepared salads
+SS20021	Whiskey at home
+SS20022	Distilled spirits, excluding whiskey, at home
+SS20051	Beer, ale, and other malt beverages away from home
+SS20052	Wine away from home
+SS20053	Distilled spirits away from home
+SSFV031A	Food at elementary and secondary schools

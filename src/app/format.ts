@@ -32,10 +32,20 @@ export function monthYear(date: string): string {
   return m && MONTHS[Number(m[2]) - 1] ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : date;
 }
 
-/** How a food's default price is described (audit P1: say whose estimate and when). */
-export function defaultPriceLabel(q: { source: string; observedDate: string }): string {
+/** How a food's default price is described (audit P1: say whose figure and when). */
+export function defaultPriceLabel(q: { source: string; observedDate: string; adjustedFrom?: string }): string {
+  if (q.source === "ers" && q.adjustedFrom) return `USDA ERS ${q.adjustedFrom} US average, in ${monthYear(q.observedDate)} dollars`;
   const who = q.source === "estimate" ? "Kirby estimate of US average" : q.source === "ers" ? "USDA ERS US average" : `${q.source.toUpperCase()} US average`;
   return `${who} (${monthYear(q.observedDate)})`;
+}
+
+/** One line naming the national averages behind a set of default-price sources ("estimate" | "ers" | "bls"); null when empty. */
+export function defaultSourcesLabel(sources: Iterable<string>): string | null {
+  const s = new Set(sources);
+  if (!s.size) return null;
+  const official = [s.has("bls") ? "BLS" : "", s.has("ers") ? "USDA" : ""].filter(Boolean).join(" + ");
+  if (!official) return "est. · Kirby US averages";
+  return s.has("estimate") ? `est. · ${official} + Kirby US averages` : `${official} US averages`;
 }
 
 /** Whole days between an ISO date (YYYY-MM-DD) and now; NaN when the date doesn't parse. */

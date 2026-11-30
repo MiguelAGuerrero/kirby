@@ -115,3 +115,40 @@ export const RetailPriceZ = z.object({
   dataYear: z.number().int(),
 });
 export type RetailPrice = z.infer<typeof RetailPriceZ>;
+
+/**
+ * kind "bls-prices": the latest US city average price of one BLS Average Price Data item (series APU0000<itemCode>).
+ * Mapped to curated foods by data/price-map.yaml in the build step.
+ */
+export const BlsAveragePriceZ = z.object({
+  itemCode: z.string(),
+  seriesId: z.string(),
+  /** As printed in ap.item, e.g. "Eggs, Grade A, Large, per doz.". */
+  itemName: z.string(),
+  /** The quantity priced, as printed after "per", e.g. "lb. (453.6 gm)", "doz.", "gal. (3.8 lit)". */
+  per: z.string(),
+  /** Grams of that quantity when it is a weight (a pound, or a printed "(… gm)"); absent for counts and volumes. */
+  grams: z.number().positive().optional(),
+  /** USD, latest month with a published value. */
+  price: z.number().positive(),
+  /** "YYYY-MM" of that month. */
+  period: z.string().regex(/^\d{4}-\d{2}$/),
+  /** True when that month is more than 6 months behind the newest month in the snapshot. */
+  stale: z.boolean(),
+  /** Up to 13 most recent published months, oldest first (the last one is `price`). */
+  history: z.array(z.object({ period: z.string().regex(/^\d{4}-\d{2}$/), price: z.number().positive() })).min(1),
+});
+export type BlsAveragePrice = z.infer<typeof BlsAveragePriceZ>;
+
+/** kind "cpi": one BLS CPI-U series (US city average, not seasonally adjusted), used to bring older prices to current dollars. */
+export const CpiSeriesZ = z.object({
+  seriesId: z.string(),
+  itemCode: z.string(),
+  itemName: z.string(),
+  /** Latest month with a published index, "YYYY-MM", and its value. */
+  period: z.string().regex(/^\d{4}-\d{2}$/),
+  value: z.number().positive(),
+  /** Annual averages as printed (period M13), by year. */
+  annual: z.record(z.string().regex(/^\d{4}$/), z.number().positive()),
+});
+export type CpiSeries = z.infer<typeof CpiSeriesZ>;

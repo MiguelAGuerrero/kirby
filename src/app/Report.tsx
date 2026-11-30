@@ -5,7 +5,7 @@ import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
 import type { CoverageRow } from "../engine/types";
 import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
-import { money, PERIOD_LABEL, shortName, sourceLine } from "./format";
+import { defaultSourcesLabel, money, PERIOD_LABEL, shortName, sourceLine } from "./format";
 import { BudgetModeChoice, PlantsGoalToggle, PRESETS } from "./Stepper";
 import { StorageWarning } from "./Settings";
 import { personTargets } from "../engine/targets";
@@ -55,9 +55,8 @@ export function Report() {
   }
 
   const per = PERIOD_LABEL[bp.period];
-  // Which national averages the plan leans on (SPEC v0.5: USDA ERS for produce, Kirby estimates for the rest).
-  const defaultSources = new Set(bp.items.filter((i) => i.priceSource === "default").map((i) => foods.get(i.foodId)?.defaultPrice?.source ?? "estimate"));
-  const priceLabel = !defaultSources.size ? null : defaultSources.has("ers") && defaultSources.has("estimate") ? "est. · USDA 2023 + Kirby US averages" : defaultSources.has("ers") ? "USDA ERS 2023 US averages" : "est. · Kirby US averages";
+  // Which national averages the plan leans on (BLS monthly averages, USDA ERS in current dollars, Kirby estimates).
+  const priceLabel = defaultSourcesLabel(bp.items.filter((i) => i.priceSource === "default").map((i) => foods.get(i.foodId)?.defaultPrice?.source ?? "estimate"));
   // Spoilage is real money and counts against the budget (SPEC §5.9).
   const spoil = bp.totals.spoilageCost ?? 0;
   const spend = bp.totals.cost + spoil;

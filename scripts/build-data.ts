@@ -7,7 +7,7 @@
  *          KIRBY_STRICT=1 additionally fails on any provenance status "recalled" and on any referenced citation
  *          (citationIds, or a provenance sourceId mapped in data/sources.yaml) with verified: false.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
@@ -33,8 +33,8 @@ import { parseCurated, patternsFor, type CuratedFood } from "./lib/curated";
 import { checkFoodkeeperMap, parseFoodkeeperMap, perishabilityFor, type PerishabilityResult } from "./lib/foodkeeper-map";
 import type { IodineFood, StorageLife } from "../ingest/canonical";
 import { checkIodineMap, iodineFor, parseIodineMap, type IodineResult } from "./lib/iodine-map";
-import type { RetailPrice } from "../ingest/canonical";
-import { checkPriceMap, parsePriceMap, priceFor, type PriceResult } from "./lib/price-map";
+import type { BlsAveragePrice, CpiSeries, RetailPrice } from "../ingest/canonical";
+import { checkPriceMap, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceHistoryRow, type PriceResult, type PriceSources } from "./lib/price-map";
 
 export const DATA_VERSION = 1;
 export const PRICE_OBSERVED = "2026-11";
@@ -52,7 +52,7 @@ export interface BuildOptions {
   perishability?: PerishabilityResult;
   /** From data/iodine-map.yaml + data/canonical/iodine.json (iodineFor). Absent → the nutrients source's iodine_ug (0 from SR Legacy). */
   iodine?: IodineResult;
-  /** From data/price-map.yaml + data/canonical/prices.json (priceFor). Absent → the curated price estimate. */
+  /** From data/price-map.yaml + data/canonical/{bls-prices,prices,cpi}.json (priceFor). Absent → the curated price estimate. */
   price?: PriceResult;
 }
 
@@ -199,10 +199,14 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const iodineById = new Map(iodineRecords.map((r) => [r.record.dbId, r]));
   const iodineMap = parseIodineMap(readFileSync(join(root, "data/iodine-map.yaml"), "utf8"));
 
-  const priceRecords = readJson<{ records: Canonical<RetailPrice>[] }>(join(root, "data/canonical/prices.json")).records;
-  const pricesByKey = new Map(priceRecords.map((r) => [r.record.key, r]));
+  const records = <T>(kind: string) => readJson<{ records: Canonical<T>[] }>(join(root, `data/canonical/${kind}.json`)).records;
+  const priceSources: PriceSources = {
+    ers: new Map(records<RetailPrice>("prices").map((r) => [r.record.key, r])),
+    bls: new Map(records<BlsAveragePrice>("bls-prices").map((r) => [r.record.itemCode, r])),
+    cpi: new Map(records<CpiSeries>("cpi").map((r) => [r.record.itemCode, r])),
+  };
   const priceMap = parsePriceMap(readFileSync(join(root, "data/price-map.yaml"), "utf8"));
-  const priceErrors = checkPriceMap(curated, priceMap, pricesByKey);
+  const priceErrors = checkPriceMap(curated, priceMap, priceSources);
   if (priceErrors.length) throw new Error(`data/price-map.yaml: ${priceErrors.length} problem(s):\n  ` + priceErrors.join("\n  "));
 
   const byFdc = new Map(nutrients.map((n) => [n.record.fdcId, n]));
@@ -216,15 +220,18 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
       curatedChecksum,
       perishability: perishabilityFor(c, fkMap[c.id]!, storageById, { mapChecksum, retrievedAt: CURATED_RETRIEVED }),
       iodine: iodineFor(c, iodineMap[c.id]!, iodineById, n.record.ndbNumber),
-      price: priceFor(c, priceMap[c.id], pricesByKey),
+      price: priceFor(c, priceMap[c.id], priceSources),
     });
   });
   const iodineMapped = curated.filter((c) => !("unmapped" in iodineMap[c.id]!));
   const iodineByNdb = iodineMapped.filter((c) => (iodineMap[c.id] as { match: string }).match === "ndb").length;
   log(`iodine: ${iodineMapped.length} foods from the USDA/FDA/ODS-NIH Iodine Database (${iodineByNdb} by SR NDB, ${iodineMapped.length - iodineByNdb} by description), ${curated.length - iodineMapped.length} unmapped (iodine_ug 0)`);
-  const priced = curated.map((c) => ({ c, r: priceFor(c, priceMap[c.id], pricesByKey) })).filter((x) => x.r);
-  log(`prices: ${priced.length} foods from USDA ERS ${priced[0]?.r?.quote.observedDate ?? ""} (${curated.length - priced.length} keep the curated estimate); biggest changes vs estimate: ` +
+  const priced = curated.map((c) => ({ c, r: priceFor(c, priceMap[c.id], priceSources) })).filter((x) => x.r);
+  const from = (src: string) => priced.filter((x) => x.r!.quote.source === src);
+  log(`prices: ${from("bls").length} foods from BLS average prices (${[...new Set(from("bls").map((x) => x.r!.quote.observedDate))].sort().join(", ")}), ` +
+    `${from("ers").length} from USDA ERS 2023 in ${from("ers")[0]?.r?.quote.observedDate ?? "?"} dollars (BLS CPI), ${curated.length - priced.length} keep the curated estimate; biggest changes vs estimate: ` +
     priced.map(({ c, r }) => ({ id: c.id, d: r!.quote.amount / r!.estimate })).sort((a, b) => Math.abs(Math.log(b.d)) - Math.abs(Math.log(a.d))).slice(0, 6).map((x) => `${x.id} ×${x.d.toFixed(2)}`).join(", "));
+  for (const w of [...priced.flatMap((x) => (x.r!.warning ? [x.r!.warning] : [])), ...staleWithoutFallback(curated, priceMap, priceSources)]) log(`WARNING: price ${w}`);
   const unmapped = curated.filter((c) => "unmapped" in fkMap[c.id]!).map((c) => c.id);
   const overrides = curated.filter((c) => { const e = fkMap[c.id]!; return !("unmapped" in e) && e.shelfDays !== undefined; }).length;
   log(`perishability: ${curated.length - unmapped.length} foods from FSIS FoodKeeper (${overrides} with a mapped shelfDays override), ${unmapped.length} unmapped (curated shelf kept: ${unmapped.join(", ") || "none"})`);
@@ -246,6 +253,10 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, `foods.v${DATA_VERSION}.json`), JSON.stringify(foodsFile));
   writeFileSync(join(out, `reference.v${DATA_VERSION}.json`), JSON.stringify(reference));
+  const historyPath = join(root, "data/canonical/price-history.json");
+  const prevHistory = existsSync(historyPath) ? readJson<{ records: PriceHistoryRow[] }>(historyPath).records : [];
+  const history = mergePriceHistory(prevHistory, curated, priceMap, priceSources, new Map(foodsFile.foods.flatMap((f) => (f.defaultPrice ? [[f.id, f.defaultPrice] as const] : []))));
+  writeFileSync(historyPath, `{"kind":"price-history","records":[\n${history.map((r) => JSON.stringify(r)).join(",\n")}\n]}\n`);
   log(`wrote public/data/foods.v${DATA_VERSION}.json (${foodsFile.foods.length} foods) and reference.v${DATA_VERSION}.json (${reference.dri.length} DRI rows, ${reference.patterns.length} pattern rows, ${reference.citations.length} citations)`);
   return { foods: foodsFile, reference };
 }

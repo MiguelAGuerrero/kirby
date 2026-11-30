@@ -1,0 +1,17 @@
+{
+  "page": "https://www.bls.gov/cpi/factsheets/average-prices.htm",
+  "retrievedAt": "2026-11-30",
+  "filter": "US city average series (APU0000…), years 2024-2026; cells trimmed",
+  "files": [
+    {
+      "name": "ap.item",
+      "url": "https://download.bls.gov/pub/time.series/ap/ap.item",
+      "sha256": "sha256:4e96f3bca741f65692971fdec8053a44f7ee20f47a02eace4c4d3d9a1dd148f6"
+    },
+    {
+      "name": "ap.data.3.Food",
+      "url": "https://download.bls.gov/pub/time.series/ap/ap.data.3.Food",
+      "sha256": "sha256:ba3399c4411c7f4bb4c3a4f264d0f5c0fffc97adab77ff0cfe468f5f7278b2b0"
+    }
+  ]
+}

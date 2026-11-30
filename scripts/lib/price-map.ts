@@ -1,23 +1,34 @@
 /**
- * data/price-map.yaml: curated food id → USDA ERS Fruit and Vegetable Prices product, and the rule that turns its price
- * per pound into the food's default price (in the curated price unit) plus a provenance entry.
+ * data/price-map.yaml: curated food id → the published average price behind its default price, and the rules that turn
+ * that price into the food's price unit plus a provenance entry.
+ *
+ *   bls   BLS Average Price Data, US city average, latest month. Used as published.
+ *   ers   USDA ERS Fruit and Vegetable Prices (2023 average per pound), brought to current dollars with a BLS CPI-U
+ *         category index: price × index in the latest month ÷ the index's annual average for the ERS data year.
  */
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import type { Food, Provenance } from "../../src/data/schema";
-import type { Canonical } from "../../ingest/types";
-import type { RetailPrice } from "../../ingest/canonical";
+import { weakestStatus, type Canonical } from "../../ingest/types";
+import type { BlsAveragePrice, CpiSeries, RetailPrice } from "../../ingest/canonical";
 import type { CuratedFood } from "./curated";
 
 export const GRAMS_PER_LB = 453.592;
-/** Groups ERS covers: every curated food in these must have a map entry. */
-export const PRICE_MAP_GROUPS = ["vegetable", "fruit", "legume"] as const;
 
-export const PriceMapEntryZ = z.union([
-  z.object({ unmapped: z.string().min(3) }).strict(),
-  z.object({ ers: z.string().includes("|"), match: z.literal("same"), note: z.string().min(3).optional() }).strict(),
-  z.object({ ers: z.string().includes("|"), match: z.literal("similar"), note: z.string().min(3) }).strict(),
+const note = z.string().min(3);
+const ErsShape = { ers: z.string().includes("|"), cpi: z.string().regex(/^[A-Z0-9]+$/) };
+const ErsEntryZ = z.union([
+  z.object({ ...ErsShape, match: z.literal("same"), note: note.optional() }).strict(),
+  z.object({ ...ErsShape, match: z.literal("similar"), note }).strict(),
 ]);
+const BlsShape = { bls: z.string().regex(/^[A-Z0-9]+$/), unit: z.string().min(1).optional(), fallback: ErsEntryZ.optional() };
+const BlsEntryZ = z.union([
+  z.object({ ...BlsShape, match: z.literal("same"), note: note.optional() }).strict(),
+  z.object({ ...BlsShape, match: z.literal("similar"), note }).strict(),
+]);
+export const PriceMapEntryZ = z.union([z.object({ unmapped: note }).strict(), BlsEntryZ, ErsEntryZ]);
+export type ErsEntry = z.infer<typeof ErsEntryZ>;
+export type BlsEntry = z.infer<typeof BlsEntryZ>;
 export type PriceMapEntry = z.infer<typeof PriceMapEntryZ>;
 const PriceMapZ = z.object({ foods: z.record(z.string(), PriceMapEntryZ) });
 
@@ -27,18 +38,47 @@ export function parsePriceMap(text: string): Record<string, PriceMapEntry> {
   return res.data.foods;
 }
 
+/** The canonical price records the map points into. */
+export interface PriceSources {
+  /** data/canonical/prices.json, by "Item|Form". */
+  ers: Map<string, Canonical<RetailPrice>>;
+  /** data/canonical/bls-prices.json, by BLS item code. */
+  bls: Map<string, Canonical<BlsAveragePrice>>;
+  /** data/canonical/cpi.json, by CPI item code. */
+  cpi: Map<string, Canonical<CpiSeries>>;
+}
+
+function checkErs(id: string, e: ErsEntry, src: PriceSources, errors: string[]) {
+  const p = src.ers.get(e.ers)?.record;
+  if (!p) errors.push(`${id}: unknown ERS product "${e.ers}"`);
+  else if (p.unit !== "lb") errors.push(`${id}: ERS "${e.ers}" is priced ${p.unitPrinted}; only per-pound products convert by weight`);
+  const c = src.cpi.get(e.cpi)?.record;
+  if (!c) errors.push(`${id}: unknown CPI series "${e.cpi}"`);
+  else if (p && c.annual[String(p.dataYear)] === undefined) errors.push(`${id}: CPI series ${e.cpi} has no ${p.dataYear} annual average to adjust from`);
+}
+
 /** Every problem with the map (empty = OK). The build fails on any. */
-export function checkPriceMap(curated: CuratedFood[], map: Record<string, PriceMapEntry>, prices: Map<string, Canonical<RetailPrice>>): string[] {
+export function checkPriceMap(curated: CuratedFood[], map: Record<string, PriceMapEntry>, src: PriceSources): string[] {
   const errors: string[] = [];
-  const ids = new Set(curated.map((c) => c.id));
-  for (const c of curated)
-    if ((PRICE_MAP_GROUPS as readonly string[]).includes(c.group) && !map[c.id]) errors.push(`${c.id}: missing from data/price-map.yaml (add ers: or unmapped: <reason>)`);
+  const byId = new Map(curated.map((c) => [c.id, c]));
+  for (const c of curated) if (!map[c.id]) errors.push(`${c.id}: missing from data/price-map.yaml (add bls:, ers: or unmapped: <reason>)`);
   for (const [id, e] of Object.entries(map)) {
-    if (!ids.has(id)) errors.push(`${id}: not a curated food`);
+    const c = byId.get(id);
+    if (!c) {
+      errors.push(`${id}: not a curated food`);
+      continue;
+    }
     if ("unmapped" in e) continue;
-    const p = prices.get(e.ers)?.record;
-    if (!p) errors.push(`${id}: unknown ERS product "${e.ers}"`);
-    else if (p.unit !== "lb") errors.push(`${id}: ERS "${e.ers}" is priced ${p.unitPrinted}; only per-pound products convert by weight`);
+    if ("ers" in e) {
+      checkErs(id, e, src, errors);
+      continue;
+    }
+    const b = src.bls.get(e.bls)?.record;
+    if (!b) errors.push(`${id}: unknown BLS item "${e.bls}"`);
+    else if (b.grams === undefined && !e.unit) errors.push(`${id}: BLS ${e.bls} is priced per ${b.per}, not by weight; add unit: "<purchase unit equal to that quantity>"`);
+    else if (b.grams !== undefined && e.unit) errors.push(`${id}: BLS ${e.bls} is priced by weight (per ${b.per}); remove unit:`);
+    if (e.unit && !c.units.some((u) => u[0] === e.unit)) errors.push(`${id}: unit "${e.unit}" is not one of its purchase units`);
+    if (e.fallback) checkErs(id, e.fallback, src, errors);
   }
   return errors;
 }
@@ -48,23 +88,106 @@ export interface PriceResult {
   provenance: Provenance;
   /** The curated estimate it replaces, for the build log. */
   estimate: number;
+  /** Set when the first-choice source could not be used (stale BLS item) and the fallback was. */
+  warning?: string;
 }
 
-/** The ERS-based default price for one curated food, or undefined when unmapped or not listed. */
-export function priceFor(c: CuratedFood, e: PriceMapEntry | undefined, prices: Map<string, Canonical<RetailPrice>>): PriceResult | undefined {
-  if (!e || "unmapped" in e) return undefined;
-  const p = prices.get(e.ers);
-  if (!p) throw new Error(`${c.id}: unknown ERS product "${e.ers}"`);
+const cents = (x: number) => Math.max(0.01, Math.round(x * 100) / 100);
+const matchText = (id: string, e: { match: string; note?: string }) => `data/price-map.yaml ${id}: match ${e.match}${e.note ? `: ${e.note}` : ""}`;
+
+function priceUnit(c: CuratedFood): [string, number] {
   const unit = c.units.find((u) => u[0] === c.price[1]);
   if (!unit) throw new Error(`${c.id}: price unit "${c.price[1]}" is not one of its units`);
-  const amount = Math.max(0.01, Math.round(((p.record.price * unit[1]) / GRAMS_PER_LB) * 100) / 100);
+  return [unit[0], unit[1]];
+}
+
+function ersPrice(c: CuratedFood, e: ErsEntry, src: PriceSources): PriceResult {
+  const p = src.ers.get(e.ers);
+  const cpi = src.cpi.get(e.cpi);
+  if (!p) throw new Error(`${c.id}: unknown ERS product "${e.ers}"`);
+  if (!cpi) throw new Error(`${c.id}: unknown CPI series "${e.cpi}"`);
+  const year = String(p.record.dataYear);
+  const base = cpi.record.annual[year];
+  if (base === undefined) throw new Error(`${c.id}: CPI series ${e.cpi} has no ${year} annual average`);
+  const [label, grams] = priceUnit(c);
+  const factor = cpi.record.value / base;
   return {
     estimate: c.price[0],
-    quote: { amount, unitLabel: c.price[1], source: "ers", observedDate: String(p.record.dataYear), region: "US national" },
+    quote: { amount: cents(((p.record.price * grams) / GRAMS_PER_LB) * factor), unitLabel: label, source: "ers", observedDate: cpi.record.period, adjustedFrom: year, region: "US national" },
     provenance: {
       ...p.provenance,
-      locator: `default price: ${p.provenance.locator}, $${p.record.price.toFixed(4)} per pound × ${unit[1]} g per ${c.price[1]} ÷ ${GRAMS_PER_LB} g/lb; data/price-map.yaml ${c.id}: match ${e.match}${e.note ? `: ${e.note}` : ""}`,
-      status: e.match === "same" ? "derived" : "estimate",
+      locator:
+        `default price: ${p.provenance.locator}, $${p.record.price.toFixed(4)} per pound × ${grams} g per ${label} ÷ ${GRAMS_PER_LB} g/lb` +
+        ` × ${factor.toFixed(4)} (BLS CPI-U ${cpi.record.seriesId} "${cpi.record.itemName}": ${cpi.record.value} in ${cpi.record.period} ÷ ${base} average ${year}, retrieved ${cpi.provenance.retrievedAt}); ${matchText(c.id, e)}`,
+      status: weakestStatus([p.provenance.status, cpi.provenance.status, e.match === "same" ? "derived" : "estimate"]),
     },
   };
+}
+
+function blsPrice(c: CuratedFood, e: BlsEntry, b: Canonical<BlsAveragePrice>): PriceResult {
+  const [label, grams] = priceUnit(c);
+  // Grams of the quantity BLS prices: printed for weights, else the purchase unit the map names as equal to it.
+  const perGrams = b.record.grams ?? c.units.find((u) => u[0] === e.unit)?.[1];
+  if (!perGrams) throw new Error(`${c.id}: BLS ${e.bls} is priced per ${b.record.per}; data/price-map.yaml needs a valid unit:`);
+  const basis = b.record.grams !== undefined ? `${b.record.grams} g per ${b.record.per}` : `${perGrams} g per ${e.unit} (= ${b.record.per})`;
+  return {
+    estimate: c.price[0],
+    quote: { amount: cents((b.record.price * grams) / perGrams), unitLabel: label, source: "bls", observedDate: b.record.period, region: "US national" },
+    provenance: {
+      ...b.provenance,
+      locator: `default price: ${b.provenance.locator}, $${b.record.price} × ${grams} g per ${label} ÷ ${basis}; ${matchText(c.id, e)}`,
+      status: weakestStatus([b.provenance.status, e.match === "same" ? "derived" : "estimate"]),
+    },
+  };
+}
+
+/** The published-price default for one curated food, or undefined when it keeps the curated estimate. */
+export function priceFor(c: CuratedFood, e: PriceMapEntry | undefined, src: PriceSources): PriceResult | undefined {
+  if (!e || "unmapped" in e) return undefined;
+  if ("ers" in e) return ersPrice(c, e, src);
+  const b = src.bls.get(e.bls);
+  if (!b) throw new Error(`${c.id}: unknown BLS item "${e.bls}"`);
+  if (!b.record.stale) return blsPrice(c, e, b);
+  const why = `${c.id}: BLS ${e.bls} (${b.record.itemName}) was last published for ${b.record.period}`;
+  return e.fallback ? { ...ersPrice(c, e.fallback, src), warning: `${why}; using ERS × CPI instead` } : undefined;
+}
+
+/** Foods mapped to a BLS item with no recent value and no fallback: they keep the curated estimate. */
+export function staleWithoutFallback(curated: CuratedFood[], map: Record<string, PriceMapEntry>, src: PriceSources): string[] {
+  return curated.flatMap((c) => {
+    const e = map[c.id];
+    if (!e || !("bls" in e) || e.fallback) return [];
+    const b = src.bls.get(e.bls)?.record;
+    return b?.stale ? [`${c.id}: BLS ${e.bls} (${b.itemName}) was last published for ${b.period}; keeping the curated estimate`] : [];
+  });
+}
+
+export interface PriceHistoryRow {
+  foodId: string;
+  /** "YYYY-MM" (or "YYYY") the price describes. */
+  observed: string;
+  amount: number;
+  unit: string;
+  source: string;
+}
+
+/**
+ * data/canonical/price-history.json: every default price Kirby has shipped, one row per food, month and source.
+ * A rebuild replaces rows it recomputes and keeps the rest, so each refresh adds a month. For BLS-priced foods the
+ * months still in the snapshot (up to 13) are filled in from the published series.
+ */
+export function mergePriceHistory(prev: PriceHistoryRow[], curated: CuratedFood[], map: Record<string, PriceMapEntry>, src: PriceSources, defaults: Map<string, NonNullable<Food["defaultPrice"]>>): PriceHistoryRow[] {
+  const rows = new Map(prev.map((r) => [`${r.foodId}|${r.observed}|${r.source}`, r]));
+  const put = (r: PriceHistoryRow) => rows.set(`${r.foodId}|${r.observed}|${r.source}`, r);
+  for (const c of curated) {
+    const q = defaults.get(c.id);
+    if (!q) continue;
+    const e = map[c.id];
+    if (q.source === "bls" && e && "bls" in e) {
+      const b = src.bls.get(e.bls)!;
+      for (const h of b.record.history) put({ foodId: c.id, observed: h.period, amount: blsPrice(c, e, { ...b, record: { ...b.record, price: h.price } }).quote.amount, unit: q.unitLabel, source: "bls" });
+    }
+    put({ foodId: c.id, observed: q.observedDate, amount: q.amount, unit: q.unitLabel, source: q.source });
+  }
+  return [...rows.values()].sort((a, b) => a.foodId.localeCompare(b.foodId) || a.observed.localeCompare(b.observed) || a.source.localeCompare(b.source));
 }

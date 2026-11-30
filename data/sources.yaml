@@ -26,9 +26,17 @@ active:
   # portions: carried inside the nutrients records (FDC food_portion), no separate adapter yet
   # food-equivalents: derived in data/foods.curated.yaml from DGA definitions (FPED adapter: future)
   prices:
-    # USDA ERS Fruit and Vegetable Prices (2023 data). Mapped to foods by data/price-map.yaml; unmapped foods keep their
-    # curated estimate from data/foods.curated.yaml. BLS average prices (meat, eggs, dairy, staples): future adapter.
+    # USDA ERS Fruit and Vegetable Prices (2023 data). Mapped to foods by data/price-map.yaml and brought to current
+    # dollars with a CPI series (kind cpi); unmapped foods keep their curated estimate from data/foods.curated.yaml.
     adapters: [usda.ers.fv-prices.2023]
+  # The two kinds below are refreshed monthly by `npm run prices:refresh` (.github/workflows/prices.yml).
+  bls-prices:
+    # BLS Average Price Data, US city average, latest month per item (meat, eggs, dairy, staples, some produce).
+    # Precedence in data/price-map.yaml: a food names one source; a bls: entry may name an ers: fallback.
+    adapters: [bls.average-prices]
+  cpi:
+    # BLS CPI-U food series, US city average, not seasonally adjusted: latest month and annual averages.
+    adapters: [bls.cpi.food]
 
 sourceCitations:
   usda.fdc.sr-legacy: fdc-sr-legacy
@@ -37,6 +45,8 @@ sourceCitations:
   fsis.foodkeeper: fsis-foodkeeper
   usda.iodine: usda-iodine-db
   usda.ers: usda-ers-fv-prices
+  bls.ap: bls-average-prices
+  bls.cpi: bls-cpi
   kirby.equivalents: null # DGA quantity-equivalent definitions × FDC portion weights (derived) or curated factors (estimate)
   kirby.curation: null # curated estimates (refuse, caps, added sugar, purchase units); not a citation
   kirby.price-estimate: null

@@ -16,6 +16,7 @@ data/raw/…  ──ingest/adapters/*──►  data/canonical/<kind>.json  ─�
 | `KIRBY_STRICT=1 npm run data` | Same, but fails on any `recalled` provenance or any referenced citation with `verified: false`. |
 | `npm run data:ingest` | Adapters only → `data/canonical/`. |
 | `npm run data:ingest -- --refresh <adapterId>` | Re-download that source, rewrite its snapshot (prints which files changed), then ingest. |
+| `npm run prices:refresh` | Re-download the BLS average price and CPI snapshots, ingest, build, and write `data/.download/price-changes.md` (what moved). Run monthly by `.github/workflows/prices.yml`, which opens a pull request. Set `BLS_CONTACT_EMAIL` to send BLS a contact address in the User-Agent. |
 | `npx vitest run ingest scripts` | Adapter and build tests (fixtures in `ingest/__fixtures__/`). |
 
 ## Active adapters
@@ -27,6 +28,12 @@ data/raw/…  ──ingest/adapters/*──►  data/canonical/<kind>.json  ─�
 | dri | `nasem.dri.summary` | `data/raw/dri-nasem/summary/dri.yaml`, `data/raw/nasem-appj/2019/tables.json` | Every value is read from NASEM (2019) Appendix J, the official DRI summary tables (`data/raw/nasem-appj/2019/`: the NAP HTML, its sha256, and `tables.json` parsed from it by `ingest/lib/nasem-appj.ts`). Each part names its Appendix J table and column; the adapter checks every group's value against the printed cell, refuses a group Appendix J gives a number for but the YAML leaves out, and checks RDA/AI against the printed asterisk. Unit conversions (copper µg → mg, phosphorus/choline UL g → mg) make that part `derived`. Supplement/fortificant-only ULs become `ulNote` with no applied `ul`; the vitamin A and folate ULs are applied to `retinol_ug` and `folic_acid_ug` instead. Child groups (`c4_8`, `m/f9_13`, `m/f14_18`) are never matched by `all` or `m*`/`f*` and must be named; a part with adult values but a missing child group fails the build. |
 | iodine | `usda.iodine` | `data/raw/usda-iodine/release-4/{iodine_per_100g,footnotes}.csv`, `source.json` | USDA/FDA/ODS-NIH Iodine Database Release 4.0 (2024), per 100 g sheet, cells as printed (`ingest/lib/xlsx.ts` reads the xlsx on `--refresh`). One record per database food (SR NDB numbers, Foundation ids, iodate-dough-conditioner flag, footnotes). `data/iodine-map.yaml` maps each curated food by NDB number (`verified`) or by description (`estimate`), or leaves it unmapped with a reason (iodine 0); the build sets `per100g.iodine_ug` from it and refuses an NDB claim the data doesn't back. |
 | storage | `fsis.foodkeeper` | `data/raw/fsis-foodkeeper/v128-mirror/foodkeeper.json`, `source.json` | FSIS FoodKeeper v128 (2018) from a GitHub mirror; the official file returned 403, so records are `derived` and citation `fsis-foodkeeper` is unverified. One record per product with pantry/fridge/freezer min/max days (DOP_ "from date of purchase" field preferred; week 7, month 30, year 365, hour 1/24 days). "Not Recommended", "Package use-by date", "When Ripe", "Indefinitely" become kinds with no day count; an unknown metric fails the ingest. `data/foodkeeper-map.yaml` maps each curated food to a product and storage location; the build sets `perishability` from it (`shelfDays` = min at that location, `freezable`, `freezerDays`), and refuses a map that misses a food, names a wrong product, or overrides a printed day count. |
+| prices | `usda.ers.fv-prices.2023` | `data/raw/ers-fv-prices/2023/{fruit,vegetables}.csv`, `source.json` | USDA ERS Fruit and Vegetable Prices, 2023 averages per pound. `data/price-map.yaml` maps a food to a product and a CPI series; the build restates the price in current dollars (price × CPI latest month ÷ CPI 2023 annual average). |
+| bls-prices | `bls.average-prices` | `data/raw/bls-average-prices/latest/{prices,items}.tsv`, `source.json` | BLS Average Price Data, US city average (`APU0000…`), last 3 calendar years of `ap.data.3.Food`. One record per item: latest published month, the quantity priced (grams when it is a weight), up to 13 months of history, and `stale` when that month is over 6 months behind the newest in the snapshot. `data/price-map.yaml` maps a food to an item code; count and volume items (`per doz.`, `per gal.`) need the food's equal purchase unit. |
+| cpi | `bls.cpi.food` | `data/raw/bls-cpi/latest/{cpi,items}.tsv`, `source.json` | BLS CPI-U food and beverage series, US city average, not seasonally adjusted (`CUUR0000…`), from 2023: latest month and printed annual averages (period M13). |
+
+`data/canonical/price-history.json` is written by the build, not an adapter: one row per food, month and source for
+every default price shipped. A rebuild replaces the rows it recomputes and keeps older months.
 
 ## Adding or swapping an adapter
 
@@ -50,8 +57,11 @@ servings → cup/oz-eq factors, each with its own provenance) and one line in `d
 
 ## Conventions and known gaps
 
-- `refusePct`, caps, purchase units, added sugars and prices are curated (`kirby.curation`, `kirby.price-estimate`,
-  status `estimate`). FDC's SR Legacy CSV has no refuse field (it was in SR28 `FOOD_DES`), and ERS/BLS were unreachable.
+- `refusePct`, caps, purchase units and added sugars are curated (`kirby.curation`, status `estimate`), and so are the
+  prices of the 46 foods `data/price-map.yaml` leaves unmapped (`kirby.price-estimate`). FDC's SR Legacy CSV has no
+  refuse field (it was in SR28 `FOOD_DES`).
+- BLS answers 403 to anonymous automated clients (curl's default User-Agent); a descriptive client name is accepted.
+  The rolling BLS snapshots live under `latest/`, so `git log` on them is the edition history.
 - Food-group equivalents (`kirby.equivalents`) are DGA quantity-equivalent definitions × FDC portion weights
   (`derived`) or use a curated factor such as a cooking yield (`estimate`). Beans/peas/lentils count only in `legumes`.
   `red_processed_meat` is a tracking subset of `meat_poultry` (same oz-eq on both; no DGA row). US-style and

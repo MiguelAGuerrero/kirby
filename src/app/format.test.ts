@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysSince, defaultPriceLabel, exclusionReason, isoDay, matchesFood, monthYear, parsePrice, swapBasis, swapDelta, unitPrices } from "./format";
+import { daysSince, defaultPriceLabel, defaultSourcesLabel, exclusionReason, isoDay, matchesFood, monthYear, parsePrice, swapBasis, swapDelta, unitPrices } from "./format";
 import foodsFile from "../../public/data/foods.v1.json";
 import { defaultProfile } from "../engine/targets";
 import type { Food } from "../data/schema";
@@ -21,6 +21,12 @@ describe("format", () => {
     expect(monthYear("2026-11")).toBe("Nov 2026");
     expect(defaultPriceLabel({ source: "estimate", observedDate: "2026-11" })).toBe("Kirby estimate of US average (Nov 2026)");
     expect(defaultPriceLabel({ source: "ers", observedDate: "2023" })).toBe("USDA ERS US average (2023)");
+    expect(defaultPriceLabel({ source: "ers", observedDate: "2026-10", adjustedFrom: "2023" })).toBe("USDA ERS 2023 US average, in Oct 2026 dollars");
+    expect(defaultPriceLabel({ source: "bls", observedDate: "2026-10" })).toBe("BLS US average (Oct 2026)");
+    expect(defaultSourcesLabel([])).toBeNull();
+    expect(defaultSourcesLabel(["estimate"])).toBe("est. · Kirby US averages");
+    expect(defaultSourcesLabel(["bls", "ers", "estimate", "bls"])).toBe("est. · BLS + USDA + Kirby US averages");
+    expect(defaultSourcesLabel(["ers"])).toBe("USDA US averages");
   });
   it("counts days and builds dates", () => {
     const now = new Date("2026-11-28T10:00:00");

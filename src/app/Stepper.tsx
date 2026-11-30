@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { create } from "zustand";
 import { ALLERGENS, type Allergen } from "../data/schema";
 import { Icon, MacroBar, Seg } from "../components/visuals";
+import { NumberField } from "../components/NumberField";
 import { computeTargets, defaultProfile, personTargets, PROTEIN_G_PER_KG } from "../engine/targets";
 import type { BudgetMode, MacroPresetId, Profile, ProteinLevel, SupplementKind } from "../engine/types";
 import { useKirby } from "../store/store";
@@ -198,6 +199,8 @@ function budgetErrorFor(d: Draft): string | null {
 }
 
 const errId = (f: string) => `err-${f}`;
+/** One decimal, so a weight typed in kg or carried over from the other unit reads cleanly. */
+const round1 = (v: number) => Math.round(v * 10) / 10;
 const FieldError = ({ f, msg }: { f: string; msg?: string }) => (msg ? <span id={errId(f)} className="error">{msg}</span> : null);
 
 function StepAbout({ d, set, errors }: StepProps & { errors: Partial<Record<Step1Field, string>> }) {
@@ -214,16 +217,16 @@ function StepAbout({ d, set, errors }: StepProps & { errors: Partial<Record<Step
         {/* Errors sit outside the <label> so they don't become part of the field's name; aria-describedby links them. */}
         <div className="stack" style={{ gap: 4 }}>
           <label className="field">Age
-            <input id="age" className="input" type="number" inputMode="numeric" min={18} max={120} placeholder="Years" value={d.ageYears || ""} onChange={(e) => set({ ageYears: Number(e.target.value) })} {...inv("age")} />
+            <NumberField id="age" className="input" inputMode="numeric" min={18} max={120} placeholder="Years" value={d.ageYears || undefined} onValue={(v) => set({ ageYears: v ?? 0 })} {...inv("age")} />
           </label>
           <FieldError f="age" msg={errors.age} />
         </div>
         <div className="stack" style={{ gap: 4 }}>
         <label className="field">Weight
           {metric ? (
-            <span className="input-wrap"><input type="number" inputMode="decimal" aria-label="Weight in kilograms" placeholder="kg" value={d.weightLb ? Math.round(lb2kg(d.weightLb)) : ""} onChange={(e) => set({ weightLb: Number(e.target.value) ? kg2lb(Number(e.target.value)) : 0 })} {...inv("weight")} /><span className="small muted">kg</span></span>
+            <span className="input-wrap"><NumberField inputMode="decimal" aria-label="Weight in kilograms" placeholder="kg" value={d.weightLb ? round1(lb2kg(d.weightLb)) : undefined} onValue={(v) => set({ weightLb: v ? kg2lb(v) : 0 })} {...inv("weight")} /><span className="small muted">kg</span></span>
           ) : (
-            <span className="input-wrap"><input type="number" inputMode="decimal" min={60} max={700} aria-label="Weight in pounds" placeholder="lb" value={d.weightLb || ""} onChange={(e) => set({ weightLb: Number(e.target.value) })} {...inv("weight")} /><span className="small muted">lb</span></span>
+            <span className="input-wrap"><NumberField inputMode="decimal" min={60} max={700} aria-label="Weight in pounds" placeholder="lb" value={d.weightLb ? round1(d.weightLb) : undefined} onValue={(v) => set({ weightLb: v ?? 0 })} {...inv("weight")} /><span className="small muted">lb</span></span>
           )}
         </label>
         <FieldError f="weight" msg={errors.weight} />
@@ -232,11 +235,11 @@ function StepAbout({ d, set, errors }: StepProps & { errors: Partial<Record<Step
       <div className="stack" style={{ gap: 6 }}>
         <span className="field">Height</span>
         {metric ? (
-          <span className="input-wrap"><input type="number" inputMode="numeric" aria-label="Height in centimeters" placeholder="cm" value={cm || ""} onChange={(e) => { const inches = Number(e.target.value) / 2.54; set({ heightFt: Math.floor(inches / 12), heightIn: Math.round(inches % 12) }); }} {...inv("height")} /><span className="small muted">cm</span></span>
+          <span className="input-wrap"><NumberField inputMode="numeric" aria-label="Height in centimeters" placeholder="cm" value={cm || undefined} onValue={(v) => { const inches = (v ?? 0) / 2.54; set({ heightFt: Math.floor(inches / 12), heightIn: inches % 12 }); }} {...inv("height")} /><span className="small muted">cm</span></span>
         ) : (
           <div className="grid2">
-            <span className="input-wrap"><input type="number" inputMode="numeric" min={3} max={8} aria-label="Height, feet" placeholder="ft" value={d.heightFt || ""} onChange={(e) => set({ heightFt: Number(e.target.value) })} {...inv("height")} /><span className="small muted">ft</span></span>
-            <span className="input-wrap"><input type="number" inputMode="numeric" min={0} max={11} aria-label="Height, inches" placeholder="in" value={d.heightFt ? d.heightIn : d.heightIn || ""} onChange={(e) => set({ heightIn: Number(e.target.value) })} {...inv("height")} /><span className="small muted">in</span></span>
+            <span className="input-wrap"><NumberField inputMode="numeric" min={3} max={8} aria-label="Height, feet" placeholder="ft" value={d.heightFt || undefined} onValue={(v) => set({ heightFt: v ?? 0 })} {...inv("height")} /><span className="small muted">ft</span></span>
+            <span className="input-wrap"><NumberField inputMode="numeric" min={0} max={11} aria-label="Height, inches" placeholder="in" value={Math.round(d.heightIn) || undefined} onValue={(v) => set({ heightIn: v ?? 0 })} {...inv("height")} /><span className="small muted">in</span></span>
           </div>
         )}
         <FieldError f="height" msg={errors.height} />
@@ -304,6 +307,27 @@ function HouseholdStep({ d, set }: StepProps) {
   );
 }
 
+/**
+ * An optional target with a valid range. Partial entries (the "1" on the way to "1500") are kept on screen but not
+ * saved; an entry that ends up outside the range says so instead of being silently ignored.
+ */
+function RangedTarget({ label, hint, min, max, value, placeholder, onValue, style }: { label: string; hint?: string; min: number; max: number; value: number | undefined; placeholder: string; onValue: (v: number | undefined) => void; style?: CSSProperties }) {
+  const [outOfRange, setOutOfRange] = useState(false);
+  const [blurred, setBlurred] = useState(false);
+  const id = `range-${label.replace(/\W+/g, "-").toLowerCase()}`;
+  const showError = outOfRange && blurred;
+  return (
+    <label className="field" style={style}>{label}
+      <NumberField className="input" inputMode="numeric" min={min} max={max} placeholder={placeholder} value={value}
+        onValue={(v) => { const ok = v !== undefined && v >= min && v <= max; setOutOfRange(v !== undefined && !ok); setBlurred(false); onValue(ok ? v : undefined); }}
+        onBlur={() => setBlurred(true)} aria-invalid={showError || undefined} aria-describedby={showError || hint ? `${id}-hint` : undefined} />
+      {showError
+        ? <span id={`${id}-hint`} className="error">Enter {min.toLocaleString("en-US")}–{max.toLocaleString("en-US")}, or leave it empty.</span>
+        : hint ? <span id={`${id}-hint`} className="small muted">{hint}</span> : null}
+    </label>
+  );
+}
+
 function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeTargets>[1] }) {
   const t = useMemo(() => personTargets(toProfile(d), dri), [d, dri]); // your own targets (household totals come later)
   const [editing, setEditing] = useState(false);
@@ -329,8 +353,8 @@ function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeT
         <Seg label="Training" value={d.training} options={[{ value: "none", label: "None" }, { value: "endurance", label: "Cardio" }, { value: "strength", label: "Strength" }, { value: "mixed", label: "Mixed" }]} onChange={(v) => set({ training: v, proteinLevel: v === "none" ? "standard" : v === "endurance" ? "active" : "high" })} />
         {(d.training === "endurance" || d.training === "mixed") && (
           <label className="field">Training hours per week
-            <input className="input" type="number" min={0} max={30} placeholder="Hours" value={d.trainingHoursPerWeek ?? ""} aria-describedby="hours-help"
-              onChange={(e) => { const v = e.target.value === "" ? undefined : Math.max(0, Math.min(30, Number(e.target.value))); set({ trainingHoursPerWeek: v }); }} />
+            <NumberField className="input" inputMode="decimal" min={0} max={30} placeholder="Hours" value={d.trainingHoursPerWeek} aria-describedby="hours-help"
+              onValue={(v) => set({ trainingHoursPerWeek: v === undefined ? undefined : Math.max(0, Math.min(30, v)) })} />
             <span id="hours-help" className="small muted">Up to 30 hours a week. Training energy is added on top of your activity level.</span>
           </label>
         )}
@@ -342,10 +366,8 @@ function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeT
         </div>
         {editing && (
           <div className="grid2">
-            <label className="field">Calories<input className="input" type="number" min={1000} max={6000} value={d.overrides?.kcal ?? ""} placeholder={String(t.kcalTotal)} onChange={(e) => { const v = Number(e.target.value); set({ overrides: { ...d.overrides, kcal: v >= 1000 && v <= 6000 ? v : undefined } }); }} />
-              <span className="small muted">1,000–6,000</span></label>
-            <label className="field">Protein (g/day)<input className="input" type="number" min={20} max={400} value={d.overrides?.proteinGPerDay ?? ""} placeholder={String(t.proteinG)} onChange={(e) => { const v = Number(e.target.value); set({ overrides: { ...d.overrides, proteinGPerDay: v >= 20 && v <= 400 ? v : undefined } }); }} />
-              <span className="small muted">20–400 g</span></label>
+            <RangedTarget label="Calories" hint="1,000–6,000" min={1000} max={6000} value={d.overrides?.kcal} placeholder={String(t.kcalTotal)} onValue={(v) => set({ overrides: { ...d.overrides, kcal: v } })} />
+            <RangedTarget label="Protein (g/day)" hint="20–400 g" min={20} max={400} value={d.overrides?.proteinGPerDay} placeholder={String(t.proteinG)} onValue={(v) => set({ overrides: { ...d.overrides, proteinGPerDay: v } })} />
           </div>
         )}
         <details className="small muted">
@@ -391,10 +413,8 @@ function StepEat({ d, set, dri }: StepProps & { dri: Parameters<typeof computeTa
           <Seg label="Protein level" value={d.overrides?.proteinGPerDay ? ("custom" as ProteinLevel) : d.proteinLevel} onChange={(v) => set({ proteinLevel: v, overrides: { ...d.overrides, proteinGPerDay: undefined } })}
             options={levels.map((l) => ({ value: l.id, label: <span className="stack" style={{ gap: 1, alignItems: "center" }}><span style={{ fontSize: 13 }}>{l.label}</span><span className="xsmall">{PROTEIN_G_PER_KG[l.id]} g/kg · {(PROTEIN_G_PER_KG[l.id] / 2.20462).toFixed(2)} g/lb</span></span> }))} />
         )}
-        <label className="field" style={{ fontSize: 14 }}>Or a fixed amount (g/day)
-          <input className="input" type="number" min={20} max={400} placeholder="Optional" value={d.overrides?.proteinGPerDay ?? ""} onChange={(e) => { const v = Number(e.target.value); set({ overrides: { ...d.overrides, proteinGPerDay: v >= 20 && v <= 400 ? v : undefined } }); }} />
-          {d.overrides?.proteinGPerDay ? <span className="small muted">Custom target in use. Choosing a level above replaces it.</span> : null}
-        </label>
+        <RangedTarget label="Or a fixed amount (g/day)" style={{ fontSize: 14 }} min={20} max={400} placeholder="Optional" value={d.overrides?.proteinGPerDay} onValue={(v) => set({ overrides: { ...d.overrides, proteinGPerDay: v } })}
+          hint={d.overrides?.proteinGPerDay ? "Custom target in use. Choosing a level above replaces it." : undefined} />
       </div>
       <div className="card stack-lg">
         <span className="field">Your day · {kcal.toLocaleString("en-US")} kcal</span>
@@ -531,7 +551,7 @@ function StepBudget({ d, set, error }: StepProps & { error: string | null }) {
         <label className="field" htmlFor="budget">Or an exact amount</label>
         <span className="input-wrap" style={{ height: 56 }}>
           <span style={{ fontSize: 22, fontWeight: 700, color: "var(--muted)" }}>$</span>
-          <input id="budget" type="number" inputMode="decimal" min={MIN_WEEKLY_BUDGET * weeks} value={d.budget.amount || ""} onChange={(e) => set({ budget: { ...d.budget, amount: Math.max(0, Number(e.target.value)) } })} style={{ fontSize: 22, fontWeight: 700 }} {...(error ? { "aria-invalid": true, "aria-describedby": "err-budget" } : {})} />
+          <NumberField id="budget" inputMode="decimal" min={MIN_WEEKLY_BUDGET * weeks} value={d.budget.amount || undefined} onValue={(v) => set({ budget: { ...d.budget, amount: Math.max(0, v ?? 0) } })} style={{ fontSize: 22, fontWeight: 700 }} {...(error ? { "aria-invalid": true, "aria-describedby": "err-budget" } : {})} />
         </span>
         {error && <span id="err-budget" className="error" role="alert">{error}</span>}
       </div>

@@ -29,7 +29,7 @@ interface MemberDraft {
   couldBecomePregnant: boolean;
 }
 
-const blank = (n: number): MemberDraft => ({ id: `m${Date.now().toString(36)}${n}`, label: "", age: "", sex: "female", ft: "", inch: "0", lb: "", activity: "light", lifeStage: "none", couldBecomePregnant: false });
+const blank = (n: number): MemberDraft => ({ id: `m${Date.now().toString(36)}${n}`, label: "", age: "", sex: "female", ft: "", inch: "", lb: "", activity: "light", lifeStage: "none", couldBecomePregnant: false });
 
 function toDraft(m: HouseholdMember): MemberDraft {
   const inches = m.heightCm / 2.54;
@@ -121,7 +121,7 @@ export function HouseholdEditor({ members, onChange }: { members: HouseholdMembe
           <span className="field">Their height</span>
           <div className="grid2">
             <span className="input-wrap"><input type="number" inputMode="numeric" aria-label="Their height, feet" value={e.ft} onChange={(ev) => set({ ft: ev.target.value })} /><span className="small muted">ft</span></span>
-            <span className="input-wrap"><input type="number" inputMode="numeric" aria-label="Their height, inches" value={e.inch} onChange={(ev) => set({ inch: ev.target.value })} /><span className="small muted">in</span></span>
+            <span className="input-wrap"><input type="number" inputMode="numeric" aria-label="Their height, inches" placeholder="0" value={e.inch} onChange={(ev) => set({ inch: ev.target.value })} /><span className="small muted">in</span></span>
           </div>
           <Seg label="Their sex" value={e.sex} options={[{ value: "male", label: "Male" }, { value: "female", label: "Female" }]} onChange={(v) => set({ sex: v, ...(v === "male" ? { lifeStage: "none" } : {}) })} />
           <label className="field">Their activity

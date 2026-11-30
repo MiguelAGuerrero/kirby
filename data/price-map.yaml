@@ -1,3 +1,6 @@
+# Every source here is a RETAIL price paid by consumers, never a wholesale, farm or terminal-market price:
+# BLS average consumer prices, USDA AMS grocery store advertised prices, USDA ERS average retail prices.
+#
 # Curated food → the published average price behind its default price. scripts/build-data.ts (scripts/lib/price-map.ts)
 # converts that price to the food's price unit. Every curated food must appear, so none is silently left on an estimate.
 #

@@ -69,6 +69,11 @@ describe("data/price-map.yaml", () => {
     expect(checkPriceMap(curated, map, live)).toEqual([]);
     expect(Object.keys(map).sort()).toEqual(curated.map((c) => c.id).sort());
   });
+  it("draws only on retail consumer price series", () => {
+    for (const r of live.bls.values()) expect(r.record.seriesId).toMatch(/^APU0000/); // BLS AP: average consumer prices, U.S. city average
+    for (const r of live.ams.values()) expect(["dairy", "chicken", "turkey", "beef"]).toContain(r.record.report); // grocery store feature reports
+    for (const r of live.ers.values()) expect(r.record.unitPrinted).toMatch(/^per (pound|pint)/); // ERS AverageRetailPrice column
+  });
   it("prices every mapped food from the committed snapshots, in its own price unit", () => {
     for (const c of curated) {
       const r = priceFor(c, map[c.id], live);

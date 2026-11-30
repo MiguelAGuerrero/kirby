@@ -3,7 +3,8 @@
  * week (store-count-weighted national averages), by product and pack size.
  * https://mymarketnews.ams.usda.gov/ · API https://marsapi.ams.usda.gov/services/v1.2/reports/<id>
  *
- * These are feature (sale) prices, so they sit somewhat below everyday shelf prices, and one week is noisy. Kirby uses
+ * These are RETAIL prices to consumers (market type "Retail - …"), never wholesale; the refresh refuses any row from a
+ * report that is not a grocery store feature report. They are feature (sale) prices, so they sit somewhat below everyday shelf prices, and one week is noisy. Kirby uses
  * the store-weighted mean of the last WEEKS weekly reports and labels the result "advertised".
  *
  * Snapshot: data/raw/ams-retail/latest/
@@ -130,6 +131,18 @@ function normalizeAms(r: AmsRaw): Canonical<AmsRetailPrice>[] {
   ];
 }
 
+/**
+ * Refuses a row that is not from a retail grocery feature report. Market News also publishes wholesale, terminal-market
+ * and shipping-point reports through the same API; a wrong report id must never turn into a consumer price.
+ */
+export function assertRetail(expectedTitle: string, r: ApiRow): void {
+  const title = text(r.report_title);
+  const market = text(r.market_type);
+  if (title && title !== expectedTitle) throw new Error(`AMS retail: expected "${expectedTitle}", got a row from "${title}"`);
+  if (!/Grocery Store .*Feature/.test(title || expectedTitle)) throw new Error(`AMS retail: "${title || expectedTitle}" is not a grocery store feature report`);
+  if (market && !/^Retail\b/.test(market)) throw new Error(`AMS retail: "${title}" has market type "${market}", not retail`);
+}
+
 /** Authorization header for the MARS API, or none (a proxy may add it). */
 export function marsAuth(env: Record<string, string | undefined> = process.env): Record<string, string> {
   const key = env.MARS_API_KEY?.trim();
@@ -156,6 +169,7 @@ export const amsRetailAdapter: SourceAdapter<AmsRaw, AmsRetailPrice> = {
       const results = (JSON.parse(buf.toString("utf8")) as { results?: ApiRow[] }).results ?? [];
       let kept = 0;
       for (const r of results) {
+        assertRetail(rep.title, r);
         const row = toAmsRow(rep.name, r);
         if (!row) continue;
         // The API repeats rows; identical ones collapse, differing ones for the same item and week are all kept.

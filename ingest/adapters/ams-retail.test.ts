@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AmsRetailPriceZ } from "../canonical";
 import { runAdapter } from "../lib/run";
 import type { RawFile } from "../types";
-import { AMS_DIR, amsRetailAdapter, marsAuth, toAmsRow } from "./ams-retail";
+import { AMS_DIR, amsRetailAdapter, assertRetail, marsAuth, toAmsRow } from "./ams-retail";
 
 const file = (path: string, text: string): RawFile => ({ path, data: Buffer.from(text) });
 const FILES = [
@@ -31,6 +31,14 @@ describe("USDA AMS retail feature adapter", () => {
     expect(yogurt.record).toMatchObject({ per: "pack", price: 5.4, weeks: 2, stores: 500, period: "2026-11", latestWeek: "2026-11-27" });
     expect(yogurt.provenance).toMatchObject({ sourceId: "usda.ams", status: "derived", retrievedAt: "2026-11-30" });
     expect(out.find((r) => r.record.key === "beef|Liver, Fresh|")!.record).toMatchObject({ per: "lb", grams: 453.592, price: 2.99, weeks: 1 });
+  });
+  it("accepts only retail grocery feature reports, never wholesale ones", () => {
+    const title = "Weekly Grocery Store Dairy Feature Activity";
+    expect(() => assertRetail(title, { report_title: title, market_type: "Retail - Dairy" })).not.toThrow();
+    expect(() => assertRetail(title, { report_title: title, market_type: null })).not.toThrow();
+    expect(() => assertRetail(title, { report_title: title, market_type: "Terminal Market" })).toThrow(/not retail/);
+    expect(() => assertRetail(title, { report_title: "National Dairy Products Sales Report", market_type: "Retail - Dairy" })).toThrow(/expected/);
+    expect(() => assertRetail("Philadelphia Terminal Market Nuts Prices", {})).toThrow(/not a grocery store feature report/);
   });
   it("sends the API key as a basic-auth username only when one is set", () => {
     expect(marsAuth({})).toEqual({});

@@ -1,7 +1,12 @@
+import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
-/** Pre-installed Chromium (this project pins its own @playwright/test). */
-const CHROME = process.env.PW_CHROMIUM ?? "/opt/pw-browsers/chromium";
+/**
+ * Pre-installed Chromium in the cloud dev container (this project pins its own @playwright/test). Elsewhere, e.g. on CI
+ * after `npx playwright install chromium`, the path doesn't exist and Playwright's own browser is used.
+ */
+const PREINSTALLED = process.env.PW_CHROMIUM ?? "/opt/pw-browsers/chromium";
+const launchOptions = existsSync(PREINSTALLED) ? { executablePath: PREINSTALLED } : {};
 
 export default defineConfig({
   testDir: "e2e",
@@ -16,8 +21,8 @@ export default defineConfig({
     serviceWorkers: "block",
   },
   projects: [
-    { name: "phone", use: { ...devices["Pixel 5"], launchOptions: { executablePath: CHROME } } },
-    { name: "narrow-360", use: { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, launchOptions: { executablePath: CHROME } } },
+    { name: "phone", use: { ...devices["Pixel 5"], launchOptions } },
+    { name: "narrow-360", use: { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, launchOptions } },
   ],
   webServer: {
     command: "npx vite preview --port 4173 --strictPort",

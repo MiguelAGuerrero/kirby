@@ -24,7 +24,8 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const msg = e.data;
   try {
     await loadHighs({ locateFile: () => wasmUrl });
-    const data = await loadData("/");
+    // Under GitHub Pages the app lives at /kirby/, so data paths follow the build's base URL.
+    const data = await loadData(import.meta.env.BASE_URL);
     const targets = computeTargets(msg.profile, data.reference.dri);
     // Households: the template is read at the primary person's kcal and scaled up (SPEC §5.10).
     const scale = targets.household?.scale ?? 1;

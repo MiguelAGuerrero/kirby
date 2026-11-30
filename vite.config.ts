@@ -4,6 +4,8 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  // GitHub Pages serves the app from /kirby/ (set KIRBY_BASE=/kirby/ in the Pages workflow); local, preview and E2E use /.
+  base: process.env.KIRBY_BASE ?? "/",
   plugins: [
     react(),
     VitePWA({

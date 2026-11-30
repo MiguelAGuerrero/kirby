@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { groceryNames, onboard, waitForPlan } from "./helpers";
+import { SOLVER_KEY } from "../src/engine/client";
 
 test.describe("report", () => {
   test("at a glance, tabs and nutrient detail", async ({ page }) => {
@@ -29,7 +30,13 @@ test.describe("report", () => {
   });
 
   test("'More usual basket' names the cheapest week, and switching to it costs less (SPEC v0.5)", async ({ page }) => {
-    await onboard(page, { budget: 90 });
+    // Both plans are compared, so solve by work, not time: a busy machine cut the time-limited searches short at
+    // random and failed this test (no hint at all, or a "cheapest" week far above the hint).
+    // That's slower, and slower still on a loaded machine: allow it time rather than racing the clock.
+    test.slow();
+    const planTimeout = 150_000;
+    await page.addInitScript((key) => localStorage.setItem(key, "reproducible"), SOLVER_KEY);
+    await onboard(page, { budget: 90 }, planTimeout);
     const glance = page.getByRole("region", { name: "At a glance" });
     const amount = async () => Number(((await glance.getByText(/targets for \$/).textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
     const before = await amount();
@@ -38,12 +45,12 @@ test.describe("report", () => {
     const promised = Number(((await hint.textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
     expect(promised).toBeLessThan(before);
     await glance.getByRole("button", { name: "Switch to Cheapest week" }).click();
-    await waitForPlan(page);
+    await waitForPlan(page, planTimeout);
     const after = await amount();
     expect(after).toBeLessThan(before);
-    // "about": the hint is the usual plan's cost-stage optimum; the cheapest plan is its own time-limited solve, which
-    // on slow machines (CI) can land several percent higher.
-    expect(after).toBeLessThanOrEqual(promised * 1.1 + 0.5);
+    // "about": the hint is the usual plan's cost-stage optimum, and Cheapest week may spend up to 2% above that optimum
+    // on its later stages (src/engine/optimize.ts, budgetTol). Solving by work makes this exact, not a timing gamble.
+    expect(after).toBeLessThanOrEqual(promised * 1.03);
     await expect(hint).toHaveCount(0);
   });
 

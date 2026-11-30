@@ -18,7 +18,8 @@ export interface Onboard {
   freezer?: boolean;
 }
 
-export async function onboard(page: Page, o: Onboard = {}) {
+/** `planTimeout`: how long to wait for the plan (reproducible solves are slower than the interactive time limits). */
+export async function onboard(page: Page, o: Onboard = {}, planTimeout?: number) {
   await page.goto("/");
   await page.getByRole("link", { name: "Get started" }).click();
   await fillBody(page, o);
@@ -54,12 +55,12 @@ export async function onboard(page: Page, o: Onboard = {}) {
   if (o.freezer === false) await page.getByRole("group", { name: "Freezer" }).getByRole("button", { name: "No", exact: true }).click();
   await page.getByRole("button", { name: "Build my week" }).click();
   await expect(page).toHaveURL(/#\/report/);
-  await waitForPlan(page);
+  await waitForPlan(page, planTimeout);
 }
 
-export async function waitForPlan(page: Page) {
-  await expect(page.getByRole("region", { name: "At a glance" })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText("Fine-tuning your week…")).toHaveCount(0, { timeout: 60_000 });
+export async function waitForPlan(page: Page, timeout = 60_000) {
+  await expect(page.getByRole("region", { name: "At a glance" })).toBeVisible({ timeout });
+  await expect(page.getByText("Fine-tuning your week…")).toHaveCount(0, { timeout });
 }
 
 export async function groceryNames(page: Page): Promise<string[]> {

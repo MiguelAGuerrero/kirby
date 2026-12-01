@@ -3,7 +3,8 @@
  * takes, and lets them edit it to match their label. Vitamin D can be entered in IU or µg (US labels use both),
  * and a dose at or above the day's upper limit is called out right away (journey audit P0).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { NumberField } from "../components/NumberField";
 import type { NutrientId } from "../data/schema";
 import { NUTRIENT_LABEL, formatAmount, unitOf } from "../engine/labels";
 import { DEFAULT_DOSES, SUPPLEMENT_LABEL, doseOf } from "../engine/supplements";
@@ -58,8 +59,7 @@ export function SupplementDoses({ supplements, doses, onChange, upperLimits }: {
                   const unit = iu ? "IU" : unitOf(n) === "µg" ? "µg (mcg)" : unitOf(n);
                   return (
                     <label key={`${n}-${iu}`} className="field" style={{ fontSize: 13 }}>{NUTRIENT_LABEL[n]} ({unit})
-                      <input className="input" type="number" inputMode="decimal" min={0} step="any" defaultValue={iu ? Math.round(v * IU_PER_UG_VIT_D) : v}
-                        onBlur={(e) => { const x = Number(e.target.value); setDose(kind, n, e.target.value === "" || !Number.isFinite(x) || x < 0 ? undefined : iu ? x / IU_PER_UG_VIT_D : x); }} />
+                      <DoseInput value={iu ? Math.round(v * IU_PER_UG_VIT_D) : v} onCommit={(x) => setDose(kind, n, x === undefined ? undefined : iu ? x / IU_PER_UG_VIT_D : x)} />
                       {n === "vit_d_ug" && (
                         <button type="button" className="link-btn" style={{ alignSelf: "flex-start", fontSize: 12 }} onClick={() => setVitDUnit(vitDUnit === "iu" ? "ug" : "iu")}>Enter in {vitDUnit === "iu" ? "µg (mcg)" : "IU"} instead</button>
                       )}
@@ -73,4 +73,21 @@ export function SupplementDoses({ supplements, doses, onChange, upperLimits }: {
       })}
     </div>
   );
+}
+
+/**
+ * One dose amount. Saved when the person leaves the field or presses Enter (each change can rebuild the plan), and an
+ * emptied field goes back to the typical label dose.
+ */
+function DoseInput({ value, onCommit }: { value: number; onCommit: (v: number | undefined) => void }) {
+  const entry = useRef<number | undefined>(value);
+  const [shown, setShown] = useState(0); // bumped to redraw the typical dose after the field is emptied
+  useEffect(() => { entry.current = value; }, [value, shown]);
+  const commit = () => {
+    if (entry.current === undefined) {
+      onCommit(undefined);
+      setShown((n) => n + 1);
+    } else if (entry.current !== value) onCommit(entry.current);
+  };
+  return <NumberField key={shown} className="input" decimals={2} value={value} onValue={(v) => (entry.current = v)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
 }

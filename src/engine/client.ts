@@ -23,6 +23,20 @@ let running = false;
 const whyNotWaiters = new Map<number, (r: WhyNot) => void>();
 let onEvent: ((e: WorkerEvent) => void) | null = null;
 
+/**
+ * Reproducible solving, opt-in: localStorage "kirby.solver" = "reproducible" caps solver work instead of time, so the
+ * same answers give the same plan on any machine, however busy. It's slower, so real use keeps the time limits; E2E
+ * tests that compare two plans turn it on (a loaded test machine otherwise cuts searches short at random).
+ */
+export const SOLVER_KEY = "kirby.solver";
+function reproducible(): boolean {
+  try {
+    return localStorage.getItem(SOLVER_KEY) === "reproducible";
+  } catch {
+    return false;
+  }
+}
+
 const spawn = () => new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 
 function getPlanWorker(): Worker {
@@ -78,7 +92,7 @@ export function requestPlan(profile: Profile, userPrices: UserPriceSource[], var
   const id = ++seq;
   latestPlan = id;
   running = true;
-  getPlanWorker().postMessage({ kind: "plan", requestId: id, profile, userPrices, ...(vary ? { vary } : {}) });
+  getPlanWorker().postMessage({ kind: "plan", requestId: id, profile, userPrices, ...(vary ? { vary } : {}), ...(reproducible() ? { reproducible: true } : {}) });
   return id;
 }
 
@@ -86,6 +100,6 @@ export function requestWhyNot(profile: Profile, userPrices: UserPriceSource[], f
   const id = ++seq;
   return new Promise((resolve) => {
     whyNotWaiters.set(id, resolve);
-    getWhyWorker().postMessage({ kind: "whyNot", requestId: id, profile, userPrices, foodId, ...(vary ? { vary } : {}) });
+    getWhyWorker().postMessage({ kind: "whyNot", requestId: id, profile, userPrices, foodId, ...(vary ? { vary } : {}), ...(reproducible() ? { reproducible: true } : {}) });
   });
 }

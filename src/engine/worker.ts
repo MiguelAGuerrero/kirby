@@ -15,8 +15,11 @@ import type { Profile, UserPriceSource } from "./types";
 import type { PlanRequest } from "./optimize";
 
 export type WorkerRequest =
-  | { kind: "plan"; requestId: number; profile: Profile; userPrices: UserPriceSource[]; vary?: PlanRequest["vary"] }
-  | { kind: "whyNot"; requestId: number; profile: Profile; userPrices: UserPriceSource[]; foodId: string; vary?: PlanRequest["vary"] };
+  | { kind: "plan"; requestId: number; profile: Profile; userPrices: UserPriceSource[]; vary?: PlanRequest["vary"]; reproducible?: boolean }
+  | { kind: "whyNot"; requestId: number; profile: Profile; userPrices: UserPriceSource[]; foodId: string; vary?: PlanRequest["vary"]; reproducible?: boolean };
+
+/** Node caps for reproducible solves (see client.ts); the same caps the matrix build uses. */
+const REPRODUCIBLE: PlanRequest["workLimit"] = { nodes: 2, backstopSec: 60 };
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -31,7 +34,7 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
     const scale = targets.household?.scale ?? 1;
     const perPerson = templateFor(data.reference.patterns, { eatingPattern: msg.profile.eatingPattern, kcal: targets.kcalBasket / scale, carbShare: msg.profile.macro.carbShareOfRemainder });
     const template = scale !== 1 ? { ...perPerson, daily: Object.fromEntries(Object.entries(perPerson.daily).map(([g, v]) => [g, (v ?? 0) * scale])) } : perPerson;
-    const req: PlanRequest = { profile: msg.profile, foods: data.foods, dri: data.reference.dri, userPrices: msg.userPrices, template, targets, timeLimitSec: 6, ...(msg.vary ? { vary: msg.vary } : {}) };
+    const req: PlanRequest = { profile: msg.profile, foods: data.foods, dri: data.reference.dri, userPrices: msg.userPrices, template, targets, ...(msg.reproducible ? { workLimit: REPRODUCIBLE } : { timeLimitSec: 6 }), ...(msg.vary ? { vary: msg.vary } : {}) };
     if (msg.kind === "whyNot") {
       const first = await firstResult(req, data.matrix);
       ctx.postMessage({ kind: "whyNot", requestId: msg.requestId, result: await whyNot(msg.foodId, req, first.blueprint) });

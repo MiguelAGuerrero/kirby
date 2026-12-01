@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { FoodGroup, NutrientId } from "../data/schema";
 import { EvidencePips, Icon, MacroBar, PriceDot, RangeBar, Ring, SegmentedRing, SeverityMarker, Sheet } from "../components/visuals";
+import { NumberField } from "../components/NumberField";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
 import type { CoverageRow } from "../engine/types";
 import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
@@ -415,13 +416,13 @@ function Adjust({ onClose }: { onClose: () => void }) {
         </details>
       )}
       <div className="grid2">
-        <OverrideField label={household ? "Your calories / day" : "Calories / day"} value={p.overrides?.kcal} computed={t.kcalTotal} min={1000} max={6000} onCommit={(v) => upd({ overrides: { ...p.overrides, kcal: v } })} />
-        <OverrideField label={household ? "Your protein g / day" : "Protein g / day"} value={p.overrides?.proteinGPerDay} computed={t.proteinG} min={20} max={400} onCommit={(v) => upd({ overrides: { ...p.overrides, proteinGPerDay: v } })} />
+        <OverrideField label={household ? "Your calories / day" : "Calories / day"} value={p.overrides?.kcal} computed={t.kcalTotal} min={1000} max={6000} unit="kcal" onCommit={(v) => upd({ overrides: { ...p.overrides, kcal: v } })} />
+        <OverrideField label={household ? "Your protein g / day" : "Protein g / day"} value={p.overrides?.proteinGPerDay} computed={t.proteinG} min={20} max={400} unit="g" onCommit={(v) => upd({ overrides: { ...p.overrides, proteinGPerDay: v } })} />
       </div>
       {(p.overrides?.kcal || p.overrides?.proteinGPerDay) && <button type="button" className="link-btn" onClick={() => upd({ overrides: { ...p.overrides, kcal: undefined, proteinGPerDay: undefined } })}>Use calculated targets</button>}
       <span className="xsmall muted">{(t.proteinG / p.weightKg).toFixed(1)} g/kg · {(t.proteinG / (p.weightKg * 2.20462)).toFixed(2)} g/lb</span>
       <label className="field">Calories from outside this list (meals out, shakes) per day
-        <OverrideInput value={p.kcalOutsideBasket || undefined} placeholder="0" min={0} max={3000} label="Calories from outside this list" onCommit={(v) => upd({ kcalOutsideBasket: v ?? 0 })} />
+        <OverrideInput value={p.kcalOutsideBasket || undefined} placeholder="0" min={0} max={3000} unit="kcal" label="Calories from outside this list" onCommit={(v) => upd({ kcalOutsideBasket: v ?? 0 })} />
       </label>
       <label className="stack" style={{ gap: 2 }}>
         <span className="between small"><span style={{ fontWeight: 500 }}>Carbs vs fat</span><span className="muted">{PRESETS.find((x) => x.id === p.macro.presetId)?.label}</span></span>
@@ -434,31 +435,36 @@ function Adjust({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Empty unless the user sets a value; the calculated value is the placeholder. Commits only real, in-range changes. */
-function OverrideInput({ value, placeholder, min, max, label, onCommit }: { value?: number; placeholder: string; min: number; max: number; label: string; onCommit: (v: number | undefined) => void }) {
-  const [text, setText] = useState(value !== undefined ? String(value) : "");
-  // Keep the field in sync when the value changes elsewhere, e.g. "Use calculated targets" (audit round 3, R6).
-  useEffect(() => setText(value !== undefined ? String(value) : ""), [value]);
+/**
+ * Empty unless the user sets a value; the calculated value is the placeholder. Each change rebuilds the plan, so the
+ * entry is saved when the person leaves the field or presses Enter, not per keystroke. An out-of-range entry is
+ * explained and not saved; it is never clamped to a different number than the one typed.
+ */
+function OverrideInput({ value, placeholder, min, max, unit, label, onCommit }: { value?: number; placeholder: string; min: number; max: number; unit: string; label: string; onCommit: (v: number | undefined) => void }) {
+  const [entry, setEntry] = useState<number | undefined>(value);
+  const [bad, setBad] = useState(false);
+  // Outside changes ("Use calculated targets") replace the entry.
+  useEffect(() => { setEntry(value); setBad(false); }, [value]);
+  const errId = useId();
   const commit = () => {
-    const trimmed = text.trim();
-    if (trimmed === "") {
-      if (value !== undefined) onCommit(undefined);
-      return;
-    }
-    const v = Math.round(Number(trimmed));
-    if (!Number.isFinite(v)) return setText(value !== undefined ? String(value) : "");
-    const clamped = Math.min(max, Math.max(min, v));
-    setText(String(clamped));
-    if (clamped !== value) onCommit(clamped);
+    if (entry === undefined) return value !== undefined && onCommit(undefined);
+    if (entry < min || entry > max) return setBad(true);
+    if (entry !== value) onCommit(entry);
   };
-  return <input className="input" type="number" inputMode="numeric" aria-label={label} min={min} max={max} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
+  return (
+    <>
+      <NumberField className="input" aria-label={label} placeholder={placeholder} value={value} onValue={(v) => { setEntry(v); if (bad && (v === undefined || (v >= min && v <= max))) setBad(false); }}
+        onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} aria-invalid={bad || undefined} aria-describedby={bad ? errId : undefined} />
+      {bad && <span id={errId} className="error" role="alert">Enter {min.toLocaleString("en-US")}–{max.toLocaleString("en-US")} {unit}, or leave it empty.</span>}
+    </>
+  );
 }
 
-function OverrideField({ label, value, computed, min, max, onCommit }: { label: string; value?: number; computed: number; min: number; max: number; onCommit: (v: number | undefined) => void }) {
+function OverrideField({ label, value, computed, min, max, unit, onCommit }: { label: string; value?: number; computed: number; min: number; max: number; unit: string; onCommit: (v: number | undefined) => void }) {
   return (
     <label className="field">
       {label}
-      <OverrideInput value={value} placeholder={String(computed)} min={min} max={max} label={label} onCommit={onCommit} />
+      <OverrideInput value={value} placeholder={String(computed)} min={min} max={max} unit={unit} label={label} onCommit={onCommit} />
     </label>
   );
 }

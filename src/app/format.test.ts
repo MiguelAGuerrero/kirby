@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysSince, defaultPriceLabel, defaultSourcesLabel, exclusionReason, isoDay, matchesFood, monthYear, parsePrice, swapBasis, swapDelta, unitPrices } from "./format";
+import { daysSince, defaultPriceLabel, defaultSourcesLabel, exclusionReason, isoDay, matchesFood, monthYear, parsePrice, proteinRate, swapBasis, swapDelta, unitPrices } from "./format";
 import foodsFile from "../../public/data/foods.v1.json";
 import { defaultProfile } from "../engine/targets";
 import type { Food } from "../data/schema";
@@ -75,5 +75,13 @@ describe("food facts", () => {
     expect(exclusionReason(p, food("peanut-butter"))?.text).toBe("Your allergy");
     expect(exclusionReason(p, food("lentils-dry"))).toBeNull();
     if (foods.some((f) => f.id === "oats")) expect(exclusionReason(p, food("oats"))?.kind).toBe("banned");
+  });
+});
+
+describe("proteinRate", () => {
+  it("uses the person's chosen units", () => {
+    expect(proteinRate(0.8, "metric")).toBe("0.8 g/kg");
+    expect(proteinRate(0.8, "us")).toBe("0.36 g/lb");
+    expect(proteinRate(1.6, "us")).toBe("0.73 g/lb");
   });
 });

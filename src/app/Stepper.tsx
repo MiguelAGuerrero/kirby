@@ -6,7 +6,7 @@ import { NumberField } from "../components/NumberField";
 import { computeTargets, defaultProfile, personTargets, PROTEIN_G_PER_KG } from "../engine/targets";
 import type { BudgetMode, MacroPresetId, Profile, ProteinLevel, SupplementKind } from "../engine/types";
 import { useKirby } from "../store/store";
-import { kg2lb, lb2kg } from "./format";
+import { kg2lb, lb2kg, proteinRate } from "./format";
 import { go } from "./router";
 import { HouseholdEditor, ShoppingFields } from "./Household";
 import { DEFAULT_SHOPPING } from "../engine/storage";
@@ -375,7 +375,7 @@ function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeT
       <div className="panel stack" style={{ gap: 12 }}>
         <div className="grid2">
           <div className="stack" style={{ gap: 2 }}><span className="num" style={{ fontSize: 26, fontWeight: 700 }}>{t.kcalTotal.toLocaleString("en-US")}</span><span className="small muted">kcal / day</span></div>
-          <div className="stack" style={{ gap: 2 }}><span className="num" style={{ fontSize: 26, fontWeight: 700 }}>{t.proteinG} g</span><span className="small muted">protein · {(t.proteinG / toProfile(d).weightKg).toFixed(1)} g/kg</span></div>
+          <div className="stack" style={{ gap: 2 }}><span className="num" style={{ fontSize: 26, fontWeight: 700 }}>{t.proteinG} g</span><span className="small muted">protein · {proteinRate(t.proteinG / toProfile(d).weightKg, d.units)}</span></div>
         </div>
         {editing && (
           <div className="grid2">
@@ -421,10 +421,10 @@ function StepEat({ d, set, dri }: StepProps & { dri: Parameters<typeof computeTa
         <span className="field">Protein</span>
         {d.managesCondition ? (
           // Scope mode uses the RDA unless a clinician-set target is entered (SPEC §2.1; journey audit P0).
-          <p className="small" style={{ color: "var(--text-2)" }}>Standard (0.8 g/kg), because you manage a health condition. If your clinician gave you a protein target, enter it below.</p>
+          <p className="small" style={{ color: "var(--text-2)" }}>Standard ({proteinRate(0.8, d.units)}), because you manage a health condition. If your clinician gave you a protein target, enter it below.</p>
         ) : (
           <Seg label="Protein level" value={d.overrides?.proteinGPerDay ? ("custom" as ProteinLevel) : d.proteinLevel} onChange={(v) => set({ proteinLevel: v, overrides: { ...d.overrides, proteinGPerDay: undefined } })}
-            options={levels.map((l) => ({ value: l.id, label: <span className="stack" style={{ gap: 1, alignItems: "center" }}><span style={{ fontSize: 13 }}>{l.label}</span><span className="xsmall">{PROTEIN_G_PER_KG[l.id]} g/kg · {(PROTEIN_G_PER_KG[l.id] / 2.20462).toFixed(2)} g/lb</span></span> }))} />
+            options={levels.map((l) => ({ value: l.id, label: <span className="stack" style={{ gap: 1, alignItems: "center" }}><span style={{ fontSize: 13 }}>{l.label}</span><span className="xsmall">{proteinRate(PROTEIN_G_PER_KG[l.id], d.units)}</span></span> }))} />
         )}
         <RangedTarget label="Or a fixed amount (g/day)" style={{ fontSize: 14 }} min={20} max={400} unit="g" placeholder="Optional" value={d.overrides?.proteinGPerDay} onValue={(v) => set({ overrides: { ...d.overrides, proteinGPerDay: v } })}
           hint={d.overrides?.proteinGPerDay ? "Custom target in use. Choosing a level above replaces it." : "Optional · 20–400 g"} />

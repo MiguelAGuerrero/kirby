@@ -5,6 +5,9 @@ import type { Profile } from "../engine/types";
 export const money = (v: number) => `$${(Math.round(v * 100) / 100).toFixed(2)}`;
 export const kg2lb = (kg: number) => kg * 2.20462;
 export const lb2kg = (lb: number) => lb / 2.20462;
+/** Protein per body weight in the units the person chose: g/lb for "lb · ft", g/kg for "kg · cm". */
+export const proteinRate = (gPerKg: number, units: "us" | "metric") =>
+  units === "metric" ? `${gPerKg.toFixed(1)} g/kg` : `${(gPerKg / 2.20462).toFixed(2)} g/lb`;
 export const PERIOD_LABEL = { weekly: "week", biweekly: "2 weeks", monthly: "month" } as const;
 export const shortName = (name: string) => name.split(",")[0]!;
 

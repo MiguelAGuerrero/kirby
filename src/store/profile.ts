@@ -47,6 +47,7 @@ const ProfileFieldsZ = z.object({
   sex: z.enum(["female", "male"]),
   heightCm: num(90, 250),
   weightKg: num(25, 350),
+  units: z.enum(["us", "metric"]),
   activity: z.enum(["sedentary", "light", "moderate", "very", "extra"]),
   trainingHoursPerWeek: num(0, 60).optional(),
   lifeStage: z.enum(["none", "pregnant", "breastfeeding"]),

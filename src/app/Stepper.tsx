@@ -85,13 +85,25 @@ function Progress({ step }: { step: number }) {
 }
 
 function toProfile(d: Draft): Profile {
-  const { activitySet: _a, sexSet: _s, units: _u, heightFt, heightIn, weightLb, ...p } = d;
+  const { activitySet: _a, sexSet: _s, heightFt, heightIn, weightLb, ...p } = d;
   return { ...p, heightCm: Math.round((heightFt * 12 + heightIn) * 2.54), weightKg: Math.round(lb2kg(weightLb) * 10) / 10, goal: p.lifeStage !== "none" && p.goal === "lose" ? "maintain" : p.goal };
 }
 
+/** Whole feet and inches, carrying a rounded 12 in into the feet (5 ft 11.6 in reads 6 ft 0 in, not 5 ft 12 in).
+ *  Switching from cm only applies this in that case, so other heights keep their exact value and read back the same cm. */
+function usHeight(totalInches: number): { heightFt: number; heightIn: number } {
+  const ft = Math.floor(totalInches / 12), inch = Math.round(totalInches - ft * 12);
+  return inch === 12 ? { heightFt: ft + 1, heightIn: 0 } : { heightFt: ft, heightIn: inch };
+}
+
 function fromProfile(p: Profile): Draft {
+  const units = p.units ?? "us";
   const inches = p.heightCm / 2.54;
-  return { ...p, activitySet: true, sexSet: true, units: "us", heightFt: Math.floor(inches / 12), heightIn: Math.round(inches % 12), weightLb: Math.round(kg2lb(p.weightKg)) };
+  // Metric keeps the exact conversion so the saved kg and cm read back unchanged; lb · ft shows whole numbers.
+  const size = units === "metric"
+    ? { heightFt: Math.floor(inches / 12), heightIn: inches % 12, weightLb: kg2lb(p.weightKg) }
+    : { ...usHeight(inches), weightLb: Math.round(kg2lb(p.weightKg)) };
+  return { ...p, activitySet: true, sexSet: true, units, ...size };
 }
 
 export function Stepper({ step }: { step: number }) {
@@ -184,10 +196,17 @@ function step1Errors(d: Draft): Partial<Record<Step1Field, string>> {
   const e: Partial<Record<Step1Field, string>> = {};
   if (!(d.ageYears > 0)) e.age = "Enter your age.";
   else if (d.ageYears > 120) e.age = "Enter an age of 120 or less.";
-  if (!(d.weightLb >= 60 && d.weightLb <= 700)) e.weight = d.units === "metric" ? "Enter a weight between 27 and 318 kg." : "Enter a weight between 60 and 700 lb.";
+  // Ranges are checked in the units shown, so the numbers in each message are exactly the ones accepted.
   const inches = d.heightFt * 12 + d.heightIn;
-  if (d.units === "us" && d.heightIn >= 12) e.height = "Enter inches from 0 to 11.";
-  else if (!(inches >= 36 && inches <= 96 && d.heightIn >= 0)) e.height = d.units === "metric" ? "Enter a height between 91 and 244 cm." : "Enter a height between 3 ft and 8 ft.";
+  if (d.units === "metric") {
+    const kg = round1(lb2kg(d.weightLb)), cm = Math.round(inches * 2.54);
+    if (!(kg >= 27 && kg <= 318)) e.weight = "Enter a weight between 27 and 318 kg.";
+    if (!(cm >= 91 && cm <= 244)) e.height = "Enter a height between 91 and 244 cm.";
+  } else {
+    if (!(d.weightLb >= 60 && d.weightLb <= 700)) e.weight = "Enter a weight between 60 and 700 lb.";
+    if (d.heightIn >= 12) e.height = "Enter inches from 0 to 11.";
+    else if (!(inches >= 36 && inches <= 96 && d.heightIn >= 0)) e.height = "Enter a height between 3 ft and 8 ft.";
+  }
   if (!d.sexSet) e.sex = "Choose one to continue.";
   if (!d.activitySet) e.activity = "Choose an activity level to continue.";
   return e;
@@ -228,7 +247,7 @@ function StepAbout({ d, set, errors: all, submitted }: StepProps & { errors: Par
   return (
     <>
       <h1 id="step-title" tabIndex={-1}>About you</h1>
-      <Seg label="Units" value={d.units} options={[{ value: "us", label: "lb · ft" }, { value: "metric", label: "kg · cm" }]} onChange={(v) => set({ units: v })} />
+      <Seg label="Units" value={d.units} options={[{ value: "us", label: "lb · ft" }, { value: "metric", label: "kg · cm" }]} onChange={(v) => set({ units: v, ...(v === "us" && Math.round(d.heightIn) === 12 ? usHeight(d.heightFt * 12 + d.heightIn) : {}) })} />
       <div className="grid2">
         {/* Errors sit outside the <label> so they don't become part of the field's name; aria-describedby links them. */}
         <div className="stack" style={{ gap: 4 }}>

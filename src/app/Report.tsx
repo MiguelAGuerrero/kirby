@@ -6,7 +6,7 @@ import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
 import type { CoverageRow } from "../engine/types";
 import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
-import { defaultSourcesLabel, money, PERIOD_LABEL, shortName, sourceLine } from "./format";
+import { defaultSourcesLabel, money, PERIOD_LABEL, proteinRate, shortName, sourceLine } from "./format";
 import { BudgetModeChoice, PlantsGoalToggle, PRESETS } from "./Stepper";
 import { StorageWarning } from "./Settings";
 import { personTargets } from "../engine/targets";
@@ -300,7 +300,7 @@ export function Report() {
                     <span aria-hidden="true" style={{ display: "block", height: 6, borderRadius: 3, background: "var(--surface)" }}><span style={{ display: "block", height: 6, borderRadius: 3, width: `${Math.max(4, (100 * c.perWeek) / costs[0]!.perWeek)}%`, background: "var(--accent)" }} /></span>
                   </div>
                 ))}
-                <span className="xsmall muted">How much cheaper the lowest-cost diet from your allowed foods would be without each target. Protein compares your level with the RDA (0.8 g/kg).</span>
+                <span className="xsmall muted">How much cheaper the lowest-cost diet from your allowed foods would be without each target. Protein compares your level with the RDA ({proteinRate(0.8, profile.units ?? "us")}).</span>
               </div>
             )}
             <button type="button" className="row" aria-expanded={metOpen} onClick={() => setMetOpen(!metOpen)} style={{ minHeight: 52, padding: "0 14px", border: 0, borderRadius: 12, background: "var(--surface)", cursor: "pointer" }}>
@@ -420,7 +420,7 @@ function Adjust({ onClose }: { onClose: () => void }) {
         <OverrideField label={household ? "Your protein g / day" : "Protein g / day"} value={p.overrides?.proteinGPerDay} computed={t.proteinG} min={20} max={400} unit="g" onCommit={(v) => upd({ overrides: { ...p.overrides, proteinGPerDay: v } })} />
       </div>
       {(p.overrides?.kcal || p.overrides?.proteinGPerDay) && <button type="button" className="link-btn" onClick={() => upd({ overrides: { ...p.overrides, kcal: undefined, proteinGPerDay: undefined } })}>Use calculated targets</button>}
-      <span className="xsmall muted">{(t.proteinG / p.weightKg).toFixed(1)} g/kg · {(t.proteinG / (p.weightKg * 2.20462)).toFixed(2)} g/lb</span>
+      <span className="xsmall muted">{proteinRate(t.proteinG / p.weightKg, p.units ?? "us")}</span>
       <label className="field">Calories from outside this list (meals out, shakes) per day
         <OverrideInput value={p.kcalOutsideBasket || undefined} placeholder="0" min={0} max={3000} unit="kcal" label="Calories from outside this list" onCommit={(v) => upd({ kcalOutsideBasket: v ?? 0 })} />
       </label>

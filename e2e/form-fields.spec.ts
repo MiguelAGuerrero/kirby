@@ -130,6 +130,47 @@ test.describe("number fields keep what's typed (regressions)", () => {
     await expect(page.getByLabel("Weight in kilograms")).toHaveValue("75.5");
   });
 
+  test("a height that rounds to 12 inches carries into the feet (182 cm reads 6 ft 0 in)", async ({ page }) => {
+    await step(page, 1, "About you");
+    await units(page, "kg · cm");
+    await page.getByLabel("Height in centimeters").pressSequentially("182");
+    await units(page, "lb · ft");
+    await expect(page.getByLabel("Height, feet")).toHaveValue("6");
+    await expect(page.getByLabel("Height, inches")).toHaveValue("");
+  });
+
+  test("kg · cm accepts exactly the range its messages state", async ({ page }) => {
+    await step(page, 1, "About you");
+    await units(page, "kg · cm");
+    const kg = page.getByLabel("Weight in kilograms"), cm = page.getByLabel("Height in centimeters");
+    await kg.pressSequentially("27");
+    await cm.pressSequentially("91");
+    await page.getByLabel("Age", { exact: true }).click();
+    await expect(page.getByText(/Enter a weight between/)).toHaveCount(0);
+    await expect(page.getByText(/Enter a height between/)).toHaveCount(0);
+    await kg.fill("26");
+    await cm.fill("90");
+    await page.getByLabel("Age", { exact: true }).click();
+    await expect(page.getByText("Enter a weight between 27 and 318 kg.")).toBeVisible();
+    await expect(page.getByText("Enter a height between 91 and 244 cm.")).toBeVisible();
+  });
+
+  test("protein per body weight follows the chosen units", async ({ page }) => {
+    await step(page, 1, "About you");
+    await units(page, "kg · cm");
+    await page.getByLabel("Age", { exact: true }).pressSequentially("30");
+    await page.getByLabel("Weight in kilograms").pressSequentially("80");
+    await page.getByLabel("Height in centimeters").pressSequentially("180");
+    await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Male", exact: true }).click();
+    await page.getByLabel("Activity").selectOption({ label: "Mostly sitting" });
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText(/^protein · [\d.]+ g\/kg$/)).toBeVisible();
+    await page.getByRole("link", { name: "Back" }).click();
+    await units(page, "lb · ft");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText(/^protein · [\d.]+ g\/lb$/)).toBeVisible();
+  });
+
   test("custom targets can be typed digit by digit, and out-of-range entries say so", async ({ page }) => {
     await step(page, 2, "Your goal");
     await page.getByRole("button", { name: "Edit targets" }).click();

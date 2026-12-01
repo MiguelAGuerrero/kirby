@@ -80,3 +80,11 @@ describe("v2 profile fields", () => {
     expect(sanitizeProfile({ ...old, budgetMode: "usual" })!.budgetMode).toBe("balanced"); // v0.5 "More usual basket"
   });
 });
+
+describe("units", () => {
+  it("keeps the units chosen on step 1, and older profiles without them read as lb · ft", () => {
+    expect(sanitizeProfile({ ...defaultProfile(), units: "metric" })!.units).toBe("metric");
+    expect(sanitizeProfile({ ...defaultProfile(), units: "stone" })!.units).toBeUndefined();
+    expect(sanitizeProfile(defaultProfile())!.units).toBeUndefined();
+  });
+});

@@ -12,6 +12,8 @@ export interface Profile {
   sex: "female" | "male";
   heightCm: number;
   weightKg: number;
+  /** Units the person chose on step 1; display only (the engine works in kg and cm). Missing means "us". */
+  units?: "us" | "metric";
   activity: "sedentary" | "light" | "moderate" | "very" | "extra";
   trainingHoursPerWeek?: number;
   lifeStage: "none" | "pregnant" | "breastfeeding";

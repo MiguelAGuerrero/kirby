@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { ALLERGENS, type Allergen } from "../data/schema";
 import { Icon, MacroBar, Seg } from "../components/visuals";
 import { NumberField } from "../components/NumberField";
-import { computeTargets, defaultProfile, personTargets, PROTEIN_G_PER_KG } from "../engine/targets";
+import { computeTargets, defaultProfile, personTargets, PROTEIN_G_PER_KG, suggestedProteinLevel } from "../engine/targets";
 import type { BudgetMode, MacroPresetId, Profile, ProteinLevel, SupplementKind } from "../engine/types";
 import { useKirby } from "../store/store";
 import { kg2lb, lb2kg, proteinRate } from "./format";
@@ -298,7 +298,7 @@ function StepAbout({ d, set, errors: all, submitted }: StepProps & { errors: Par
       {female && (
         <div className="stack" style={{ gap: 6 }}>
           <span className="field">Pregnant or breastfeeding?</span>
-          <Seg label="Life stage" value={d.lifeStage} options={[{ value: "none", label: "Neither" }, { value: "pregnant", label: "Pregnant" }, { value: "breastfeeding", label: "Nursing" }]} onChange={(v) => set({ lifeStage: v, trimester: v === "pregnant" ? d.trimester ?? 2 : undefined, ...(v !== "none" && d.goal === "lose" ? { goal: "maintain" as const } : {}) })} />
+          <Seg label="Life stage" value={d.lifeStage} options={[{ value: "none", label: "Neither" }, { value: "pregnant", label: "Pregnant" }, { value: "breastfeeding", label: "Nursing" }]} onChange={(v) => set({ lifeStage: v, trimester: v === "pregnant" ? d.trimester ?? 2 : undefined, ...(v !== "none" && d.goal === "lose" ? { goal: "maintain" as const, proteinLevel: suggestedProteinLevel("maintain", d.training) } : {}) })} />
           {d.lifeStage === "pregnant" && (
             <Seg label="Trimester" value={String(d.trimester ?? 2) as "1" | "2" | "3"} options={[{ value: "1", label: "1st tri." }, { value: "2", label: "2nd tri." }, { value: "3", label: "3rd tri." }]} onChange={(v) => set({ trimester: Number(v) as 1 | 2 | 3 })} />
           )}
@@ -377,7 +377,7 @@ function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeT
       <h1 id="step-title" tabIndex={-1}>Your goal</h1>
       <div className="stack" role="group" aria-label="Goal">
         {goals.map((g) => (
-          <button key={g.id} type="button" className="choice" aria-pressed={d.goal === g.id} onClick={() => set({ goal: g.id })}>
+          <button key={g.id} type="button" className="choice" aria-pressed={d.goal === g.id} onClick={() => set({ goal: g.id, proteinLevel: suggestedProteinLevel(g.id, d.training) })}>
             <span style={{ fontSize: 16, fontWeight: 600 }}>{g.label}</span>
             {d.goal === g.id ? <Icon name="check" color="#1E6B45" /> : <span className="small muted">{g.note}</span>}
           </button>
@@ -385,7 +385,7 @@ function StepGoal({ d, set, dri }: StepProps & { dri: Parameters<typeof computeT
       </div>
       <div className="stack" style={{ gap: 6 }}>
         <span className="field">Training</span>
-        <Seg label="Training" value={d.training} options={[{ value: "none", label: "None" }, { value: "endurance", label: "Cardio" }, { value: "strength", label: "Strength" }, { value: "mixed", label: "Mixed" }]} onChange={(v) => set({ training: v, proteinLevel: v === "none" ? "standard" : v === "endurance" ? "active" : "high" })} />
+        <Seg label="Training" value={d.training} options={[{ value: "none", label: "None" }, { value: "endurance", label: "Cardio" }, { value: "strength", label: "Strength" }, { value: "mixed", label: "Mixed" }]} onChange={(v) => set({ training: v, proteinLevel: suggestedProteinLevel(d.goal, v) })} />
         {(d.training === "endurance" || d.training === "mixed") && (
           <RangedTarget label="Training hours per week" hint="Optional · up to 30. Training energy is added on top of your activity level." min={0} max={30} unit="hours" decimals={1} placeholder="Hours"
             value={d.trainingHoursPerWeek} onValue={(v) => set({ trainingHoursPerWeek: v })} />

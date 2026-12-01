@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeTargets, driGroupFor, defaultProfile } from "./targets";
+import { computeTargets, driGroupFor, defaultProfile, suggestedProteinLevel } from "./targets";
 import type { DriRow } from "../data/schema";
 
 const prov = { sourceId: "test", edition: "t", locator: "t", retrievedAt: "2026-11-27", rawChecksum: "x", status: "verified" as const };
@@ -167,5 +167,16 @@ describe("micronutrients", () => {
   });
   it("scales targets to the planning period", () => {
     expect(computeTargets({ ...lifter, budget: { amount: 240, period: "monthly" } }, dri).weeks).toBe(4);
+  });
+});
+
+describe("suggested protein level", () => {
+  it("takes the higher of the goal and training suggestions", () => {
+    const table = (["lose", "maintain", "gain"] as const).map((g) => (["none", "endurance", "strength", "mixed"] as const).map((t) => suggestedProteinLevel(g, t)));
+    expect(table).toEqual([
+      ["active", "active", "high", "high"],
+      ["standard", "active", "high", "high"],
+      ["high", "high", "high", "high"],
+    ]);
   });
 });

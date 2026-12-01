@@ -98,7 +98,7 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 ### 2.1 Stepper: "What do you want?"
 Every step has defaults, so the user can skip ahead. Each step should fit on one phone screen.
 - The stepper starts on a **welcome screen with a sample blueprint**: the 2,000 kcal omnivore Balanced cell from the matrix (§5.8). The user sees what they'll get, a basket of foods rather than recipes, before answering any questions.
-- **Defaults are neutral, not gym-first.** Activity has no preselected value; it's a required tap. Training defaults to "None". The protein level default follows from training (§5.1).
+- **Defaults are neutral, not gym-first.** Activity has no preselected value; it's a required tap. Training defaults to "None". The protein level default follows from training and goal, whichever suggests more (§5.1).
 
 | # | Step | Inputs | Notes |
 |---|---|---|---|
@@ -485,7 +485,7 @@ User data (Profile, UserPriceSource[], locks/bans, saved blueprints) lives in In
 | Target | Default rule | Source |
 |---|---|---|
 | Energy | Mifflin-St Jeor BMR × activity factor; lose −15%, gain +10% (editable); pregnancy +340 kcal in the 2nd trimester, +452 in the 3rd. **Endurance or mixed training:** activity factor for non-exercise activity, plus exercise energy from weekly training hours (MET-based estimate). **The basket's energy target = total − `kcalOutsideBasket`**; nutrients from outside the basket are not counted (conservative) | Mifflin et al. 1990; National Academies DRI (energy); Compendium of Physical Activities (verify edition) |
-| Protein | Levels: Standard 0.8 g/kg (RDA; default when training is "None") · Active 1.4 (default for endurance) · High 1.6 (default for strength or mixed) · Very high 2.0–2.2. Or a fixed g/day override. Shown in g/kg and g/lb. Scope mode: Standard unless overridden | National Academies DRI; ISSN position stand (Jäger et al. 2017; 1.4–2.0 g/kg); Morton et al. 2018 meta-analysis |
+| Protein | Levels: Standard 0.8 g/kg (RDA; default when training is "None" and the goal is Maintain) · Active 1.4 (default for endurance, and at least this when losing fat) · High 1.6 (default for strength or mixed, and at least this when building muscle) · Very high 2.0–2.2. The default is the higher of the training and goal suggestions; the person can pick another level. Or a fixed g/day override. Shown in g/kg and g/lb. Scope mode: Standard unless overridden | National Academies DRI; ISSN position stand (Jäger et al. 2017; 1.4–2.0 g/kg); Morton et al. 2018 meta-analysis |
 | Carbs / fat | Remaining calories split by preset + slider. Fat floor 20% of kcal. Info alert when outside the AMDR | National Academies AMDR |
 | Saturated fat | < 10% of kcal (soft, high weight) | Dietary Guidelines (2020–2025 and 2025–2030; cite the edition) |
 | Fiber | ≥ 14 g per 1,000 kcal | DRI (AI) / Dietary Guidelines |

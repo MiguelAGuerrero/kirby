@@ -165,6 +165,14 @@ test.describe("number fields keep what's typed (regressions)", () => {
     await page.getByLabel("Activity").selectOption({ label: "Mostly sitting" });
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByText(/^protein · [\d.]+ g\/kg$/)).toBeVisible();
+    // The goal moves the suggestion even with no training: building muscle → 1.6 g/kg, losing fat → 1.4 g/kg.
+    const goal = (name: string) => page.getByRole("group", { name: "Goal" }).getByRole("button", { name: new RegExp(name) }).click();
+    await goal("Build muscle");
+    await expect(page.getByText("protein · 1.6 g/kg")).toBeVisible();
+    await goal("Lose fat");
+    await expect(page.getByText("protein · 1.4 g/kg")).toBeVisible();
+    await goal("Maintain");
+    await expect(page.getByText("protein · 0.8 g/kg")).toBeVisible();
     await page.getByRole("link", { name: "Back" }).click();
     await units(page, "lb · ft");
     await page.getByRole("button", { name: "Continue" }).click();

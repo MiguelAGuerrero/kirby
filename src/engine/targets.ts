@@ -17,6 +17,19 @@ export const PROTEIN_G_PER_KG: Record<ProteinLevel, number> = {
   very_high: 2.0,
 };
 
+const LEVEL_ORDER: ProteinLevel[] = ["standard", "active", "high", "very_high"];
+/**
+ * The protein level the app suggests for a goal and training type: the higher of the two (SPEC §5.1).
+ * Training: none → Standard, cardio → Active, strength or mixed → High. Goal: building muscle → at least High
+ * (Morton et al. 2018: gains plateau near 1.6 g/kg); losing fat → at least Active, since more protein helps keep
+ * muscle in a calorie deficit (ISSN position stand, Jäger et al. 2017). The person can still pick another level.
+ */
+export function suggestedProteinLevel(goal: Profile["goal"], training: Profile["training"]): ProteinLevel {
+  const byTraining: ProteinLevel = training === "none" ? "standard" : training === "endurance" ? "active" : "high";
+  const byGoal: ProteinLevel = goal === "gain" ? "high" : goal === "lose" ? "active" : "standard";
+  return LEVEL_ORDER[Math.max(LEVEL_ORDER.indexOf(byTraining), LEVEL_ORDER.indexOf(byGoal))]!;
+}
+
 /** Approximate MET for endurance training sessions (Compendium of Physical Activities; verify edition). */
 const ENDURANCE_MET = 8;
 

@@ -932,6 +932,29 @@ Kirby used to mark a supplemented nutrient "covered" and stop counting it, becau
 - The quick first result can show a checkout above budget for a few seconds, until the refine replaces it.
 - User prices can't yet be entered for the extra sizes (the store sheet lists purchase units only).
 
+### 5.16 Pick your foods, and suggestions
+**Picks** (`profile.picks = { foodIds, only }`, screen `#/picks`):
+- You choose foods, grouped by meal section.
+- "Check my picks" builds the week from those foods alone. Each one is included (locked), and the matrix is skipped.
+- "Let Kirby choose" turns this off and keeps the picks for later.
+
+**Suggestions** (`src/engine/suggest.ts`, first version, scoped). They're never applied automatically; each says what it costs a week and, when the food is sold by the package, at checkout.
+
+| Kind | What | Where |
+|---|---|---|
+| cheaper | Same group and first kitchen role, same main nutrient (protein for meat, fish, eggs, beans and nuts; calcium for dairy; energy for starches) for ≥ $0.30 less a week. No swaps for vegetables or fruit; never liver. | Row ⓘ |
+| gap | For up to 3 short targets (furthest behind first), the cheapest food not in the week that closes each one. For uncovered meals, the cheapest food per portion in that role, so bulk staples like oats and rice win. | Round it out |
+| variety | One cheap plant with a new plant key, when the week has fewer than 15 plants | Round it out |
+| pairing | Vitamin C with plant iron (data/food-pairings.json boost-01, grade B): when plant foods supply ≥ 2 mg iron a day and nothing gives 25 mg vitamin C | Row ⓘ of the iron food |
+
+**Applying one:** in a picks-only week, a swap replaces the pick and an addition adds one. In Kirby's week, a swap bans the old food and locks the new one, and an addition locks the food in.
+
+**Display:**
+- The ⓘ is a quiet button beside a row's link. It opens the suggestions inline; no alert.
+- In a picks-only week, a "Your picks" panel says how many targets the picks meet and lists "Round it out".
+
+**Not yet:** more pairing rules from data/food-pairings.json; swaps for vegetables and fruit; a side panel layout.
+
 ## 6. Alerts: built-in nutrition knowledge
 
 Alerts are `Rule`s with `kind: "alert"`. They are evaluated after each solve against the profile and the blueprint. Each alert has a citation and, where possible, a one-tap action. Starter catalog for v1 (agents add more using the same format; every alert needs a verified citation):

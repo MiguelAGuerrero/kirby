@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { groceryNames, onboard, waitForPlan } from "./helpers";
+import { groceryNames, onboard, openAdjust, waitForPlan } from "./helpers";
 
 // Pick your foods (SPEC §5.16): a week from the picks alone, what's missing, and adding a suggestion.
 test.describe("pick your foods", () => {
   test("build from picks, see what they cover, add a suggestion", async ({ page }) => {
     await onboard(page, { budget: 60 });
-    await page.getByRole("link", { name: "Pick your own foods" }).click();
+    await (await openAdjust(page)).getByRole("link", { name: "Pick your own foods" }).click();
     await expect(page.getByRole("heading", { name: "Pick your foods" })).toBeVisible();
     // The picker starts from this week's foods: clear them, then pick five without a breakfast base or fish.
     const pressed = page.getByRole("button", { pressed: true });
@@ -18,16 +18,16 @@ test.describe("pick your foods", () => {
 
     const panel = page.getByRole("region", { name: "Your picks" });
     await expect(panel.getByText("Built from your 5 picks")).toBeVisible();
-    expect((await groceryNames(page)).length).toBe(5);
-    await expect(panel.getByText("Round it out")).toBeVisible();
-    // Adding the first whole-week suggestion makes it a sixth pick.
-    await panel.getByRole("button", { name: "Add to my picks" }).first().click();
+    // The picks leave a gap, so the one next step is an addition.
+    const next = page.getByRole("region", { name: "Next step" });
+    await next.getByRole("button", { name: "Add to my picks" }).first().click();
     await waitForPlan(page);
     await expect(panel.getByText("Built from your 6 picks")).toBeVisible();
     expect((await groceryNames(page)).length).toBe(6);
 
+    await page.getByRole("tab", { name: "Week" }).click();
     await panel.getByRole("button", { name: "Let Kirby choose instead" }).click();
     await waitForPlan(page);
-    await expect(page.getByRole("link", { name: "Pick your own foods" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Your picks" })).toHaveCount(0);
   });
 });

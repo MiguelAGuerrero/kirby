@@ -74,7 +74,7 @@ test.describe("onboarding", () => {
 
   test("finishing builds a week that persists after reload", async ({ page }) => {
     await onboard(page, { budget: 70 });
-    await expect(page.getByRole("img", { name: /targets met/ }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Nutrition" }).getByText(/targets met|Short on|Over a safe limit/)).toBeVisible();
     const before = await groceryNames(page);
     expect(before.length).toBeGreaterThanOrEqual(10);
     await page.reload();

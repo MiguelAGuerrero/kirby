@@ -76,6 +76,11 @@ export function suggest(p: Profile, foods: Food[], bp: Blueprint, userPrices: Us
     let best: { g: Food; delta: number } | null = null;
     for (const g of candidates) {
       if (g.group !== f.group || (f.kitchen && g.kitchen?.roles[0] !== f.kitchen.roles[0])) continue;
+      // Starches only swap within the same plant (whole-wheat pasta → pasta, never → rice): calories alone don't
+      // make two starches interchangeable on a plate.
+      if (n === "energy_kcal" && (!f.tags.plantKey || g.tags.plantKey !== f.tags.plantKey)) continue;
+      // Fish only swaps for fish: protein alone would trade away its omega-3 (sardines → chicken).
+      if (f.tags.allergens.includes("fish") !== g.tags.allergens.includes("fish")) continue;
       const b = g.per100g[n] / 100;
       // Within the food's own limits, and never organ meat as a stand-in (vitamin A, SPEC §6).
       if (!(b > 0) || g.tags.liver || amount / b > Math.min(g.caps.maxGPerDay * 7, g.caps.maxGPerWeek ?? Infinity)) continue;

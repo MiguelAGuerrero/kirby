@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { fillBody, groceryNames, onboard, waitForPlan } from "./helpers";
+import { fillBody, groceryNames, onboard, openAdjust, waitForPlan } from "./helpers";
 import { FEATURES } from "../src/features";
 
 test.describe("households, trips and Change it up", () => {
@@ -35,8 +35,9 @@ test.describe("households, trips and Change it up", () => {
 
   test("shopping twice a week splits fresh food and shows what to eat first", async ({ page }) => {
     await onboard(page, { budget: 70, trips: 2 });
+    await page.getByRole("tab", { name: "Shop" }).click();
     await expect(page.getByText(/Two trips: fresh items marked “each trip”/)).toBeVisible();
-    await expect(page.getByRole("tabpanel", { name: "Groceries" }).getByText(/each trip/).first()).toBeVisible();
+    await expect(page.getByRole("tabpanel", { name: "Shopping list" }).getByText(/each trip/).first()).toBeVisible();
   });
 
   test("no freezer: short-lived foods carry an eat-first note", async ({ page }) => {
@@ -45,18 +46,21 @@ test.describe("households, trips and Change it up", () => {
     expect(names).not.toContain("frozen"); // no freezer: foods sold frozen are left out
     // Which fresh foods the solver picks varies with machine speed (time-limited solves), so check the rule itself:
     // any short-lived fresh food in the list comes with an eat-first note.
-    if (/spinach|kale|mushrooms|bananas|romaine|zucchini|tomatoes, fresh|grapes|bell pepper/.test(names)) await expect(page.getByRole("note", { name: "Eat first" })).toBeVisible();
+    if (/spinach|kale|mushrooms|bananas|romaine|zucchini|tomatoes, fresh|grapes|bell pepper/.test(names)) {
+      await page.getByRole("tab", { name: "Eat" }).click();
+      await expect(page.getByRole("note", { name: "Eat first" })).toBeVisible();
+    }
   });
 
   test("Change it up swaps foods, shows the difference and can go back", async ({ page }) => {
     await onboard(page, { budget: 80 });
-    await page.getByRole("button", { name: "Change it up" }).click();
+    await (await openAdjust(page)).getByRole("button", { name: "Change it up" }).click();
     await waitForPlan(page);
-    const glance = page.getByRole("region", { name: "At a glance" });
-    await expect(glance.getByText(/\d+ new foods? · \d+ kept/)).toBeVisible({ timeout: 60_000 });
-    await page.getByRole("button", { name: "Back to my usual plan" }).click();
+    // What changed shows in the status strip above the tabs.
+    await expect(page.getByText(/\d+ new foods? · \d+ kept/)).toBeVisible({ timeout: 60_000 });
+    await (await openAdjust(page)).getByRole("button", { name: "Back to my usual plan" }).click();
     await waitForPlan(page);
-    await expect(page.getByRole("button", { name: "Back to my usual plan" })).toHaveCount(0);
+    await expect((await openAdjust(page)).getByRole("button", { name: "Back to my usual plan" })).toHaveCount(0);
   });
 
   test("food-form preferences: set in the stepper, kept in Adjust, accessible", async ({ page }) => {

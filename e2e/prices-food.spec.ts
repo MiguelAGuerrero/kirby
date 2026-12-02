@@ -104,7 +104,7 @@ test.describe("prices and foods", () => {
   test("food detail explains, locks and bans; Settings lists bans and unbans", async ({ page }) => {
     await onboard(page, { budget: 70 });
     const first = (await groceryNames(page))[0]!;
-    await page.getByRole("tabpanel", { name: "Groceries" }).locator("a.list-row").first().click();
+    await page.getByRole("tabpanel", { name: "Shopping list" }).locator("a.list-row").first().click();
     await expect(page.getByRole("heading", { name: first })).toBeVisible();
     await expect(page.getByRole("region", { name: "Why it's here" })).toBeVisible();
     await page.getByRole("button", { name: "Lock" }).click();

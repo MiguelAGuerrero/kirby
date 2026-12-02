@@ -59,13 +59,20 @@ export async function onboard(page: Page, o: Onboard = {}, planTimeout?: number)
 }
 
 export async function waitForPlan(page: Page, timeout = 60_000) {
-  await expect(page.getByRole("region", { name: "At a glance" })).toBeVisible({ timeout });
+  // The Week | Shop | Eat tabs show on every view once a plan exists ("At a glance" is only on Week).
+  await expect(page.getByRole("tablist", { name: "Your week" })).toBeVisible({ timeout });
   await expect(page.getByText("Fine-tuning your week…")).toHaveCount(0, { timeout });
 }
 
 export async function groceryNames(page: Page): Promise<string[]> {
-  await page.getByRole("tab", { name: "Groceries" }).click();
-  return page.getByRole("tabpanel", { name: "Groceries" }).locator("a.list-row > span:first-child").allTextContents();
+  await page.getByRole("tab", { name: "Shop" }).click();
+  return page.getByRole("tabpanel", { name: "Shopping list" }).locator("a.list-row > span:first-child").allTextContents();
+}
+
+/** Opens the Adjust sheet; "Change it up" and "Pick your own foods" live there. */
+export async function openAdjust(page: Page) {
+  await page.getByRole("button", { name: "Adjust" }).click();
+  return page.getByRole("dialog", { name: "Adjust" });
 }
 
 /** Step 1 body stats start empty (journey audit P1), so every onboarding fills them. */

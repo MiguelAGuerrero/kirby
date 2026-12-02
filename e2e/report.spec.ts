@@ -20,15 +20,19 @@ test.describe("report", () => {
       expect(Math.abs(eaten! + kept! + spoil - headline)).toBeLessThan(0.05);
     }
     // Plants: a plain count, no "of 30" goal unless the user opts in.
-    await expect(glance.getByRole("button", { name: /^\d+ different plants this week$/ })).toBeVisible();
-    await expect(glance.getByText(/of 30 plants/)).toHaveCount(0);
-    await page.getByRole("tab", { name: "Nutrients" }).click();
-    await expect(page.getByText(/Needs attention/)).toBeVisible();
+    // One next step (or "Your list is ready"), then nutrition as one line that opens the detail.
+    await expect(page.getByRole("region", { name: "Next step" })).toBeVisible();
+    const nutrition = page.getByRole("region", { name: "Nutrition" });
+    await nutrition.getByRole("button").first().click();
+    // Plants: a plain count, no "of 30" goal unless the user opts in.
+    await expect(nutrition.getByRole("button", { name: /^\d+ different plants this week$/ })).toBeVisible();
+    await expect(nutrition.getByText(/of 30 plants/)).toHaveCount(0);
+    await expect(nutrition.getByText(/Needs attention/)).toBeVisible();
     // What each target costs arrives with the worker's last message.
-    await expect(page.getByText("What your targets cost · per week")).toBeVisible({ timeout: 60_000 });
-    await page.getByRole("button", { name: /targets met/ }).click();
+    await expect(nutrition.getByText("What your targets cost · per week")).toBeVisible({ timeout: 60_000 });
+    await nutrition.getByRole("button", { name: /Show each target/ }).click();
     // "Vitamin C" can also appear under "What your targets cost"; the met list comes last.
-    await expect(page.getByRole("tabpanel", { name: "Nutrients" }).getByText("Vitamin C", { exact: true }).last()).toBeVisible();
+    await expect(nutrition.getByText("Vitamin C", { exact: true }).last()).toBeVisible();
   });
 
   test("a tight budget surfaces trade-offs with costs", async ({ page }) => {
@@ -54,11 +58,13 @@ test.describe("report", () => {
       return (await line.count()) > 0 ? checkout - money(await line.textContent())[1]! : checkout;
     };
     const before = await amount();
-    const hint = glance.getByText(/The cheapest week with the same targets uses about \$[\d.]+ of food/);
+    // The saving is the one next step: "Save about $X a week with Cheapest week … uses about $Y of food".
+    const next = page.getByRole("region", { name: "Next step" });
+    const hint = next.getByText(/the cheapest week uses about \$[\d.]+ of food/);
     await expect(hint).toBeVisible();
     const promised = Number(((await hint.textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
     expect(promised).toBeLessThan(before);
-    await glance.getByRole("button", { name: "Switch to Cheapest week" }).click();
+    await next.getByRole("button", { name: "Switch" }).click();
     await waitForPlan(page, planTimeout);
     const after = await amount();
     expect(after).toBeLessThan(before);

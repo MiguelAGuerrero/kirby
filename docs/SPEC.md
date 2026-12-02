@@ -116,6 +116,22 @@ Every step has defaults, so the user can skip ahead. Each step should fit on one
 **Price entry is left out of the stepper on purpose.** Adding your own prices happens from the report, where its effect on the plan is visible right away.
 
 ### 2.2 Report: "Here's how you get that"
+
+**Layout (2026-12 review: one view per decision).** The report showed the verdict, rings, macros, alerts, suggestions, eat-first notes and a dense list all at once, so it wasn't clear what to decide. Now:
+- **Status strip** (every view): "Fine-tuning your week…", errors, and what changed with Undo.
+- **Week** — *Is this week right?*
+  - **Verdict:** headline, budget bar, and the eaten / stays-in-pantry split.
+  - **Next step:** one card with the most important action, chosen in this order: a trade-off when targets fall short; a gap to close; Cheapest week when it saves ≥ $2; a swap saving ≥ $1. When none applies, the card says "Your list is ready". Smaller ideas sit under "More ideas (N)".
+  - **Nutrition:** one line ("All 25 targets met", or "Short on vitamin D (73%)") that opens the rings, macros, warnings, needs-attention list, target costs and the full target list.
+- **Shop** — *What do I buy?*
+  - One line per food: name, what to buy, checkout price.
+  - Grouped by aisle (default), with a toggle to group by meal. Share/copy, and a price-source footer.
+- **Eat** — *How and when?*
+  - Eat-first note, meal-coverage note, and tips (vitamin C pairings, plus how-to-eat notes such as "Space calcium and iron apart").
+  - Foods by meal with how much is used this week.
+- **Adjust sheet** — *What do I change?*: Change it up, Pick your own foods, plus the existing settings.
+
+Older detail below still describes the content of each piece.
 The report shows information as visuals first, with text second. It uses the visual vocabulary in `docs/design/ui-audit.md` §2: meter rings, range bars, limit markers, severity markers, evidence pips, price-source dots and food-group icons. Every chart has a text equivalent and opens its rule and source when tapped. The layout has a fixed top area and two tabs:
 
 1. **At a glance (top)**

@@ -59,6 +59,9 @@ export interface Profile {
   formPrefs?: FormPrefs;
   /** Meals this basket covers (src/engine/meals.ts). Absent = breakfast, lunch, dinner and snacks. */
   meals?: MealSlot[];
+  /** Foods the person picked (SPEC §5.16). With `only`, the week is built from these alone, each one included, and
+   *  Kirby suggests what to add; without it they're kept as picks for later. */
+  picks?: { foodIds: string[]; only: boolean };
 }
 
 export type MealSlot = "breakfast" | "brunch" | "lunch" | "dinner" | "snacks";

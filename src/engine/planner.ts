@@ -2,7 +2,7 @@
  * Runtime orchestration (SPEC §5.8): cached food set → fixed-set LP (first result) → neighbourhood MIP (refine).
  */
 import { adaptSet, selectCell, substitutesMap, type MatrixFile, type Selection } from "./matrix";
-import { plan, type PlanRequest } from "./optimize";
+import { picksOnly, plan, type PlanRequest } from "./optimize";
 import { computeTargets } from "./targets";
 import type { Blueprint } from "./types";
 
@@ -16,7 +16,8 @@ export interface PlanResult {
 export async function firstResult(req: PlanRequest, matrix: MatrixFile | null): Promise<PlanResult> {
   const targets = req.targets ?? computeTargets(req.profile, req.dri);
   // "Change it up" needs the full candidate list, not the cached set (SPEC §5.11).
-  const sel = matrix && !req.vary ? selectCell(matrix, req.profile, targets) : null;
+  // Picks-only weeks (SPEC §5.16) solve over the picks directly: small, and the matrix's sets don't apply.
+  const sel = matrix && !req.vary && !picksOnly(req.profile).length ? selectCell(matrix, req.profile, targets) : null;
   if (matrix && sel) {
     const set = adaptSet(sel.foodIds, req.profile, req.foods, substitutesMap(matrix));
     if (set.length >= 6) {

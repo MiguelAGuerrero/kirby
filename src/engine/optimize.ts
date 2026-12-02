@@ -58,6 +58,11 @@ export const MIN_SERVINGS_PER_WEEK = 2;
 /** A package of a food that isn't a cooking staple should be finished within about a month (SPEC §5.15). */
 export const FINISH_DAYS = 28;
 
+/** The picks a week is built from, when "only my picks" is on (SPEC §5.16); empty otherwise. */
+export function picksOnly(p: Profile): string[] {
+  return p.picks?.only ? p.picks.foodIds : [];
+}
+
 export function allowedFoods(p: Profile, foods: Food[]): Food[] {
   // Household-wide exclusions (SPEC §5.10): one basket, so the strictest person's rules apply to everyone.
   const adults = [p, ...(p.members ?? []).filter((m) => m.ageYears >= 18)];
@@ -187,7 +192,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   const x = new Map<string, number>();
   const y = new Map<string, number>();
   const ub = new Map<string, number>();
-  const locked = new Set(p.likedFoods.filter((l) => l.locked).map((l) => l.foodId));
+  const locked = new Set([...p.likedFoods.filter((l) => l.locked).map((l) => l.foodId), ...picksOnly(p)]);
   const shop = shoppingOf(p);
   const W = tripWindow(shop);
   // Household scale (SPEC §5.10): per-person common-sense caps grow with the household's energy.
@@ -575,6 +580,9 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
   const highs = await loadHighs();
   const t = req.targets ?? computeTargets(req.profile, req.dri);
   let foods = allowedFoods(req.profile, req.foods);
+  // Built from the person's picks (SPEC §5.16): only those foods, each one in the week (locked in build()).
+  const picked = picksOnly(req.profile);
+  if (picked.length) foods = foods.filter((f) => picked.includes(f.id));
   if (req.fixedSet) foods = foods.filter((f) => req.fixedSet!.includes(f.id));
   else if (req.neighbourhood) {
     const keep = new Set([...req.neighbourhood, ...req.profile.likedFoods.filter((l) => l.locked).map((l) => l.foodId)]);

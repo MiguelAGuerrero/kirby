@@ -104,8 +104,6 @@ export function Report() {
     ? SECTION_ORDER.map((sec) => ({ key: sec, label: SECTION_LABEL[sec], icon: SECTION_ICON[sec], items: bp.items.filter((i) => sectionOf(foods.get(i.foodId)!, meals) === sec).sort((a, b) => roleRank(a.foodId) - roleRank(b.foodId)) })).filter((x) => x.items.length)
     : groups.map(({ g, items }) => ({ key: g as string, label: GROUP_LABEL[g], icon: g, items }));
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
-  // Trip-bound items spoil rather than carry over, so they aren't "lasting past this week" (round 2 audit P2).
-  const carryover = bp.totals.carryover ?? Math.max(0, bp.items.filter((i) => i.spoilageCost === undefined).reduce((a, i) => a + i.checkoutCost - i.cost, 0));
 
   const twoTrips = bp.tripsPerWeek === 2;
   const qtyFor = (i: (typeof bp.items)[number]) => (twoTrips && i.trips ? `${i.trips[0]!.displayQty} each trip` : i.displayQty);

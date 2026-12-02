@@ -9,6 +9,7 @@ import { Prices } from "./Prices";
 import { StoreSheet } from "./StoreSheet";
 import { FoodLibrary } from "./FoodLibrary";
 import { Settings } from "./Settings";
+import { Picks } from "./Picks";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 export function App() {
@@ -25,7 +26,7 @@ export function App() {
   useEffect(() => {
     if (!data) return;
     if (onboarded && (route.length === 0 || route[0] === "welcome")) go("report", { replace: true });
-    if (!onboarded && ["report", "food", "prices", "foods"].includes(route[0] ?? "")) go("", { replace: true });
+    if (!onboarded && ["report", "food", "prices", "foods", "picks"].includes(route[0] ?? "")) go("", { replace: true });
   }, [data, onboarded, route]);
 
   if (loadError)
@@ -57,6 +58,7 @@ export function App() {
   else if (r0 === "prices" && r1 === "sheet") view = <StoreSheet />;
   else if (r0 === "prices") view = <Prices />;
   else if (r0 === "foods") view = <FoodLibrary />;
+  else if (r0 === "picks") view = <Picks />;
   else if (r0 === "settings") view = <Settings />;
   else view = <Welcome />;
   return (

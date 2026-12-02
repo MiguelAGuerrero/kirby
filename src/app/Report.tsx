@@ -8,6 +8,8 @@ import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
 import { defaultSourcesLabel, listLabel, listText, money, PERIOD_LABEL, proteinRate, shortName, sourceLine } from "./format";
 import { FoodName } from "../components/FoodName";
+import { splitSuggestions, suggest, type Suggestion } from "../engine/suggest";
+import { actionLabel, applySuggestion } from "./picks";
 import { BudgetModeChoice, MealsChoice, PlantsGoalToggle, PRESETS } from "./Stepper";
 import { StorageWarning } from "./Settings";
 import { personTargets } from "../engine/targets";
@@ -34,6 +36,7 @@ export function Report() {
   const { blueprint: bp, targets, profile, data, status, tradeoffs, causes, change, variation, costs } = s;
   const [tab, setTab] = useState<"groceries" | "nutrients">("groceries");
   const [view, setViewState] = useState<ListView>(readView);
+  const [tipFor, setTipFor] = useState<string | null>(null);
   const setView = (v: ListView) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode: not remembered */ } };
   const [adjust, setAdjust] = useState(false);
   const [open, setOpen] = useState<string | null>("first");
@@ -103,6 +106,23 @@ export function Report() {
   const sections = view === "meal" && hasKitchen
     ? SECTION_ORDER.map((sec) => ({ key: sec, label: SECTION_LABEL[sec], icon: SECTION_ICON[sec], items: bp.items.filter((i) => sectionOf(foods.get(i.foodId)!, meals) === sec).sort((a, b) => roleRank(a.foodId) - roleRank(b.foodId)) })).filter((x) => x.items.length)
     : groups.map(({ g, items }) => ({ key: g as string, label: GROUP_LABEL[g], icon: g, items }));
+  // Suggestions (SPEC §5.16): behind a row's ⓘ when they're about that food; "Round it out" for the whole week.
+  const picksMode = profile.picks?.only === true && (profile.picks.foodIds.length ?? 0) > 0;
+  const { byFood, week: weekTips } = splitSuggestions(data ? suggest(profile, data.foods, bp, s.userPrices) : []);
+  const apply = (x: Suggestion) => { setTipFor(null); s.updateProfile(applySuggestion(profile, x)); };
+  const tipLine = (x: Suggestion) => (
+    <div key={`${x.kind}-${x.foodId}`} className="stack" style={{ gap: 4, padding: "8px 0", borderTop: "1px solid var(--line-2)" }}>
+      <span className="between" style={{ gap: 8 }}>
+        <span style={{ fontSize: 14, fontWeight: 600 }}>{x.title}</span>
+        <button type="button" className="btn" style={{ fontSize: 13 }} onClick={() => apply(x)}>{actionLabel(profile, x)}</button>
+      </span>
+      <span className="small" style={{ color: "var(--text-2)" }}>
+        {x.detail}
+        {x.checkout && ` At checkout: ${x.checkout.label.match(/^\d/) ? `1 × ${x.checkout.label}` : `1 ${x.checkout.label}`}, ${money(x.checkout.price)}.`}
+        {x.tip && <span className="xsmall muted"> Evidence grade {x.tip.grade} (food pairings {x.tip.id}).</span>}
+      </span>
+    </div>
+  );
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
 
   const twoTrips = bp.tripsPerWeek === 2;
@@ -290,6 +310,25 @@ export function Report() {
               </div>
             )}
             {twoTrips && midweek.length > 0 && <p className="small" style={{ color: "var(--text-2)" }}>Two trips: fresh items marked “each trip” are bought half now and half mid-week. Everything else is bought on the first trip.</p>}
+            {picksMode ? (
+              <div className="stack" role="region" aria-label="Your picks" style={{ gap: 6, padding: "10px 12px", borderRadius: 12, background: "var(--surface)" }}>
+                <span className="between" style={{ gap: 8 }}>
+                  <span style={{ fontSize: 14, fontWeight: 700 }}>Built from your {profile.picks!.foodIds.length} picks</span>
+                  <a href="#/picks" className="small">Edit picks</a>
+                </span>
+                <span className="small" style={{ color: "var(--text-2)" }}>{bp.targetsMet === bp.targetsCounted ? "Your picks meet every target." : `Your picks meet ${bp.targetsMet} of ${bp.targetsCounted} targets.`}{" "}
+                  <button type="button" className="link-btn small" style={{ padding: 0, minHeight: 0, display: "inline" }} onClick={() => s.updateProfile({ picks: { ...profile.picks!, only: false } })}>Let Kirby choose instead</button>
+                </span>
+                {weekTips.length > 0 && (
+                  <div className="stack" style={{ gap: 0 }}>
+                    <span className="field" style={{ paddingTop: 4 }}>Round it out</span>
+                    {weekTips.map(tipLine)}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <a href="#/picks" className="small" style={{ alignSelf: "flex-start" }}>Pick your own foods</a>
+            )}
             {hasKitchen && (
               <Seg label="Group the list" value={view} onChange={setView} options={[{ value: "meal", label: "By meal" }, { value: "aisle", label: "By aisle" }]} />
             )}
@@ -309,7 +348,9 @@ export function Report() {
                   const f = foods.get(i.foodId)!;
                   const locked = profile.likedFoods.some((l) => l.foodId === f.id && l.locked);
                   return (
-                    <a key={i.foodId} href={`#/food/${encodeURIComponent(i.foodId)}`} className="list-row">
+                    <div key={i.foodId}>
+                    <div className="row" style={{ gap: 0 }}>
+                    <a href={`#/food/${encodeURIComponent(i.foodId)}`} className="list-row" style={{ flex: 1 }}>
                       <span style={{ flex: 1, fontSize: 15 }}><FoodName food={f} />{i.avoidedForm && <span className="xsmall muted" style={{ display: "block" }}>{FORM_LABEL[i.avoidedForm]}, though you'd rather avoid it: needed for a target or much cheaper</span>}</span>
                       {locked && <Icon name="lock" size={14} />}
                       <span className="num" style={{ fontSize: 14, minWidth: 56, textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
@@ -323,6 +364,12 @@ export function Report() {
                         {(i.spoilageCost ?? 0) > 0.05 && <span className="xsmall muted">{money(i.spoilageCost!)} may spoil</span>}
                       </span>
                     </a>
+                    {byFood.has(f.id) && (
+                      <button type="button" className="chip-x" aria-expanded={tipFor === f.id} aria-label={`Suggestions for ${listLabel(f)}`} onClick={() => setTipFor(tipFor === f.id ? null : f.id)} style={{ fontSize: 15, color: "var(--accent)" }}>ⓘ</button>
+                    )}
+                    </div>
+                    {tipFor === f.id && <div role="note" aria-label={`Suggestions for ${listLabel(f)}`} style={{ paddingLeft: 8 }}>{byFood.get(f.id)!.map(tipLine)}</div>}
+                    </div>
                   );
                 })}
               </div>

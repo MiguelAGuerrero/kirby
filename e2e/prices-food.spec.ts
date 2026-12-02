@@ -47,10 +47,10 @@ test.describe("prices and foods", () => {
     await expect(sheet.getByText(/Check the price/)).toBeVisible(); // warns, doesn't block
     await sheet.getByRole("button", { name: "Save and update my week" }).click();
     const mine = page.getByRole("region", { name: "Your prices" });
-    await expect(mine).toContainText("Chickpeas (garbanzo beans), dry · $25.00/1-lb bag");
+    await expect(mine).toContainText("Chickpeas (dry) · $25.00/1-lb bag");
     await expect(mine).not.toContainText("· store");
 
-    await mine.getByRole("button", { name: "Edit price for Chickpeas (garbanzo beans), dry" }).click();
+    await mine.getByRole("button", { name: "Edit price for Chickpeas (dry)" }).click();
     const edit = page.getByRole("dialog", { name: "Edit price" });
     await expect(edit.getByLabel("Price", { exact: true })).toBeFocused();
     await edit.getByLabel("Price", { exact: true }).fill("1.49");
@@ -151,8 +151,8 @@ test.describe("prices and foods", () => {
       await whyBtn.first().click();
       await expect(page.getByRole("status").filter({ hasText: /\w/ }).first()).toBeVisible({ timeout: 60_000 });
     }
-    await page.getByRole("link", { name: "Lentils, dry" }).click();
-    await expect(page.getByRole("heading", { name: "Lentils, dry" })).toBeVisible();
+    await page.getByRole("link", { name: "Lentils Dry", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Lentils Dry" })).toBeVisible();
   });
 
   test("settings exports, confirms and imports, rejects bad files, and erases data", async ({ page }, info) => {
@@ -217,10 +217,10 @@ test.describe("store sheet", () => {
     await page.getByRole("button", { name: /^Save 1 price/ }).click();
     await expect(page.getByText("Name the store these prices are from.")).toBeVisible();
     await page.getByLabel("Store").fill("Corner Market");
-    await page.getByLabel("Price for Almonds, raw, unsalted").fill("abc");
+    await page.getByLabel("Price for Almonds, unsalted").fill("abc");
     await page.getByRole("button", { name: /^Save 2 prices/ }).click();
     await expect(page.getByText("Enter dollars and cents, like 3.49.")).toBeVisible();
-    await page.getByLabel("Price for Almonds, raw, unsalted").fill("5.49");
+    await page.getByLabel("Price for Almonds, unsalted").fill("5.49");
     await page.screenshot({ path: "test-results/store-sheet.png", fullPage: true });
     await page.getByRole("button", { name: /^Save 2 prices/ }).click();
 
@@ -231,8 +231,8 @@ test.describe("store sheet", () => {
     // Reopening shows what is saved at that store; clearing a row removes that price.
     await page.getByRole("link", { name: "Price a whole store at once" }).click();
     await expect(page.getByLabel("Store")).toHaveValue("Corner Market");
-    await expect(page.getByLabel("Price for Almonds, raw, unsalted")).toHaveValue("5.49");
-    await page.getByLabel("Price for Almonds, raw, unsalted").fill("");
+    await expect(page.getByLabel("Price for Almonds, unsalted")).toHaveValue("5.49");
+    await page.getByLabel("Price for Almonds, unsalted").fill("");
     await page.getByRole("button", { name: /^Save 1 price/ }).click();
     await expect(mine.getByText(/Almonds/)).toHaveCount(0);
     await expect(mine.getByText(/\$1\.25\/.* · Corner Market/)).toBeVisible();

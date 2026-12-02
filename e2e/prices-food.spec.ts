@@ -128,7 +128,7 @@ test.describe("prices and foods", () => {
 
   test("food library: links, filters, exclusion reasons, synonyms and empty search", async ({ page }) => {
     await onboard(page, { pattern: "Vegan", budget: 60 });
-    await page.getByRole("link", { name: "Foods" }).click();
+    await page.getByRole("link", { name: "Foods", exact: true }).click();
     const search = page.getByLabel("Search foods");
     await search.fill("egg");
     await expect(page.getByRole("link", { name: "Eggs, large" })).toBeVisible();

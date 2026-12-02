@@ -55,3 +55,4 @@ sourceCitations:
   kirby.equivalents: null # DGA quantity-equivalent definitions × FDC portion weights (derived) or curated factors (estimate)
   kirby.curation: null # curated estimates (refuse, caps, added sugar, purchase units); not a citation
   kirby.price-estimate: null
+  kirby.pack-sizes: null # curated size-tier price ratios (data/pack-sizes.yaml); not a citation

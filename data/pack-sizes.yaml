@@ -1,0 +1,82 @@
+# Extra package sizes for staples where size changes what a week really costs (SPEC §5.15). Joined into
+# public/data/foods.v1.json by scripts/build-data.ts as extra purchase units plus Food.sizes prices.
+#
+#   label:  the package as it reads on a shelf tag. If the food already lists this unit in foods.curated.yaml, grams
+#           and kind may be left out.
+#   grams:  grams as purchased. kind: package | volume (default package).
+#   ratio:  this size's shelf price ÷ the food's default price (defaultPrice in foods.v1.json, per its unitLabel). The
+#           price then follows the BLS / USDA / CPI default price every month instead of going stale on its own.
+#           Curated estimates, observed 2026-11 from US national grocery and warehouse-club shelf prices: bigger sizes
+#           cost 10–25% less per gram at a supermarket, warehouse sizes 25–45% less.
+#   bulk:   warehouse or wholesale size (60 eggs, 20-lb rice). Offered only when Shopping → "Buy in bulk" is on.
+foods:
+  eggs:
+    - { label: "18 large", grams: 1021, ratio: 1.42 }
+    - { label: "60-count flat", grams: 3402, ratio: 4.1, bulk: true }
+  tuna-light-canned:
+    - { label: "4-can pack (5 oz)", grams: 568, ratio: 3.6 }
+    - { label: "12-can pack (5 oz)", grams: 1704, ratio: 9.6, bulk: true }
+  milk-1pct:
+    - { label: "half gallon", ratio: 0.62 }
+  soy-milk-fortified:
+    - { label: "32-oz carton", ratio: 0.64 }
+  greek-yogurt-nonfat:
+    - { label: "5.3-oz cup", grams: 150, ratio: 0.24 }
+  yogurt-plain-lowfat:
+    - { label: "6-oz cup", grams: 170, ratio: 0.24 }
+  cheddar:
+    - { label: "16-oz block", grams: 454, ratio: 1.8 }
+  mozzarella-part-skim:
+    - { label: "16-oz package", grams: 454, ratio: 1.8 }
+  lentils-dry:
+    - { label: "4-lb bag", grams: 1814, ratio: 3.3 }
+  black-beans-dry:
+    - { label: "4-lb bag", grams: 1814, ratio: 3.3 }
+    - { label: "10-lb bag", grams: 4536, ratio: 7.2, bulk: true }
+  chickpeas-dry:
+    - { label: "4-lb bag", grams: 1814, ratio: 3.3 }
+  pinto-beans-dry:
+    - { label: "4-lb bag", grams: 1814, ratio: 1.75 }
+    - { label: "10-lb bag", grams: 4536, ratio: 3.9, bulk: true }
+  split-peas-dry:
+    - { label: "4-lb bag", grams: 1814, ratio: 3.3 }
+  black-beans-canned:
+    - { label: "8-can pack (15 oz)", grams: 3400, ratio: 6.4, bulk: true }
+  chickpeas-canned:
+    - { label: "8-can pack (15.5 oz)", grams: 3512, ratio: 6.4, bulk: true }
+  peanut-butter:
+    - { label: "40-oz jar", grams: 1134, ratio: 2.15 }
+  oats-rolled:
+    - { label: "18-oz canister", ratio: 0.6 }
+    - { label: "10-lb bag", grams: 4536, ratio: 2.9, bulk: true }
+  white-rice-enriched:
+    - { label: "2-lb bag", ratio: 0.48 }
+    - { label: "20-lb bag", grams: 9072, ratio: 3.0, bulk: true }
+  brown-rice:
+    - { label: "5-lb bag", grams: 2268, ratio: 2.1 }
+  pasta-enriched:
+    - { label: "6-box pack (16 oz)", grams: 2722, ratio: 5.2, bulk: true }
+  whole-wheat-pasta:
+    - { label: "6-box pack (16 oz)", grams: 2722, ratio: 5.2, bulk: true }
+  fortified-cereal:
+    - { label: "18-oz box", grams: 510, ratio: 1.35 }
+  tomatoes-canned:
+    - { label: "14.5-oz can", ratio: 0.6 }
+  broccoli-frozen:
+    - { label: "32-oz bag", grams: 907, ratio: 2.2 }
+    - { label: "5-lb bag", grams: 2268, ratio: 4.4, bulk: true }
+  mixed-vegetables-frozen:
+    - { label: "32-oz bag", grams: 907, ratio: 2.2 }
+    - { label: "5-lb bag", grams: 2268, ratio: 4.4, bulk: true }
+  peas-frozen:
+    - { label: "32-oz bag", grams: 907, ratio: 2.2 }
+  corn-frozen:
+    - { label: "32-oz bag", grams: 907, ratio: 2.2 }
+  green-beans-frozen:
+    - { label: "32-oz bag", grams: 907, ratio: 2.2 }
+  spinach-frozen:
+    - { label: "32-oz bag", grams: 907, ratio: 2.2 }
+  blueberries-frozen:
+    - { label: "48-oz bag", grams: 1361, ratio: 2.4, bulk: true }
+  strawberries-frozen:
+    - { label: "48-oz bag", grams: 1361, ratio: 2.4, bulk: true }

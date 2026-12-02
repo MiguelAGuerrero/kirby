@@ -72,7 +72,9 @@ export function Report() {
   const priceLabel = defaultSourcesLabel(bp.items.filter((i) => i.priceSource === "default").map((i) => foods.get(i.foodId)?.defaultPrice?.source ?? "estimate"));
   // Spoilage is real money and counts against the budget (SPEC §5.9).
   const spoil = bp.totals.spoilageCost ?? 0;
-  const spend = bp.totals.cost + spoil;
+  // The week's checkout leads (SPEC §5.15): every package is paid for. What's eaten and what keeps are shown under it.
+  const spend = bp.totals.checkoutCost;
+  const eaten = bp.totals.cost + spoil;
   const left = bp.budget - spend;
   const persons = targets.household?.persons ?? [];
   const eatFirstItems = bp.items.filter((i) => i.useWithinDays !== undefined).sort((a, b) => a.useWithinDays! - b.useWithinDays!);
@@ -101,7 +103,7 @@ export function Report() {
     : groups.map(({ g, items }) => ({ key: g as string, label: GROUP_LABEL[g], icon: g, items }));
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
   // Trip-bound items spoil rather than carry over, so they aren't "lasting past this week" (round 2 audit P2).
-  const carryover = Math.max(0, bp.items.filter((i) => i.spoilageCost === undefined).reduce((a, i) => a + i.checkoutCost - i.cost, 0));
+  const carryover = bp.totals.carryover ?? Math.max(0, bp.items.filter((i) => i.spoilageCost === undefined).reduce((a, i) => a + i.checkoutCost - i.cost, 0));
 
   const twoTrips = bp.tripsPerWeek === 2;
   const qtyFor = (i: (typeof bp.items)[number]) => (twoTrips && i.trips ? `${i.trips[0]!.displayQty} each trip` : i.displayQty);
@@ -165,14 +167,19 @@ export function Report() {
             <span style={{ color: "var(--text-2)" }}>{left >= -0.005 ? `${money(Math.max(0, left))} under your ${money(bp.budget)} budget` : `${money(-left)} over your ${money(bp.budget)} budget`}</span>
             {priceLabel && <a href="#/prices" className="xsmall muted" style={{ textAlign: "right" }}>{priceLabel}</a>}
           </span>
-          {(Math.abs((bp.totals.firstTripCost ?? bp.totals.checkoutCost) - spend) > 0.5 || bp.tripsPerWeek === 2) && (() => {
+          {carryover > 0.5 && (
+            <span className="small num" style={{ color: "var(--text-2)" }}>
+              {money(bp.totals.cost)} eaten this {per} · <b style={{ fontWeight: 600, color: "var(--ink)" }}>{money(carryover)}</b> stays in your pantry for later
+            </span>
+          )}
+          {bp.tripsPerWeek === 2 && (() => {
             // First trip (SPEC §5.9) is the checkout total, so it gets the same weight as the budget line (SPEC v0.5).
             const first = bp.totals.firstTripCost ?? bp.totals.checkoutCost;
             const midweek = bp.tripsPerWeek === 2 ? bp.items.reduce((a, i) => a + (i.firstTripCost ?? 0), 0) : 0;
             const over = first > bp.budget + 0.005;
             return (
               <span className={`small num ${over ? "warn-line" : ""}`} style={over ? undefined : { color: "var(--text-2)" }}>
-                First trip ≈ <b style={{ fontWeight: 600, color: "var(--ink)" }}>{money(first)}</b> at checkout{over ? " (over budget)" : ""}{midweek > 0 ? ` · mid-week top-up ≈ ${money(midweek)}` : ""}{carryover > 0.5 ? ` · ${money(carryover)} of it lasts past this ${per}` : ""}
+                First trip ≈ <b style={{ fontWeight: 600, color: "var(--ink)" }}>{money(first)}</b> at checkout{over ? " (over budget)" : ""}{midweek > 0 ? ` · mid-week top-up ≈ ${money(midweek)}` : ""}
               </span>
             );
           })()}
@@ -184,7 +191,7 @@ export function Report() {
             // minimum per day (approximate when food-form preferences weight prices).
             const costStage = bp.stages.find((st) => st.name === "cost");
             const cheapestWeek = costStage && Number.isFinite(costStage.objective) ? costStage.objective * 7 : undefined;
-            if (profile.budgetMode === "cheapest" || cheapestWeek === undefined || cheapestWeek <= 0 || spend - cheapestWeek * bp.weeks < 2) return null;
+            if (profile.budgetMode === "cheapest" || cheapestWeek === undefined || cheapestWeek <= 0 || eaten - cheapestWeek * bp.weeks < 2) return null;
             return (
               <span className="small num" style={{ color: "var(--text-2)" }}>
                 The cheapest week with the same targets is about {money(cheapestWeek)}.{" "}
@@ -296,7 +303,7 @@ export function Report() {
                 <div className="row" style={{ paddingBottom: 6 }}>
                   <Icon name={icon} />
                   <span style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{label}</span>
-                  <span className="small muted num">{money(items.reduce((t, i) => t + i.cost, 0))}</span>
+                  <span className="small muted num">{money(items.reduce((t, i) => t + i.checkoutCost, 0))}</span>
                 </div>
                 {items.map((i) => {
                   const f = foods.get(i.foodId)!;
@@ -310,7 +317,11 @@ export function Report() {
                         {i.buyQty && i.buyQty !== qtyFor(i) && <span className="xsmall muted">uses {qtyFor(i)}{bp.weeks > 1 ? "" : " this week"}</span>}
                       </span>
                       <PriceDot mine={i.priceSource === "user"} />
-                      <span className="num" style={{ minWidth: 52, textAlign: "right", fontSize: 15 }}>{money(i.cost)}</span>
+                      <span className="num" style={{ minWidth: 52, textAlign: "right", fontSize: 15, display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+                        <span>{money(i.checkoutCost)}</span>
+                        {i.checkoutCost - i.cost - (i.spoilageCost ?? 0) > 0.05 && <span className="xsmall muted">{money(i.cost)} used</span>}
+                        {(i.spoilageCost ?? 0) > 0.05 && <span className="xsmall muted">{money(i.spoilageCost!)} may spoil</span>}
+                      </span>
                     </a>
                   );
                 })}
@@ -435,7 +446,7 @@ function Adjust({ onClose }: { onClose: () => void }) {
   const upd = (patch: Parameters<typeof s.updateProfile>[0]) => s.updateProfile(patch);
   return (
     <Sheet title="Adjust" onClose={onClose}>
-      <div className="between small"><span className="num">{money((s.blueprint?.totals.cost ?? 0) + (s.blueprint?.totals.spoilageCost ?? 0))} of {money(p.budget.amount)}</span><span className="muted">{s.blueprint?.targetsMet} of {s.blueprint?.targetsCounted} targets</span></div>
+      <div className="between small"><span className="num">{money(s.blueprint?.totals.checkoutCost ?? 0)} of {money(p.budget.amount)}</span><span className="muted">{s.blueprint?.targetsMet} of {s.blueprint?.targetsCounted} targets</span></div>
       <label className="stack" style={{ gap: 2 }}>
         <span className="between small"><span style={{ fontWeight: 500 }}>Budget</span><span className="num">{money(p.budget.amount)} / {PERIOD_LABEL[p.budget.period]}</span></span>
         <input type="range" min={20 * weeks} max={maxBudget} step={5} value={Math.min(maxBudget, p.budget.amount)} onChange={(e) => upd({ budget: { ...p.budget, amount: Number(e.target.value) } })} />

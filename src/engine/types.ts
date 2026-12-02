@@ -70,6 +70,8 @@ export type FormPrefs = Partial<Record<FormScope, Partial<Record<FoodForm, "pref
 export interface Shopping {
   tripsPerWeek: 1 | 2;
   freezer: boolean;
+  /** Offer warehouse and wholesale sizes (60 eggs, 20-lb rice) (SPEC §5.15). Absent = off. */
+  bulk?: boolean;
 }
 
 /** A household member. Children (4–17) use child DRIs and energy equations; life stages are for adults only. */
@@ -197,8 +199,10 @@ export interface BlueprintItem {
   spoilageCost?: number;
   /** What to buy for the period (or per week for short-lived foods in longer periods), matching checkout. */
   buyQty?: string;
-  /** Whole packages bought per trip, by size (trip-bound packaged foods). */
+  /** Whole packages bought per trip (trip-bound) or per week (foods that keep), by size. */
   packs?: Array<{ count: number; label: string }>;
+  /** Value of what's left in the packages after this period, at the price paid: it keeps for later (SPEC §5.15). */
+  carryover?: number;
   /** This item's share of the first trip's spend when shopping twice a week. */
   firstTripCost?: number;
   /** Set when the food's form is one the user would rather avoid (it stayed because it's worth it). */
@@ -220,7 +224,7 @@ export interface Blueprint {
   period: Period;
   weeks: 1 | 2 | 4;
   items: BlueprintItem[];
-  totals: { cost: number; checkoutCost: number; kcal: number; proteinG: number; carbG: number; fatG: number; satFatG: number; spoilageCost: number; firstTripCost?: number };
+  totals: { cost: number; checkoutCost: number; kcal: number; proteinG: number; carbG: number; fatG: number; satFatG: number; spoilageCost: number; firstTripCost?: number; carryover?: number };
   tripsPerWeek: 1 | 2;
   /** Set when the plan is a "Change it up" variation. */
   variation?: { avoided: string[] };

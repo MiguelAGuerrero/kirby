@@ -194,6 +194,11 @@ export function ShoppingFields({ value, onChange }: { value: Shopping; onChange:
         <span className="field">Do you have a freezer?</span>
         <Seg label="Freezer" value={value.freezer ? "yes" : "no"} options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]} onChange={(v) => onChange({ ...value, freezer: v === "yes" })} />
       </div>
+      <div className="stack" style={{ gap: 6 }}>
+        <span className="field">Buy in bulk?</span>
+        <Seg label="Buy in bulk" value={value.bulk ? "yes" : "no"} options={[{ value: "no", label: "Regular sizes" }, { value: "yes", label: "Include bulk" }]} onChange={(v) => onChange({ ...value, bulk: v === "yes" })} />
+        <span className="small muted">{value.bulk ? "Warehouse sizes (60 eggs, 20-lb rice) are considered when they work out cheaper. They cost more up front and need storage space." : "Regular grocery sizes only."}</span>
+      </div>
     </div>
   );
 }

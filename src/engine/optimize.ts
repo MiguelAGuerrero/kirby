@@ -6,10 +6,11 @@ import type { DriRow, Food, FoodGroup, NutrientId, TemplateGroupId } from "../da
 import { loadHighs } from "./highs";
 import { LpBuilder } from "./lp";
 import { computeTargets } from "./targets";
-import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
+import { displayQuantity, checkoutCost, packText, purchaseQuantity } from "./rounding";
 import { formPrefFor, formWeight, formOf } from "./forms";
 import { MEAL_WEIGHT, mealRows } from "./meals";
-import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
+import { chooseSizes } from "./packs";
+import { eatFirst, isTripBound, keepDays, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
 import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
 
 export type PlanMode = "default" | "balanced" | "stretch";
@@ -54,6 +55,8 @@ export interface PriceInfo {
 
 const PLANT_BASED: Profile["eatingPattern"][] = ["vegetarian", "vegan"];
 export const MIN_SERVINGS_PER_WEEK = 2;
+/** A package of a food that isn't a cooking staple should be finished within about a month (SPEC §5.15). */
+export const FINISH_DAYS = 28;
 
 export function allowedFoods(p: Profile, foods: Food[]): Food[] {
   // Household-wide exclusions (SPEC §5.10): one basket, so the strictest person's rules apply to everyone.
@@ -94,17 +97,31 @@ export function priceIsActive(u: UserPriceSource, today = new Date().toISOString
   return u.available && u.amount > 0 && (!u.validUntil || u.validUntil >= today);
 }
 
-export function packOptions(f: Food, userPrices: UserPriceSource[] = []): PackOption[] {
+export function packOptions(f: Food, userPrices: UserPriceSource[] = [], o: { bulk?: boolean } = {}): PackOption[] {
   const bySize = new Map<string, PackOption>();
+  const sizes = f.sizes ?? [];
   const add = (amount: number, unitLabel: string) => {
-    const unit = f.purchaseUnits.find((u) => u.label === unitLabel) ?? f.purchaseUnits[0]!;
+    const size = sizes.find((s) => s.label === unitLabel);
+    const unit = size ? { label: size.label, grams: size.grams, kind: size.kind } : f.purchaseUnits.find((u) => u.label === unitLabel) ?? f.purchaseUnits[0]!;
     if (unit.kind !== "package" && unit.kind !== "volume") return;
     const prev = bySize.get(unit.label);
     if (!prev || amount < prev.packagePrice) bySize.set(unit.label, { label: unit.label, packageGrams: unit.grams, packagePrice: amount });
   };
   add(f.defaultPrice.amount, f.defaultPrice.unitLabel);
+  // Extra sizes (SPEC §5.15) only for foods sold by the package: a food priced loose (per lb, each) stays loose.
+  // Warehouse sizes only when the person shops in bulk.
+  if (bySize.size) for (const s of sizes) if (!s.bulk || o.bulk) add(s.price, s.label);
   for (const u of userPrices) if (u.foodId === f.id && priceIsActive(u)) add(u.amount, u.unitLabel);
   return [...bySize.values()].sort((a, b) => a.packageGrams - b.packageGrams);
+}
+
+/**
+ * Share of a leftover package's price counted back when choosing sizes (SPEC §5.15): half for foods that keep a month
+ * or more (pantry, freezer), a quarter for two weeks or more (eggs), nothing otherwise. Checkout always pays in full.
+ */
+export function pantryCredit(f: Food, s: ReturnType<typeof shoppingOf>): number {
+  const days = keepDays(f, s);
+  return days >= 28 ? 0.5 : days >= 14 ? 0.25 : 0;
 }
 
 export function priceTable(foods: Food[], userPrices: UserPriceSource[] = []): Map<string, PriceInfo> {
@@ -183,7 +200,17 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     ub.set(f.id, max);
     // A food that's included must be at least two servings a week (daily average), so foods eaten a few
     // times a week (fish, liver, cheese) fit; display rounding and packages handle the rest.
-    const minDay = Math.min((f.caps.minServingG * MIN_SERVINGS_PER_WEEK) / 7, max);
+    // Packaged foods that keep (SPEC §5.15): if it's in the basket, eat enough to finish a package within
+    // FINISH_DAYS (or before it goes off, if sooner). A $4 bag used at 12¢ a week isn't a cheap food. Cooking
+    // staples (oil, salt, garlic: kitchen role "pantry") only need finishing before they go off. Trip-bound foods
+    // are handled by whole packages per trip and their spoilage cost instead.
+    const pr0 = prices.get(f.id)!;
+    // Without kitchen roles (test fixtures) a staple can't be told apart, so only "before it goes off" applies.
+    const staple = !f.kitchen || f.kitchen.roles[0] === "pantry";
+    const finishDays = staple ? keepDays(f, shop) : Math.min(keepDays(f, shop), FINISH_DAYS);
+    const finish = (pr0.kind === "package" || pr0.kind === "volume") && !isTripBound(f, shop)
+      ? (pr0.packageGrams * (1 - f.refusePct / 100)) / finishDays : 0;
+    const minDay = Math.min(Math.max((f.caps.minServingG * MIN_SERVINGS_PER_WEEK) / 7, finish), max);
     x.set(f.id, lp.addCol(`x_${f.id}`, 0, max));
     if (integer) {
       const yi = lp.addCol(`y_${f.id}`, locked.has(f.id) ? 1 : 0, 1, true);
@@ -368,7 +395,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     const pr = prices.get(f.id)!;
     const packaged = pr.kind === "package" || pr.kind === "volume";
     const fw = formWeight(f, p.formPrefs);
-    const opts = packaged && isTripBound(f, shop) ? packOptions(f, req.userPrices) : [];
+    const opts = packaged && isTripBound(f, shop) ? packOptions(f, req.userPrices, { bulk: shop.bulk }) : [];
     if (opts.length) {
       // Whole packages every trip, in any size the user can buy; integer even in the first (fixed-set) result,
       // so the quick result and the refined one agree on cost (round 2 audit P2).
@@ -630,7 +657,10 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });
       let r = model.run();
       let statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);
-      if (!req.workLimit && statusName === "timeLimit" && ADEQUACY.includes(st.name) && !(model.getObjectiveValue() <= 1e-6)) {
+      // "Change it up" that timed out without swapping anything also gets the retry: a variation that returns the
+      // same week isn't an answer (SPEC §5.11), and the finish-a-package rule (§5.15) leaves fewer easy swaps.
+      const stuck = st.name === "variation" && last !== null && Math.abs(model.getObjectiveValue() - st.terms.reduce((a, [c, w]) => a + w * (last![c] ?? 0), 0)) < 1e-6;
+      if (!req.workLimit && statusName === "timeLimit" && ((ADEQUACY.includes(st.name) && !(model.getObjectiveValue() <= 1e-6)) || stuck)) {
         // One retry with 3× the time, warm-started from where the first try stopped.
         if (model.info.get("primal_solution_status") === 2) model.setSolution({ colValue: model.getSolution().colValue });
         model.options.set({ time_limit: adequacyTime * 3 });
@@ -744,16 +774,28 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       item.checkoutCost = spend; // what's actually paid for these packages over the period
       item.packs = chosen.map((c) => ({ count: c.n, label: c.opt.label }));
     }
+    const keeps = (pr.kind === "package" || pr.kind === "volume") && !r.packs.has(f.id) && !isTripBound(f, shop);
+    if (keeps) {
+      // Foods that keep (SPEC §5.15): whole packages, in the mix of sizes that's cheapest once leftovers are
+      // counted. Checkout pays for all of it; cost is what's eaten at the average price paid; the rest carries over.
+      const needGrams = gramsPeriod / edible;
+      const keepGrams = (needGrams / days) * keepDays(f, shop);
+      const choice = chooseSizes(packOptions(f, req.userPrices, { bulk: shop.bulk }), needGrams, keepGrams, pantryCredit(f, shop));
+      item.checkoutCost = Math.round(choice.spend * 100) / 100;
+      item.cost = Math.min(choice.spend, (choice.spend * needGrams) / choice.boughtGrams);
+      item.carryover = Math.max(0, choice.spend - item.cost);
+      item.packs = choice.packs.map((c) => ({ count: c.n, label: c.opt.label }));
+    }
     // What goes in the cart, rounded exactly like checkout (audit round 3, X3). Short-lived foods in a 2- or 4-week
     // plan are bought weekly, so their line and first-trip cost are per week (R7).
     const weeklyPerishable = t.weeks > 1 && item.useWithinDays !== undefined && !item.packs;
     item.buyQty = item.packs
-      ? `${item.packs.map((k) => `${k.count} × ${k.label}`).join(" + ")}${shop.tripsPerWeek === 2 ? " each trip" : t.weeks > 1 ? " a week" : ""}`
+      ? `${item.packs.map((k) => packText(k.count, k.label)).join(" + ")}${keeps ? "" : shop.tripsPerWeek === 2 ? " each trip" : t.weeks > 1 ? " a week" : ""}`
       : weeklyPerishable ? `${purchaseQuantity(f, g * 7, pr)} a week` : purchaseQuantity(f, gramsPeriod, pr);
     if (weeklyPerishable) item.firstTripCost = checkoutCost(f, g * 7, pr);
     // Two trips: short-lived and trip-bound foods are split evenly; everything else is bought on trip 1.
-    if (shop.tripsPerWeek === 2 && storageOf(f) !== "freezer" && (item.useWithinDays !== undefined || isTripBound(f, shop))) {
-      const qty = item.packs ? item.packs.map((k) => `${k.count} × ${k.label}`).join(" + ") : displayQuantity(f, (g * W) / edible);
+    if (shop.tripsPerWeek === 2 && !keeps && storageOf(f) !== "freezer" && (item.useWithinDays !== undefined || isTripBound(f, shop))) {
+      const qty = item.packs ? item.packs.map((k) => packText(k.count, k.label)).join(" + ") : displayQuantity(f, (g * W) / edible);
       item.trips = [{ trip: 1, displayQty: qty }, { trip: 2, displayQty: qty }];
       item.firstTripCost = tripSpend ?? item.checkoutCost / (2 * t.weeks);
     }
@@ -779,7 +821,8 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
   const spoilage = items.reduce((s2, i) => s2 + (i.spoilageCost ?? 0), 0);
   return {
     status: req.fixedSet || approx ? "approximate" : "optimal",
-    overBudget: (req.mode ?? "default") !== "stretch" && items.reduce((s2, i) => s2 + i.cost, 0) + spoilage > req.profile.budget.amount * 1.005 + 0.01,
+    // The week's checkout must fit the budget (SPEC §5.15): every package is paid for, leftovers included.
+    overBudget: (req.mode ?? "default") !== "stretch" && items.reduce((s2, i) => s2 + i.checkoutCost, 0) > req.profile.budget.amount * 1.005 + 0.01,
     tripsPerWeek: shop.tripsPerWeek,
     ...(req.vary ? { variation: { avoided: req.vary.avoid.map((a) => a.foodId) } } : {}),
     period: req.profile.budget.period,
@@ -794,6 +837,7 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       fatG: sum("fat_g"),
       satFatG: sum("satfat_g"),
       spoilageCost: spoilage,
+      carryover: items.reduce((a, i) => a + (i.carryover ?? 0), 0),
       // First trip (SPEC §5.9): with two trips, split items count only their trip-1 share.
       firstTripCost: items.reduce((a, i) => a + (i.firstTripCost ?? i.checkoutCost), 0),
     },

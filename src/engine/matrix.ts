@@ -155,11 +155,11 @@ export function adaptSet(set: string[], p: Profile, foods: Food[], substitutes: 
 
 /**
  * The food data a matrix depends on, as hashed into manifest.foodsHash: everything the solver reads except list
- * labels and meal roles (kitchen) and provenance notes. Meal roles are applied at runtime (adaptSet tops sets up, refine
+ * labels and meal roles (kitchen), extra package sizes and provenance notes. Meal roles are applied at runtime (adaptSet tops sets up, refine
  * re-solves), so editing a label or role doesn't throw away hours of precomputed sets; a nutrient or price change does.
  */
 export function matrixFoodsText(foods: Food[]): string {
-  return JSON.stringify(foods.map(({ kitchen: _k, provenance: _p, ...rest }) => rest));
+  return JSON.stringify(foods.map(({ kitchen: _k, provenance: _p, sizes: _s, ...rest }) => rest));
 }
 
 export function substitutesMap(m: MatrixFile): Map<string, string[]> {

@@ -108,6 +108,9 @@ export type Kitchen = z.infer<typeof KitchenZ>;
 export const FoodZ = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string(),
+  /** Extra package sizes with their shelf prices (data/pack-sizes.yaml, SPEC §5.15): estimates scaled from the
+   *  default price. bulk = warehouse size, offered only with Shopping → "Buy in bulk". */
+  sizes: z.array(z.object({ label: z.string(), grams: z.number().positive(), kind: z.enum(["package", "volume"]), price: z.number().positive(), bulk: z.boolean().optional() })).optional(),
   /** List label, pack tag and meal roles. Optional so fixtures without it still load; the built data always has it. */
   kitchen: KitchenZ.optional(),
   group: z.enum(FOOD_GROUPS),

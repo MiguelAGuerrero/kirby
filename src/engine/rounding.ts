@@ -23,6 +23,11 @@ function cups(tbsp: number): string {
   return `${whole || ""}${f} ${q > 1 ? "cups" : "cup"}`.trim();
 }
 
+/** "2 × 16-oz jar", "1 dozen large", "2 gallons": a count of one package size. */
+export function packText(count: number, label: string): string {
+  return /^\d/.test(label) ? `${count} × ${label}` : `${count} ${plural(label, count)}`;
+}
+
 export function displayQuantity(f: Food, grams: number): string {
   if (f.group === "fat-oil") {
     const tbsp = Math.max(1, Math.round(grams / G_PER_TBSP_OIL));

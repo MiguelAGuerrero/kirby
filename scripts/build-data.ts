@@ -33,6 +33,7 @@ import { parseCurated, patternsFor, type CuratedFood } from "./lib/curated";
 import { checkFoodkeeperMap, parseFoodkeeperMap, perishabilityFor, type PerishabilityResult } from "./lib/foodkeeper-map";
 import type { IodineFood, StorageLife } from "../ingest/canonical";
 import { checkKitchenMap, parseKitchenMap } from "./lib/kitchen-map";
+import { checkPackSizes, parsePackSizes, sizesFor } from "./lib/pack-sizes";
 import { checkIodineMap, iodineFor, parseIodineMap, type IodineResult } from "./lib/iodine-map";
 import type { AmsRetailPrice, BlsAveragePrice, CpiSeries, RetailPrice } from "../ingest/canonical";
 import { checkPriceMap, ESTIMATE_OBSERVED, estimateFor, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceHistoryRow, type PriceResult, type PriceSources } from "./lib/price-map";
@@ -222,11 +223,14 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const kitchenMap = parseKitchenMap(readFileSync(join(root, "data/food-kitchen.yaml"), "utf8"));
   const kitchenErrors = checkKitchenMap(curated.map((c) => c.id), kitchenMap);
   if (kitchenErrors.length) throw new Error(`data/food-kitchen.yaml: ${kitchenErrors.length} problem(s):\n  ` + kitchenErrors.join("\n  "));
+  const packSizes = parsePackSizes(readFileSync(join(root, "data/pack-sizes.yaml"), "utf8"));
+  const sizeErrors = checkPackSizes(curated.map((c) => c.id), packSizes);
+  if (sizeErrors.length) throw new Error(`data/pack-sizes.yaml: ${sizeErrors.length} problem(s):\n  ` + sizeErrors.join("\n  "));
   const curatedChecksum = sha256(curatedText);
   const foods = curated.map((c) => {
     const n = byFdc.get(c.fdcId);
     if (!n) throw new Error(`${c.id}: fdcId ${c.fdcId} not in data/canonical/nutrients.json — run \`npm run data:ingest -- --refresh usda.fdc.sr-legacy.2018-04\``);
-    return buildFood(c, n, {
+    const food = buildFood(c, n, {
       curatedChecksum,
       perishability: perishabilityFor(c, fkMap[c.id]!, storageById, { mapChecksum, retrievedAt: CURATED_RETRIEVED }),
       iodine: iodineFor(c, iodineMap[c.id]!, iodineById, n.record.ndbNumber),
@@ -234,6 +238,12 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
       estimate: estimateFor(c, priceMap[c.id], priceSources),
       kitchen: kitchenMap[c.id],
     });
+    const sizes = sizesFor(food, packSizes[c.id]);
+    if (sizes) {
+      food.sizes = sizes;
+      food.provenance.push({ sourceId: "kirby.pack-sizes", edition: "kirby-curated-v1", status: "estimate", locator: `data/pack-sizes.yaml ${c.id}: ${sizes.map((s) => s.label).join(", ")}, priced as a ratio of the default price`, retrievedAt: CURATED_RETRIEVED, rawChecksum: sha256(JSON.stringify(packSizes[c.id])) });
+    }
+    return food;
   });
   const iodineMapped = curated.filter((c) => !("unmapped" in iodineMap[c.id]!));
   const iodineByNdb = iodineMapped.filter((c) => (iodineMap[c.id] as { match: string }).match === "ndb").length;

@@ -122,12 +122,13 @@ Every step has defaults, so the user can skip ahead. Each step should fit on one
 - **Week** — *Is this week right?*
   - **Verdict:** headline, budget bar, and the eaten / stays-in-pantry split.
   - **Next step:** one card with the most important action, chosen in this order: a trade-off when targets fall short; a gap to close; Cheapest week when it saves ≥ $2; a swap saving ≥ $1. When none applies, the card says "Your list is ready". Smaller ideas sit under "More ideas (N)".
-  - **Nutrition:** one line ("All 25 targets met", or "Short on vitamin D (73%)") that opens the rings, macros, warnings, needs-attention list, target costs and the full target list.
+  - **Good to know** (only when there's something): safety and life-stage notes, limits, eating-pattern notes and scope, the alerts outside categories E and F.
+  - **Nutrition:** one line ("All 25 targets met", or "Short on vitamin D (73%)") that opens the rings, macros, needs-attention list, target costs and the full target list.
 - **Shop** — *What do I buy?*
   - One line per food: name, what to buy, checkout price.
   - Grouped by aisle (default), with a toggle to group by meal. Share/copy, and a price-source footer.
 - **Eat** — *How and when?*
-  - Eat-first note, meal-coverage note, and tips (vitamin C pairings, plus how-to-eat notes such as "Space calcium and iron apart").
+  - Eat-first note, meal-coverage note, and tips: vitamin C pairings, plus the how-to-eat alerts (category E, timing such as "Space calcium and iron apart"; category F, perishables).
   - Foods by meal with how much is used this week.
 - **Adjust sheet** — *What do I change?*: Change it up, Pick your own foods, plus the existing settings.
 

@@ -194,9 +194,10 @@ export function Report() {
   const next = ideas.find((x) => x.major);
   const moreIdeas = ideas.filter((x) => x !== next);
   const pairings = [...byFood.values()].flat().filter((x) => x.kind === "pairing");
-  // Notes about how to eat (e.g. space calcium and iron apart) go to Eat; warnings and limits stay with nutrition.
-  const eatNotes = alerts.filter((a) => a.severity === "info");
-  const nutritionAlerts = alerts.filter((a) => a.severity !== "info");
+  // How-to-eat notes (E: timing such as calcium and iron apart; F: perishables) go to Eat. Everything else
+  // (safety and life stage, limits, eating-pattern notes, scope) stays visible on Week as "Good to know".
+  const eatNotes = alerts.filter((a) => a.category === "E" || a.category === "F");
+  const weekNotes = alerts.filter((a) => !eatNotes.includes(a));
   const nutritionLine = short.length
     ? `Short on ${short.slice(0, 3).map((c) => `${NUTRIENT_LABEL[c.nutrient]} (${Math.round(c.pct * 100)}%)`).join(", ")}${short.length > 3 ? ` and ${short.length - 3} more` : ""}`
     : overRows.length ? `Over a safe limit: ${overRows.map((c) => NUTRIENT_LABEL[c.nutrient]).join(", ")}`
@@ -314,6 +315,15 @@ export function Report() {
             )}
           </section>
 
+          {weekNotes.length > 0 && (
+            <section aria-label="Good to know" className="stack" style={{ gap: 0 }}>
+              <span className="field">Good to know</span>
+              {weekNotes.map((a, i) => (
+                <AlertBlock key={`${a.id}-${i}`} a={a} isOpen={open === a.id + i} onToggle={() => setOpen(open === a.id + i ? null : a.id + i)} onTradeoffs={() => setOpen(null)} />
+              ))}
+            </section>
+          )}
+
           <section aria-label="Nutrition" className="stack" style={{ gap: 8 }}>
             <button type="button" className="row" aria-expanded={nutriOpen} onClick={() => setNutriOpen(!nutriOpen)} style={{ minHeight: 52, padding: "0 14px", border: 0, borderRadius: 12, background: "var(--surface)", cursor: "pointer" }}>
               <Icon name={short.length || overRows.length ? "targets" : "check"} color={short.length || overRows.length ? "#C26A12" : "#1E6B45"} />
@@ -341,13 +351,6 @@ export function Report() {
                   <MacroBar p={pK} c={cK} f={fK} label={`Macros: protein ${Math.round(bp.totals.proteinG)} g, carbs ${Math.round(bp.totals.carbG)} g, fat ${Math.round(bp.totals.fatG)} g`} />
                   <span className="small num" style={{ color: "var(--text-2)" }}>P {Math.round(bp.totals.proteinG)} g · C {Math.round(bp.totals.carbG)} g · F {Math.round(bp.totals.fatG)} g · {Math.round(bp.totals.kcal).toLocaleString("en-US")} of {targets.kcalBasket.toLocaleString("en-US")} kcal/day</span>
                 </div>
-                {nutritionAlerts.length > 0 && (
-                  <div className="stack" aria-label="Heads up" role="region" style={{ gap: 0 }}>
-                    {nutritionAlerts.map((a, i) => (
-                      <AlertBlock key={`${a.id}-${i}`} a={a} isOpen={open === a.id + i} onToggle={() => setOpen(open === a.id + i ? null : a.id + i)} onTradeoffs={() => { setNutriOpen(false); }} />
-                    ))}
-                  </div>
-                )}
                 <span className="xsmall muted" style={{ fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}>Needs attention · daily average</span>
                 {short.length === 0 && nearLimits.length === 0 && overRows.length === 0 && <p className="small muted">Nothing needs attention: every target is met and nothing is near a limit.</p>}
                 {short.map((c) => <NutrientRow key={c.nutrient} c={c} />)}

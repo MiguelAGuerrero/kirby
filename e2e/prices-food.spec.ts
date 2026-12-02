@@ -32,7 +32,8 @@ test.describe("prices and foods", () => {
     await sheet2.getByRole("button", { name: "Save and update my week" }).click();
     await page.getByRole("link", { name: "Back to your week" }).click();
     await waitForPlan(page);
-    await expect(page.getByRole("img", { name: "your price" }).first()).toBeVisible();
+    await page.getByRole("tab", { name: "Shop" }).click();
+    await expect(page.getByRole("tabpanel", { name: "Shopping list" }).getByText(/\d+ at your prices/)).toBeVisible();
   });
 
   test("prices: searchable picker, high-price warning, edit with a sale, badges and focus after remove", async ({ page }) => {

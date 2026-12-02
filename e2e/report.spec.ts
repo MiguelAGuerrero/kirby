@@ -99,6 +99,8 @@ test.describe("report", () => {
     await onboard(page, { sex: "Female", lifeStage: "Pregnant", pattern: "Pescatarian", training: "None", weightLb: 150, budget: 80 });
     const names = (await groceryNames(page)).join(" | ").toLowerCase();
     expect(names).not.toContain("liver");
+    // Safety and life-stage notes sit on the Week view ("Good to know").
+    await page.getByRole("tab", { name: "Week" }).click();
     // Albacore is allowed in pregnancy at most one serving a week (FDA/EPA "good choice", SPEC §6): when the plan
     // includes it, the enforced cap must be shown.
     if (names.includes("albacore")) await expect(page.getByRole("button", { name: /Albacore kept to 1 serving a week/ })).toBeVisible();

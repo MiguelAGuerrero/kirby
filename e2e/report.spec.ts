@@ -10,7 +10,15 @@ test.describe("report", () => {
     // SPEC v0.5: the headline is what the targets cost; the budget is a ceiling under it.
     await expect(glance.getByText(/^Meets (all \d+|\d+ of \d+) targets for \$[\d.]+\/week$/)).toBeVisible();
     await expect(glance.getByText(/under your \$70\.00 budget|over your \$70\.00 budget/)).toBeVisible();
-    await expect(glance.getByText(/First trip ≈ \$[\d.]+ at checkout/)).toBeVisible();
+    // SPEC §5.15: the headline is the checkout; what's eaten and what stays in the pantry follow when they differ.
+    const headline = Number(((await glance.getByText(/targets for \$/).textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
+    const eatenLine = glance.getByText(/^\$[\d.]+ eaten this week · \$[\d.]+ stays in your pantry for later$/);
+    if ((await eatenLine.count()) > 0) {
+      const [eaten, kept] = [...((await eatenLine.textContent()) ?? "").matchAll(/\$(\d+\.\d{2})/g)].map((m) => Number(m[1]));
+      const spoilLine = glance.getByText(/^Includes ≈ \$[\d.]+ of packages/);
+      const spoil = (await spoilLine.count()) > 0 ? Number(((await spoilLine.textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]) : 0;
+      expect(Math.abs(eaten! + kept! + spoil - headline)).toBeLessThan(0.05);
+    }
     // Plants: a plain count, no "of 30" goal unless the user opts in.
     await expect(glance.getByRole("button", { name: /^\d+ different plants this week$/ })).toBeVisible();
     await expect(glance.getByText(/of 30 plants/)).toHaveCount(0);
@@ -38,9 +46,15 @@ test.describe("report", () => {
     await page.addInitScript((key) => localStorage.setItem(key, "reproducible"), SOLVER_KEY);
     await onboard(page, { budget: 90 }, planTimeout);
     const glance = page.getByRole("region", { name: "At a glance" });
-    const amount = async () => Number(((await glance.getByText(/targets for \$/).textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
+    // The hint is the cost stage: food eaten plus what may spoil, not what stays in the pantry (SPEC §5.15).
+    const amount = async () => {
+      const money = (t: string | null) => [...(t ?? "").matchAll(/\$(\d+\.\d{2})/g)].map((m) => Number(m[1]));
+      const checkout = money(await glance.getByText(/targets for \$/).textContent())[0]!;
+      const line = glance.getByText(/eaten this week/);
+      return (await line.count()) > 0 ? checkout - money(await line.textContent())[1]! : checkout;
+    };
     const before = await amount();
-    const hint = glance.getByText(/The cheapest week with the same targets is about \$[\d.]+/);
+    const hint = glance.getByText(/The cheapest week with the same targets uses about \$[\d.]+ of food/);
     await expect(hint).toBeVisible();
     const promised = Number(((await hint.textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
     expect(promised).toBeLessThan(before);

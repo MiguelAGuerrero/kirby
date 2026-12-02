@@ -782,7 +782,9 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       const keepGrams = (needGrams / days) * keepDays(f, shop);
       const choice = chooseSizes(packOptions(f, req.userPrices, { bulk: shop.bulk }), needGrams, keepGrams, pantryCredit(f, shop));
       item.checkoutCost = Math.round(choice.spend * 100) / 100;
-      item.cost = Math.min(choice.spend, (choice.spend * needGrams) / choice.boughtGrams);
+      // What's eaten is priced like the optimizer prices it (default size), so cost, the cheapest-week hint and
+      // the cost stage agree; the size mix shows in checkout and carryover.
+      item.cost = Math.min(choice.spend, gramsPeriod * pr.perGram);
       item.carryover = Math.max(0, choice.spend - item.cost);
       item.packs = choice.packs.map((c) => ({ count: c.n, label: c.opt.label }));
     }

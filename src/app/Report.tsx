@@ -76,6 +76,8 @@ export function Report() {
   const spend = bp.totals.checkoutCost;
   const eaten = bp.totals.cost + spoil;
   const left = bp.budget - spend;
+  // Checkout = eaten + may spoil + what stays (whole packages, loose rounding), so the three always add up.
+  const kept = Math.max(0, spend - bp.totals.cost - spoil);
   const persons = targets.household?.persons ?? [];
   const eatFirstItems = bp.items.filter((i) => i.useWithinDays !== undefined).sort((a, b) => a.useWithinDays! - b.useWithinDays!);
   const proteinRow = bp.coverage.find((c) => c.nutrient === "protein_g");
@@ -167,9 +169,9 @@ export function Report() {
             <span style={{ color: "var(--text-2)" }}>{left >= -0.005 ? `${money(Math.max(0, left))} under your ${money(bp.budget)} budget` : `${money(-left)} over your ${money(bp.budget)} budget`}</span>
             {priceLabel && <a href="#/prices" className="xsmall muted" style={{ textAlign: "right" }}>{priceLabel}</a>}
           </span>
-          {carryover > 0.5 && (
+          {kept > 0.005 && (
             <span className="small num" style={{ color: "var(--text-2)" }}>
-              {money(bp.totals.cost)} eaten this {per} · <b style={{ fontWeight: 600, color: "var(--ink)" }}>{money(carryover)}</b> stays in your pantry for later
+              {money(bp.totals.cost)} eaten this {per} · <b style={{ fontWeight: 600, color: "var(--ink)" }}>{money(kept)}</b> stays in your pantry for later
             </span>
           )}
           {bp.tripsPerWeek === 2 && (() => {
@@ -194,7 +196,7 @@ export function Report() {
             if (profile.budgetMode === "cheapest" || cheapestWeek === undefined || cheapestWeek <= 0 || eaten - cheapestWeek * bp.weeks < 2) return null;
             return (
               <span className="small num" style={{ color: "var(--text-2)" }}>
-                The cheapest week with the same targets is about {money(cheapestWeek)}.{" "}
+                The cheapest week with the same targets uses about {money(cheapestWeek)} of food.{" "}
                 <button type="button" className="link-btn small" style={{ padding: 0, minHeight: 0, display: "inline" }} onClick={() => s.updateProfile({ budgetMode: "cheapest" })}>Switch to Cheapest week</button>
               </span>
             );

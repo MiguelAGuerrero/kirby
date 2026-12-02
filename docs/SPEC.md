@@ -894,6 +894,44 @@ Kirby used to mark a supplemented nutrient "covered" and stop counting it, becau
 
 **Next:** a pre-select mode. You pick foods, Kirby shows what your picks cover, then suggests additions: cheaper with the same nutrition, cheap bulk staples to fill gaps, more variety, and food pairings. Suggestions sit behind a small information button on a row, not an alert.
 
+### 5.15 Whole packages, sizes and leftovers
+**Problem (2026-12 user review):** rows showed the cost of what's eaten, so foods looked cheaper than they are. "Eggs · 3 dozen · uses 27 · $5.26" showed the value of 27 eggs, not the price of 3 dozen. Each food also had a single price for one size, so the planner couldn't weigh 12 vs 18 vs 60 eggs, or a 2-lb vs 20-lb bag of rice.
+
+**Sizes** (`data/pack-sizes.yaml` → `Food.sizes`):
+- 1–3 extra sizes for the staples where size matters.
+- Each is priced as a ratio of the food's default price, so the monthly BLS/USDA/CPI refresh moves it too.
+- Ratios are curated estimates: bigger supermarket sizes run 10–25% cheaper per gram, warehouse sizes 25–45%. A test checks that bigger sizes never cost more per gram.
+- Warehouse sizes (`bulk: true`) are offered only when Shopping → **Buy in bulk** is on (`shopping.bulk`, off by default).
+- Foods priced loose (per lb or each) stay loose.
+
+**Choosing sizes** (`src/engine/packs.ts`), for foods that keep (packaged, not trip-bound):
+- Picks the mix of whole packages that covers the week and costs least once leftovers are counted: score = checkout − κ × leftover value.
+- **Pantry credit κ** is 0.5 when the food keeps 28+ days (pantry, freezer, freezes at home), 0.25 when it keeps 14+ days (eggs), and 0 otherwise.
+- Never buys more than can be eaten before it goes off, beyond one package of the smallest size.
+- Every mix is enumerated, because sizes and counts per food are small.
+- This runs after the solve: putting a package count per size in the MIP doubled the cost stage's time and made "Change it up" return the same week.
+
+**Finish what you buy** (optimizer, linear):
+- An included packaged food that keeps must be eaten fast enough to finish one package (default size) within `FINISH_DAYS` = 28 days, or before it goes off if that's sooner.
+- Cooking staples (kitchen role `pantry`: oil, salt, garlic, butter) only need finishing before they go off.
+- Example: a $3.45 box of raisins is no longer bought for 28¢ of use a week.
+
+**Budget:** the existing first-trip row already makes whole packages fit the budget. `overBudget` is judged on checkout.
+
+**Report:**
+- The headline, the budget bar, each row and each section subtotal lead with **checkout**.
+- A row adds "$X used" when part of it carries over, and "$X may spoil" for trip-bound leftovers.
+- A line says "$X eaten this week · $Y stays in your pantry for later".
+- `BlueprintItem.carryover` and `totals.carryover` carry the leftover value.
+
+**"Change it up":** the finish rule leaves fewer easy swaps. When the variation stage times out without any swap, it gets the same one-time 3× retry as the adequacy stages.
+
+**Measured** (default profile, $60, matrix then refine on real data): checkout $56.34, of which $23.65 is eaten and $31.61 carries over (a first week stocks the pantry: oil, rice, beans, cereal). All 25 targets met. Example size choices: half gallon + gallon of milk, 2-lb rice, 4-lb split peas for a vegetarian, single yogurt cups.
+
+**Known gaps:**
+- The quick first result can show a checkout above budget for a few seconds, until the refine replaces it.
+- User prices can't yet be entered for the extra sizes (the store sheet lists purchase units only).
+
 ## 6. Alerts: built-in nutrition knowledge
 
 Alerts are `Rule`s with `kind: "alert"`. They are evaluated after each solve against the profile and the blueprint. Each alert has a citation and, where possible, a one-tap action. Starter catalog for v1 (agents add more using the same format; every alert needs a verified citation):

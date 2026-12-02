@@ -5,6 +5,7 @@ import { go } from "./router";
 import { useDraft } from "./Stepper";
 import { HouseholdEditor } from "./Household";
 import { FEATURES } from "../features";
+import { listText } from "./format";
 
 /** Banner shown when IndexedDB is refused and Kirby is only keeping data in memory (audit P1). Placed on Settings and the Report. */
 export function StorageWarning({ link = true }: { link?: boolean }) {
@@ -28,7 +29,7 @@ export function Settings() {
   const cites = data.reference.citations;
   const verified = cites.filter((c) => c.verified).length;
   const p = s.profile;
-  const name = (id: string) => data.foods.find((f) => f.id === id)?.name ?? id;
+  const name = (id: string) => { const f = data.foods.find((x) => x.id === id); return f ? listText(f) : id; };
 
   const exportFile = () => {
     const blob = new Blob([s.exportJson()], { type: "application/json" });

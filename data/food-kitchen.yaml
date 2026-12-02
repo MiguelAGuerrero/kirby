@@ -1,0 +1,121 @@
+# How each food reads on the list and where it fits in a week of eating. Joined into public/data/foods.v1.json by
+# scripts/build-data.ts. Every food in foods.curated.yaml needs an entry (the build fails otherwise).
+#
+#   label:   the short name on the grocery list. Keeps only cues that change what you pick off the shelf
+#            ("part-skim", "in water", "unsalted"). Fortification and FDC detail stay in the full name (food page).
+#   pack:    canned | frozen | dry. Shown as a tag after the label. Fresh foods have none.
+#   roles:   where the food fits, most typical first (the first role that matches a meal the person eats places it
+#            in the "By meal" view):
+#              breakfast      anchors a breakfast: a grain or yogurt base (oats, cereal, bread, yogurt)
+#              breakfast-add  goes with breakfast but doesn't carry it alone (milk, eggs, berries, nut butter)
+#              starch         the base of a lunch or dinner plate (rice, pasta, potatoes, tortillas, bread)
+#              main           the protein of a lunch or dinner (meat, fish, eggs, beans, tofu)
+#              veg            a vegetable side or ingredient
+#              snack          eaten between meals as is (fruit, nuts, yogurt, cheese)
+#              pantry         cooking basics and toppings (oil, salt, garlic, onions, seeds)
+#   portion: grams as bought for one meal's worth when it's used in that role. Defaults to the food's minimum serving.
+#            Used for the meal-coverage rows in the optimizer (src/engine/meals.ts).
+foods:
+  # ---------------- poultry, meat, eggs, fish ----------------
+  chicken-breast: { label: "Chicken breast, boneless", roles: [main] }
+  chicken-thigh: { label: "Chicken thighs, boneless", roles: [main] }
+  ground-turkey-93: { label: "Ground turkey, 93% lean", roles: [main] }
+  ground-beef-90: { label: "Ground beef, 90% lean", roles: [main] }
+  pork-loin-chops: { label: "Pork loin chops", roles: [main] }
+  ham-deli: { label: "Deli ham, sliced", roles: [main, breakfast-add] }
+  beef-liver: { label: "Beef liver", roles: [main] }
+  eggs: { label: "Eggs, large", roles: [breakfast-add, main], portion: 100 }
+  tuna-light-canned: { label: "Tuna, light in water", pack: canned, roles: [main] }
+  tuna-albacore-canned: { label: "Tuna, albacore in water", pack: canned, roles: [main] }
+  salmon-canned: { label: "Salmon, pink", pack: canned, roles: [main] }
+  sardines-canned: { label: "Sardines in oil", pack: canned, roles: [main, snack] }
+  tilapia-frozen: { label: "Tilapia fillets", pack: frozen, roles: [main] }
+  cod-frozen: { label: "Cod fillets", pack: frozen, roles: [main] }
+  shrimp-frozen: { label: "Shrimp, peeled", pack: frozen, roles: [main] }
+  # ---------------- dairy ----------------
+  milk-1pct: { label: "Milk, 1%", roles: [breakfast-add] }
+  greek-yogurt-nonfat: { label: "Greek yogurt, plain nonfat", roles: [breakfast, snack], portion: 170 }
+  yogurt-plain-lowfat: { label: "Yogurt, plain low-fat", roles: [breakfast, snack], portion: 170 }
+  cheddar: { label: "Cheddar", roles: [snack, pantry] }
+  mozzarella-part-skim: { label: "Mozzarella, part-skim", roles: [snack, pantry] }
+  cottage-cheese-1pct: { label: "Cottage cheese, 1%", roles: [breakfast, snack], portion: 113 }
+  soy-milk-fortified: { label: "Soy milk, fortified", roles: [breakfast-add] }
+  # ---------------- beans, lentils, soy ----------------
+  lentils-dry: { label: "Lentils", pack: dry, roles: [main] }
+  black-beans-dry: { label: "Black beans", pack: dry, roles: [main] }
+  black-beans-canned: { label: "Black beans", pack: canned, roles: [main] }
+  chickpeas-dry: { label: "Chickpeas", pack: dry, roles: [main] }
+  chickpeas-canned: { label: "Chickpeas", pack: canned, roles: [main, snack] }
+  kidney-beans-canned: { label: "Kidney beans", pack: canned, roles: [main] }
+  pinto-beans-dry: { label: "Pinto beans", pack: dry, roles: [main] }
+  split-peas-dry: { label: "Split peas", pack: dry, roles: [main] }
+  tofu-firm: { label: "Tofu, firm", roles: [main] }
+  tempeh: { label: "Tempeh", roles: [main] }
+  edamame-frozen: { label: "Edamame, shelled", pack: frozen, roles: [main, snack] }
+  # ---------------- nuts and seeds ----------------
+  peanut-butter: { label: "Peanut butter", roles: [breakfast-add, snack] }
+  peanuts-dry-roasted: { label: "Peanuts, unsalted", roles: [snack] }
+  almonds: { label: "Almonds, unsalted", roles: [snack] }
+  walnuts: { label: "Walnuts", roles: [snack, breakfast-add] }
+  sunflower-seeds: { label: "Sunflower seeds, unsalted", roles: [snack, pantry] }
+  pumpkin-seeds: { label: "Pumpkin seeds, unsalted", roles: [snack, pantry] }
+  chia-seeds: { label: "Chia seeds", roles: [breakfast-add, pantry] }
+  flaxseed-ground: { label: "Flaxseed, ground", roles: [breakfast-add, pantry] }
+  brazil-nuts: { label: "Brazil nuts", roles: [snack] }
+  tahini: { label: "Tahini", roles: [pantry] }
+  # ---------------- grains ----------------
+  oats-rolled: { label: "Oats, rolled", roles: [breakfast] }
+  brown-rice: { label: "Brown rice", pack: dry, roles: [starch] }
+  white-rice-enriched: { label: "White rice", pack: dry, roles: [starch] }
+  whole-wheat-bread: { label: "Bread, whole-wheat", roles: [breakfast, starch], portion: 64 }
+  white-bread-enriched: { label: "Bread, white", roles: [breakfast, starch], portion: 58 }
+  whole-wheat-pasta: { label: "Pasta, whole-wheat", pack: dry, roles: [starch] }
+  pasta-enriched: { label: "Pasta", pack: dry, roles: [starch] }
+  fortified-cereal: { label: "Cereal, whole-grain oat O's", roles: [breakfast] }
+  corn-tortillas: { label: "Corn tortillas", roles: [starch], portion: 48 }
+  quinoa: { label: "Quinoa", pack: dry, roles: [starch] }
+  bulgur: { label: "Bulgur", pack: dry, roles: [starch] }
+  # ---------------- vegetables ----------------
+  potatoes: { label: "Potatoes, russet", roles: [starch, veg], portion: 150 }
+  sweet-potatoes: { label: "Sweet potatoes", roles: [starch, veg], portion: 130 }
+  cabbage: { label: "Cabbage, green", roles: [veg] }
+  carrots: { label: "Carrots", roles: [veg, snack] }
+  onions: { label: "Onions, yellow", roles: [pantry, veg] }
+  garlic: { label: "Garlic", roles: [pantry] }
+  broccoli-frozen: { label: "Broccoli, chopped", pack: frozen, roles: [veg] }
+  spinach-fresh: { label: "Spinach, bagged", roles: [veg] }
+  spinach-frozen: { label: "Spinach, chopped", pack: frozen, roles: [veg] }
+  kale: { label: "Kale", roles: [veg] }
+  collards-frozen: { label: "Collard greens", pack: frozen, roles: [veg] }
+  romaine: { label: "Romaine lettuce", roles: [veg] }
+  bell-pepper-red: { label: "Bell pepper, red", roles: [veg] }
+  bell-pepper-green: { label: "Bell pepper, green", roles: [veg] }
+  tomatoes-canned: { label: "Tomatoes, in juice", pack: canned, roles: [veg, pantry] }
+  tomatoes-fresh: { label: "Tomatoes", roles: [veg] }
+  pumpkin-canned: { label: "Pumpkin puree", pack: canned, roles: [veg] }
+  mixed-vegetables-frozen: { label: "Mixed vegetables", pack: frozen, roles: [veg] }
+  peas-frozen: { label: "Green peas", pack: frozen, roles: [veg] }
+  corn-frozen: { label: "Sweet corn", pack: frozen, roles: [veg] }
+  green-beans-frozen: { label: "Green beans", pack: frozen, roles: [veg] }
+  zucchini: { label: "Zucchini", roles: [veg] }
+  cucumber: { label: "Cucumber", roles: [veg, snack] }
+  mushrooms-white: { label: "Mushrooms, white", roles: [veg] }
+  mushrooms-white-uv: { label: "Mushrooms, white, UV (vitamin D)", roles: [veg] }
+  mushrooms-crimini-uv: { label: "Mushrooms, baby bella, UV (vitamin D)", roles: [veg] }
+  avocado: { label: "Avocado", roles: [veg, breakfast-add] }
+  # ---------------- fruit ----------------
+  bananas: { label: "Bananas", roles: [breakfast-add, snack] }
+  apples: { label: "Apples", roles: [snack] }
+  oranges: { label: "Oranges", roles: [snack] }
+  blueberries-frozen: { label: "Blueberries, unsweetened", pack: frozen, roles: [breakfast-add, snack] }
+  strawberries-frozen: { label: "Strawberries, unsweetened", pack: frozen, roles: [breakfast-add, snack] }
+  raisins: { label: "Raisins", roles: [snack, breakfast-add] }
+  grapes: { label: "Grapes, seedless", roles: [snack] }
+  peaches-canned: { label: "Peaches, in 100% juice", pack: canned, roles: [snack] }
+  orange-juice-fortified: { label: "Orange juice, + calcium & D", roles: [breakfast-add] }
+  # ---------------- fats, other ----------------
+  olive-oil: { label: "Olive oil", roles: [pantry] }
+  canola-oil: { label: "Canola oil", roles: [pantry] }
+  butter: { label: "Butter", roles: [pantry] }
+  salt-iodized: { label: "Salt, iodized", roles: [pantry] }
+  whey-protein: { label: "Whey protein powder", roles: [snack] }

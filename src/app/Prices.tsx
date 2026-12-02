@@ -5,7 +5,8 @@ import { allowedFoods, priceTable } from "../engine/optimize";
 import type { UserPriceSource } from "../engine/types";
 import { activePrices, isPriceActive } from "../store/persist";
 import { useKirby } from "../store/store";
-import { daysSince, isoDay, matchesFood, money, parsePrice } from "./format";
+import { daysSince, isoDay, listLabel, listText, matchesFood, money, parsePrice } from "./format";
+import { FoodName } from "../components/FoodName";
 import { go, useRoute } from "./router";
 
 const RANK: Array<{ id: NutrientId; label: string; unit: string }> = [
@@ -58,7 +59,7 @@ export function Prices() {
   // Before onboarding there is no profile: the app redirects; render nothing that needs one (audit P0).
   if (!p) return <div className="screen"><a href="#/" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back</a><p>Set up your week first, then add your prices.</p></div>;
 
-  const name = (id: string) => data.foods.find((f) => f.id === id)?.name ?? id;
+  const name = (id: string) => { const f = data.foods.find((x) => x.id === id); return f ? listText(f) : id; };
   const bp = s.blueprint;
   const total = bp?.totals.cost ?? 0;
   const first = (bp?.items ?? []).filter((i) => i.priceSource === "default").slice(0, 4);
@@ -127,7 +128,7 @@ export function Prices() {
             <div key={f.id} className="stack" style={{ gap: 4, padding: "6px 0" }}>
               <span className="row small" style={{ gap: 6, flexWrap: "wrap" }}>
                 <PriceDot mine={pr.source === "user"} />
-                <a href={`#/food/${encodeURIComponent(f.id)}`} style={{ fontWeight: 500, fontSize: 14, color: "inherit" }}>{f.name}</a>
+                <a href={`#/food/${encodeURIComponent(f.id)}`} style={{ fontWeight: 500, fontSize: 14, color: "inherit" }}><FoodName food={f} /></a>
                 <span className="muted">{mine?.storeLabel ? `${mine.storeLabel} · ` : ""}{money(pr.packagePrice)}/{f.purchaseUnits.find((u) => u.grams === pr.packageGrams)?.label}</span>
                 {mine && <PriceBadges u={mine} />}
               </span>
@@ -185,7 +186,7 @@ export function PriceSheet({ foodId, edit, onClose }: { foodId: string; edit?: U
   const [sale, setSale] = useState(edit?.temporary ?? false);
   const [until, setUntil] = useState(edit?.validUntil ?? isoDay(SALE_DAYS));
   const [err, setErr] = useState<string | null>(null);
-  const matches = foods.filter((x) => matchesFood(x.name, q));
+  const matches = foods.filter((x) => matchesFood(`${x.name} ${listLabel(x)}`, q));
   const options = matches.some((x) => x.id === id) ? matches : [f, ...matches];
   const pick = (next: string) => {
     setId(next);
@@ -234,12 +235,12 @@ export function PriceSheet({ foodId, edit, onClose }: { foodId: string; edit?: U
       {!edit && <label className="field">Find a food<input className="input" type="search" placeholder="e.g. milk, lentils" value={q} onChange={(e) => {
         const next = e.target.value;
         setQ(next);
-        const m = foods.filter((x) => matchesFood(x.name, next));
+        const m = foods.filter((x) => matchesFood(`${x.name} ${listLabel(x)}`, next));
         if (m.length && !m.some((x) => x.id === id)) pick(m[0]!.id);
       }} /></label>}
       <label className="field">Food
         <select className="input" aria-label="Food" value={id} disabled={Boolean(edit)} onChange={(e) => pick(e.target.value)}>
-          {options.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          {options.map((x) => <option key={x.id} value={x.id}>{listText(x)}</option>)}
         </select>
       </label>
       {!edit && q && !matches.length && <span className="small muted" role="status">No foods match “{q}”.</span>}

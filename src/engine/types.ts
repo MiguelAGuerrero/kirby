@@ -57,7 +57,11 @@ export interface Profile {
   shopping?: Shopping;
   /** Fresh / frozen / canned / dried preferences per food type (SPEC §5.12). Absent = neutral. */
   formPrefs?: FormPrefs;
+  /** Meals this basket covers (src/engine/meals.ts). Absent = breakfast, lunch, dinner and snacks. */
+  meals?: MealSlot[];
 }
+
+export type MealSlot = "breakfast" | "brunch" | "lunch" | "dinner" | "snacks";
 
 export type FoodForm = "fresh" | "frozen" | "canned" | "dried";
 export type FormScope = "vegetables" | "fruit" | "beans" | "fish_meat";

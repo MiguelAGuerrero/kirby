@@ -4,7 +4,8 @@
  */
 import { z } from "zod";
 import type { EatingPattern, Food } from "../data/schema";
-import { allowedFoods } from "./optimize";
+import { allowedFoods, priceTable } from "./optimize";
+import { hasRole, mealNeeds, portionOf } from "./meals";
 import type { MacroPresetId, Profile, Targets } from "./types";
 
 export const PROTEIN_BANDS = [0.12, 0.18, 0.22, 0.27] as const;
@@ -134,7 +135,31 @@ export function adaptSet(set: string[], p: Profile, foods: Food[], substitutes: 
     else for (const s of (substitutes.get(id) ?? []).slice(0, 3)) if (allowed.has(s)) out.add(s);
   }
   for (const l of p.likedFoods) if (l.locked && allowed.has(l.foodId)) out.add(l.foodId);
+  // Meal coverage (src/engine/meals.ts): matrix cells are built for the default meals, so a set can miss a role the
+  // person needs (or the cell predates meal rows). Add the cheapest allowed foods for any role short of its count.
+  const ok = allowedFoods(p, foods);
+  const prices = priceTable(ok);
+  const perPortion = (f: Food) => prices.get(f.id)!.perGram * portionOf(f);
+  for (const n of mealNeeds(p)) {
+    const pool = ok.filter((f) => hasRole(f, n.role));
+    const want = Math.min(pool.length, n.minFoods + 1);
+    let have = pool.filter((f) => out.has(f.id)).length;
+    for (const f of pool.filter((x) => !out.has(x.id)).sort((a, b) => perPortion(a) - perPortion(b))) {
+      if (have >= want) break;
+      out.add(f.id);
+      have++;
+    }
+  }
   return [...out];
+}
+
+/**
+ * The food data a matrix depends on, as hashed into manifest.foodsHash: everything the solver reads except list
+ * labels and meal roles (kitchen) and provenance notes. Meal roles are applied at runtime (adaptSet tops sets up, refine
+ * re-solves), so editing a label or role doesn't throw away hours of precomputed sets; a nutrient or price change does.
+ */
+export function matrixFoodsText(foods: Food[]): string {
+  return JSON.stringify(foods.map(({ kitchen: _k, provenance: _p, ...rest }) => rest));
 }
 
 export function substitutesMap(m: MatrixFile): Map<string, string[]> {

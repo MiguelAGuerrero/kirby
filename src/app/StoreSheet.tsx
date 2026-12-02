@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import type { Food } from "../data/schema";
 import { allowedFoods } from "../engine/optimize";
 import { useKirby } from "../store/store";
-import { defaultPriceLabel, isoDay, matchesFood, money, shortName } from "./format";
+import { defaultPriceLabel, isoDay, listLabel, listText, matchesFood, money } from "./format";
+import { FoodName } from "../components/FoodName";
 import { go } from "./router";
 import { applySheet, entriesFor, groupFoods, knownStores, type SheetEntry } from "./storeSheet";
 
@@ -62,14 +63,14 @@ export function StoreSheet() {
 
   const row = (f: Food) => {
     const e = entries[f.id];
-    if (!e || !matchesFood(f.name, q)) return null;
+    if (!e || !matchesFood(`${f.name} ${listLabel(f)}`, q)) return null;
     const def = f.defaultPrice;
     const err = errors[f.id];
     return (
       <div key={f.id} className="stack" style={{ gap: 2, padding: "6px 0", borderBottom: "1px solid var(--line, #E3E6DF)" }}>
         <div className="row" style={{ gap: 8, alignItems: "center" }}>
           <span className="stack" style={{ flex: 1, gap: 0, minWidth: 0 }}>
-            <span style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={f.name}>{shortName(f.name)}</span>
+            <span style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={f.name}><FoodName food={f} /></span>
             <span className="xsmall muted" title={defaultPriceLabel(def)}>{def.source === "estimate" ? "Kirby estimate" : "US average"} {money(def.amount)}/{def.unitLabel}</span>
           </span>
           <input
@@ -78,13 +79,13 @@ export function StoreSheet() {
             style={{ width: 84, height: 44, textAlign: "right" }}
             inputMode="decimal"
             placeholder="$"
-            aria-label={`Price for ${f.name}`}
+            aria-label={`Price for ${listText(f)}`}
             aria-invalid={Boolean(err)}
             value={e.text}
             onChange={(ev) => edit(f.id, { text: ev.target.value })}
           />
           {f.purchaseUnits.length > 1 ? (
-            <select className="input" style={{ width: 128, height: 44, fontSize: 13 }} aria-label={`Unit for ${f.name}`} value={e.unitLabel} onChange={(ev) => edit(f.id, { unitLabel: ev.target.value })}>
+            <select className="input" style={{ width: 128, height: 44, fontSize: 13 }} aria-label={`Unit for ${listText(f)}`} value={e.unitLabel} onChange={(ev) => edit(f.id, { unitLabel: ev.target.value })}>
               {f.purchaseUnits.map((u) => <option key={u.label} value={u.label}>per {u.label}</option>)}
             </select>
           ) : (

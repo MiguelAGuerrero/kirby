@@ -8,6 +8,7 @@ import { LpBuilder } from "./lp";
 import { computeTargets } from "./targets";
 import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
 import { formPrefFor, formWeight, formOf } from "./forms";
+import { MEAL_WEIGHT, mealRows } from "./meals";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
 import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
 
@@ -310,6 +311,18 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     if (pg * ub.get(f.id)! > 0.25 * Math.min(budgetDay, 3)) {
       const sl = elastic(`cshare_${f.id}`, 5 / Math.max(budgetDay, 1));
       lp.addRow(`cshare_${f.id}`, [[x.get(f.id)!, pg], [costTotal(), -0.25], [sl, -1]], -Infinity, 0);
+    }
+  }
+
+  // Meal coverage: the basket holds a breakfast base, and a starch, protein and vegetable for lunch and dinner, most
+  // days of the week (src/engine/meals.ts). Settled with feasibility, before nutrition: a list you can't make meals
+  // from isn't a usable answer however well it scores on nutrients.
+  for (const r of mealRows(p, foods, scale)) {
+    const sl = elastic(r.name, MEAL_WEIGHT);
+    lp.addRow(r.name, [...r.foods.map(({ food, perPortion }) => [x.get(food.id)!, perPortion] as [number, number]), [sl, 1]], r.perDay, Infinity);
+    if (integer && r.minFoods > 1) {
+      const sd = elastic(`${r.name}_foods`, 3);
+      lp.addRow(`${r.name}_foods`, [...r.foods.map(({ food }) => [y.get(food.id)!, 1] as [number, number]), [sd, 1]], r.minFoods, Infinity);
     }
   }
 

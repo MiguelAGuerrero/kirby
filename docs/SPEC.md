@@ -856,6 +856,44 @@ Kirby used to mark a supplemented nutrient "covered" and stop counting it, becau
 - **Algae or fish oil** makes EPA+DHA a counted target even for plant-based patterns.
 - **Households:** doses add up, and each person's food share stays under (their UL − their dose).
 
+### 5.14 Meal coverage and list names
+**Problem (2026-12 user review):** a $60 default week came back with no grain, no starch and no breakfast base: eggs, lentils, split peas, sardines, kale, milk and seeds. Every target was met, but the person looking at it asked "what do I make with this?". Measured on real data, the default plan held 0 of 10 starch portions for lunch and dinner. Oats, rice and Greek yogurt were in the catalog, but lentils and split peas beat them on micronutrients per dollar, and the USDA template stage comes too late to change that.
+
+**Meals the basket covers:** `profile.meals` is any of breakfast, brunch, lunch, dinner and snacks. Absent means breakfast, lunch, dinner and snacks. Asked in onboarding (How you eat) and under Adjust. This is not the parked meal-by-meal view: Kirby still never says what to cook when.
+
+**Meal roles** (`data/food-kitchen.yaml`, joined into `Food.kitchen` by the build): each food has roles, most typical first. Roles: `breakfast` (a base: oats, cereal, bread, yogurt, cottage cheese), `breakfast-add`, `starch`, `main`, `veg`, `snack` and `pantry`. Each also has a portion in grams, as bought.
+
+**Optimizer rows** (`src/engine/meals.ts`), for a meal covered 5 days a week:
+
+| Need | When | Portions a week | Different foods |
+|---|---|---|---|
+| Breakfast base | breakfast or brunch | 5 | 1 |
+| Starch | per main meal (lunch, dinner) | 5 each | 1 per main meal |
+| Protein | per main meal | 5 each | 2 |
+| Vegetable | per main meal | 5 each | 2 |
+| Snack | snacks | 5 | 1 |
+
+- Each row is Σ grams/day ÷ portion ≥ portions a day, elastic in the **feasibility** stage (weight 10 per missing portion a day). A list you can't make meals from isn't a usable answer, however well it scores.
+- Two needs that share foods also get a combined row, so one loaf of bread doesn't count as both breakfast and dinner starch.
+- "Different foods" is an elastic count on the include flags (weight 3), for integer solves only.
+- Needs that no allowed food can meet are dropped.
+- Matrix food sets are topped up with the cheapest foods per portion for any role short of its count (`adaptSet`).
+
+**Measured** (default profile, $60, real data): **before**, 0/10 starch portions and 3.7/5 breakfast portions, at $35.44 with 25/25 targets. **After**, every need met (bread, cereal, cottage cheese, sweet potatoes added), at $38.96 with 25/25 targets. A vegan $45 week covering breakfast, dinner and snacks gets cereal with soy milk and banana; pasta and sweet potatoes with tofu, lentils and vegetables; and peanut butter and seeds. That costs $34.82 and meets 24/24 targets.
+
+**Grocery list:**
+- **By meal** (the default; the choice is remembered on the device) groups the list into Breakfast, Lunch & dinner, Snacks and Pantry & cooking. Each food goes in the section of its first role that matches a meal the person eats. Within a section, starches come before proteins, then vegetables.
+- **By aisle** keeps the food-group sections.
+- A note names any meal need the plan couldn't fully cover.
+
+**List names:**
+- `kitchen.label` is a short name. It keeps only the cues that change what you pick off the shelf: "Milk, 1%", "Tuna, light in water", "Mozzarella, part-skim".
+- `kitchen.pack` (canned, frozen or dry) shows as a small tag after the label.
+- The full FDC-style name moves under the heading on the food page.
+- Search matches both the label and the full name.
+
+**Next:** a pre-select mode. You pick foods, Kirby shows what your picks cover, then suggests additions: cheaper with the same nutrition, cheap bulk staples to fill gaps, more variety, and food pairings. Suggestions sit behind a small information button on a row, not an alert.
+
 ## 6. Alerts: built-in nutrition knowledge
 
 Alerts are `Rule`s with `kind: "alert"`. They are evaluated after each solve against the profile and the blueprint. Each alert has a citation and, where possible, a one-tap action. Starter catalog for v1 (agents add more using the same format; every alert needs a verified citation):

@@ -4,9 +4,11 @@ import { ALLERGENS, type Allergen } from "../data/schema";
 import { Icon, MacroBar, Seg } from "../components/visuals";
 import { NumberField } from "../components/NumberField";
 import { computeTargets, defaultProfile, personTargets, PROTEIN_G_PER_KG, suggestedProteinLevel } from "../engine/targets";
-import type { BudgetMode, MacroPresetId, Profile, ProteinLevel, SupplementKind } from "../engine/types";
+import type { BudgetMode, MacroPresetId, MealSlot, Profile, ProteinLevel, SupplementKind } from "../engine/types";
 import { useKirby } from "../store/store";
-import { kg2lb, lb2kg, proteinRate } from "./format";
+import { kg2lb, lb2kg, listLabel, listText, matchesFood, proteinRate } from "./format";
+import { FoodName } from "../components/FoodName";
+import { DEFAULT_MEALS, MEAL_LABEL, MEAL_SLOTS } from "../engine/meals";
 import { go } from "./router";
 import { HouseholdEditor, ShoppingFields } from "./Household";
 import { DEFAULT_SHOPPING } from "../engine/storage";
@@ -472,6 +474,7 @@ function StepEat({ d, set, dri }: StepProps & { dri: Parameters<typeof computeTa
         </div>
         {outside && <p className="small" style={{ color: "var(--text-2)" }}>Outside the typical range for carbs and fat (AMDR). Kirby will still work toward your fiber and nutrient targets and show you anything it can't meet.</p>}
       </div>
+      <MealsChoice value={d.meals} onChange={(v) => set({ meals: v })} />
       <div className="stack" style={{ gap: 6 }}>
         <span className="field">Eating pattern</span>
         <div className="chips" role="group" aria-label="Eating pattern">
@@ -488,7 +491,7 @@ function StepFoods({ d, set }: StepProps) {
   const foods = useKirby((s) => s.data!.foods);
   const [q, setQ] = useState("");
   const [likeQ, setLikeQ] = useState("");
-  const match = (text: string, exclude: string[], pool = foods) => (text.length < 2 ? [] : pool.filter((f) => f.name.toLowerCase().includes(text.toLowerCase()) && !exclude.includes(f.id)).slice(0, 5));
+  const match = (text: string, exclude: string[], pool = foods) => (text.length < 2 ? [] : pool.filter((f) => matchesFood(`${f.name} ${listLabel(f)}`, text) && !exclude.includes(f.id)).slice(0, 5));
   // "Foods you like" only offers foods your pattern, allergies and exclusions allow (journey audit P1).
   const allowedIds = new Set(allowedFoods(toProfile(d), foods).map((f) => f.id));
   const dri = useKirby((s) => s.data!.reference.dri);
@@ -497,7 +500,7 @@ function StepFoods({ d, set }: StepProps) {
   const noMatch = (text: string, n: number) => (text.length >= 2 && n === 0 ? <p className="small muted">No match. Try a shorter word.</p> : null);
   const toggleAllergen = (a: Allergen) => set({ allergens: d.allergens.includes(a) ? d.allergens.filter((x) => x !== a) : [...d.allergens, a] });
   // Chips keep the form ("Tomatoes, canned"): short names made different foods look alike (journey audit P1).
-  const name = (id: string) => { const n = foods.find((f) => f.id === id)?.name ?? id; const parts = n.split(","); return parts.length > 1 ? `${parts[0]},${parts[1]}` : n; };
+  const name = (id: string) => { const f = foods.find((x) => x.id === id); return f ? listText(f) : id; };
   return (
     <>
       <h1 id="step-title" tabIndex={-1}>Your foods</h1>
@@ -510,7 +513,7 @@ function StepFoods({ d, set }: StepProps) {
       <div className="stack">
         <label className="field" htmlFor="exclude">Never include</label>
         <input id="exclude" className="input" type="search" placeholder="Search foods" value={q} onChange={(e) => setQ(e.target.value)} />
-        {match(q, d.excludeFoodIds).map((f) => <button key={f.id} type="button" className="list-row btn-ghost" style={{ border: 0, borderTop: "1px solid var(--line-2)", background: "none", textAlign: "left", cursor: "pointer" }} onClick={() => { set({ excludeFoodIds: [...d.excludeFoodIds, f.id], likedFoods: d.likedFoods.filter((l) => l.foodId !== f.id) }); setQ(""); }}>+ {f.name}</button>)}
+        {match(q, d.excludeFoodIds).map((f) => <button key={f.id} type="button" className="list-row btn-ghost" style={{ border: 0, borderTop: "1px solid var(--line-2)", background: "none", textAlign: "left", cursor: "pointer" }} onClick={() => { set({ excludeFoodIds: [...d.excludeFoodIds, f.id], likedFoods: d.likedFoods.filter((l) => l.foodId !== f.id) }); setQ(""); }}>+ <FoodName food={f} /></button>)}
         {noMatch(q, match(q, d.excludeFoodIds).length)}
         <div className="chips">
           {d.excludeFoodIds.map((id) => <span key={id} className="chip chip-soft">{name(id)}<button type="button" className="chip-x" aria-label={`Remove ${name(id)}`} onClick={() => set({ excludeFoodIds: d.excludeFoodIds.filter((x) => x !== id) })}>×</button></span>)}
@@ -520,7 +523,7 @@ function StepFoods({ d, set }: StepProps) {
         <label className="field" htmlFor="like">Foods you like</label>
         <input id="like" className="input" type="search" placeholder="Search foods" value={likeQ} onChange={(e) => setLikeQ(e.target.value)} />
         {noMatch(likeQ, match(likeQ, d.likedFoods.map((l) => l.foodId), likeable).length)}
-        {match(likeQ, d.likedFoods.map((l) => l.foodId), likeable).map((f) => <button key={f.id} type="button" className="list-row" style={{ border: 0, borderTop: "1px solid var(--line-2)", background: "none", textAlign: "left", cursor: "pointer" }} onClick={() => { set({ likedFoods: [...d.likedFoods, { foodId: f.id, locked: false }] }); setLikeQ(""); }}>+ {f.name}</button>)}
+        {match(likeQ, d.likedFoods.map((l) => l.foodId), likeable).map((f) => <button key={f.id} type="button" className="list-row" style={{ border: 0, borderTop: "1px solid var(--line-2)", background: "none", textAlign: "left", cursor: "pointer" }} onClick={() => { set({ likedFoods: [...d.likedFoods, { foodId: f.id, locked: false }] }); setLikeQ(""); }}>+ <FoodName food={f} /></button>)}
         <div className="chips">
           {d.likedFoods.filter((l) => allowedIds.has(l.foodId)).map((l) => (
             <span key={l.foodId} className="chip" style={{ paddingRight: 0, borderColor: l.locked ? "var(--accent)" : "var(--line)", background: l.locked ? "var(--accent-soft)" : "#fff", fontWeight: l.locked ? 600 : 400 }}>
@@ -553,6 +556,23 @@ export function BudgetModeChoice({ value, onChange }: { value: BudgetMode | unde
     <div className="stack" style={{ gap: 6 }}>
       <Seg label="How to spend" value={mode} options={[{ value: "balanced", label: "Balanced basket" }, { value: "cheapest", label: "Cheapest week" }]} onChange={onChange} />
       <span className="xsmall muted">{mode === "cheapest" ? "The lowest cost that meets your targets, even if the basket is plainer." : "Meets your targets first, then may spend up to a quarter more than the cheapest week on fruit, vegetables and varied protein."}</span>
+    </div>
+  );
+}
+
+/** Which meals the basket covers (src/engine/meals.ts). Shapes the list: a breakfast base, starches, proteins. */
+export function MealsChoice({ value, onChange }: { value: MealSlot[] | undefined; onChange: (v: MealSlot[]) => void }) {
+  const meals = value ?? DEFAULT_MEALS;
+  const toggle = (m: MealSlot) => onChange(MEAL_SLOTS.filter((x) => (x === m ? !meals.includes(m) : meals.includes(x))));
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <span className="field" id="meals-label">Meals this basket covers</span>
+      <div className="chips" role="group" aria-labelledby="meals-label">
+        {MEAL_SLOTS.map((m) => <button key={m} type="button" className="chip" aria-pressed={meals.includes(m)} onClick={() => toggle(m)}>{MEAL_LABEL[m]}</button>)}
+      </div>
+      <span className="xsmall muted">
+        {meals.length === 0 ? "None chosen: Kirby builds for nutrition alone, so the list may not hold full meals." : "Kirby makes sure the list holds what these meals are made of: a breakfast base like oats or yogurt, and a starch, protein and vegetable for lunch and dinner."}
+      </span>
     </div>
   );
 }

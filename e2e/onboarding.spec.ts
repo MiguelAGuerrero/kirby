@@ -86,7 +86,7 @@ test.describe("onboarding", () => {
     await onboard(page, { allergies: ["Peanuts", "Tree nuts", "Milk", "Eggs"], budget: 80 });
     // "soy milk" is dairy-free; strip it before checking for dairy words
     const names = (await groceryNames(page)).join(" | ").toLowerCase().replace(/soy milk/g, "soy beverage");
-    for (const bad of ["peanut", "almond", "walnut", "pecan", "cashew", "milk", "yogurt", "cheese", "egg", "butter,"]) expect(names).not.toContain(bad);
+    for (const bad of ["peanut", "almond", "walnut", "pecan", "cashew", "milk", "yogurt", "cheese", "egg", "butter"]) expect(names).not.toContain(bad);
     await expect(page.getByText(/may contain/i).first()).toBeVisible();
   });
 });

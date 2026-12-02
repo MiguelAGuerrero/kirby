@@ -32,6 +32,7 @@ import { sha256 } from "../ingest/lib/run";
 import { parseCurated, patternsFor, type CuratedFood } from "./lib/curated";
 import { checkFoodkeeperMap, parseFoodkeeperMap, perishabilityFor, type PerishabilityResult } from "./lib/foodkeeper-map";
 import type { IodineFood, StorageLife } from "../ingest/canonical";
+import { checkKitchenMap, parseKitchenMap } from "./lib/kitchen-map";
 import { checkIodineMap, iodineFor, parseIodineMap, type IodineResult } from "./lib/iodine-map";
 import type { AmsRetailPrice, BlsAveragePrice, CpiSeries, RetailPrice } from "../ingest/canonical";
 import { checkPriceMap, ESTIMATE_OBSERVED, estimateFor, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceHistoryRow, type PriceResult, type PriceSources } from "./lib/price-map";
@@ -54,6 +55,8 @@ export interface BuildOptions {
   iodine?: IodineResult;
   /** From data/price-map.yaml + data/canonical/{bls-prices,prices,cpi}.json (priceFor). Absent → the curated price estimate. */
   price?: PriceResult;
+  /** From data/food-kitchen.yaml. Absent → no list label or meal roles (the app falls back to the name). */
+  kitchen?: Food["kitchen"];
   /** The curated estimate indexed to its CPI category (estimateFor). Used when `price` is absent; absent → the estimate as curated. */
   estimate?: { quote: NonNullable<Food["defaultPrice"]>; locator: string };
 }
@@ -126,6 +129,7 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
     provenance,
   };
   if (c.pq) food.proteinQuality = c.pq;
+  if (opts.kitchen) food.kitchen = opts.kitchen;
   return food;
 }
 
@@ -215,6 +219,9 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const byFdc = new Map(nutrients.map((n) => [n.record.fdcId, n]));
   const iodineErrors = checkIodineMap(curated, iodineMap, iodineById, byFdc);
   if (iodineErrors.length) throw new Error(`data/iodine-map.yaml: ${iodineErrors.length} problem(s):\n  ` + iodineErrors.join("\n  "));
+  const kitchenMap = parseKitchenMap(readFileSync(join(root, "data/food-kitchen.yaml"), "utf8"));
+  const kitchenErrors = checkKitchenMap(curated.map((c) => c.id), kitchenMap);
+  if (kitchenErrors.length) throw new Error(`data/food-kitchen.yaml: ${kitchenErrors.length} problem(s):\n  ` + kitchenErrors.join("\n  "));
   const curatedChecksum = sha256(curatedText);
   const foods = curated.map((c) => {
     const n = byFdc.get(c.fdcId);
@@ -225,6 +232,7 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
       iodine: iodineFor(c, iodineMap[c.id]!, iodineById, n.record.ndbNumber),
       price: priceFor(c, priceMap[c.id], priceSources),
       estimate: estimateFor(c, priceMap[c.id], priceSources),
+      kitchen: kitchenMap[c.id],
     });
   });
   const iodineMapped = curated.filter((c) => !("unmapped" in iodineMap[c.id]!));

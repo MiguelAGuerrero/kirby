@@ -6,7 +6,8 @@ import { priceTable } from "../engine/optimize";
 import { substitutesMap } from "../engine/matrix";
 import { activePrices } from "../store/persist";
 import { useKirby } from "../store/store";
-import { defaultPriceLabel, exclusionReason, money, shortName, swapBasis, swapDelta, unitPrices } from "./format";
+import { FoodName } from "../components/FoodName";
+import { defaultPriceLabel, exclusionReason, listLabel, listText, money, swapBasis, swapDelta, unitPrices } from "./format";
 import { go } from "./router";
 
 export function FoodDetail({ foodId }: { foodId: string }) {
@@ -59,7 +60,8 @@ export function FoodDetail({ foodId }: { foodId: string }) {
     <div className="screen">
       <a href="#/report" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back to your week</a>
       <div className="stack">
-        <div className="row"><Icon name={f.group} size={28} /><h1 style={{ fontSize: 26 }}>{f.name}</h1></div>
+        <div className="row"><Icon name={f.group} size={28} /><h1 style={{ fontSize: 26 }}><FoodName food={f} /></h1></div>
+        {f.kitchen && <p className="small muted" style={{ marginTop: -4 }}>{f.name}</p>}
         {item ? <p style={{ fontSize: 15 }}><b>{item.displayQty}</b> {bp!.period === "weekly" ? "a week" : `per ${bp!.period === "biweekly" ? "2 weeks" : "month"}`} · {money(item.cost)} · about {Math.round(item.gramsPerDay)} g a day</p> : <p className="muted">Not in your week right now.</p>}
         {excluded && (
           <p className="panel small" role="note" style={{ background: "var(--warn-soft)", color: "var(--short-ink)", lineHeight: 1.45 }}>
@@ -82,7 +84,7 @@ export function FoodDetail({ foodId }: { foodId: string }) {
               <span className="bar" style={{ display: "block" }}><span className="fill" style={{ width: `${Math.round(r.share * 100)}%`, background: "#1E6B45" }} /></span>
             </div>
           ))}
-          <span className="xsmall muted">Share of each nutrient in your week that comes from {shortName(f.name).toLowerCase()}.</span>
+          <span className="xsmall muted">Share of each nutrient in your week that comes from {listLabel(f).toLowerCase()}.</span>
         </section>
       )}
 
@@ -105,13 +107,13 @@ export function FoodDetail({ foodId }: { foodId: string }) {
             const delta = swapDelta(f, pr.perGram, g, prices.get(g.id)!.perGram, grams);
             return (
               <div key={g.id} className="list-row" style={{ minHeight: 56 }}>
-                <a href={`#/food/${encodeURIComponent(g.id)}`} style={{ flex: 1, fontSize: 15, color: "inherit" }}>{g.name}</a>
+                <a href={`#/food/${encodeURIComponent(g.id)}`} style={{ flex: 1, fontSize: 15, color: "inherit" }}><FoodName food={g} /></a>
                 <span className="num small" style={{ color: "var(--text-2)" }}>{delta === null ? `no ${basis.label}` : `${delta >= 0 ? "+" : "−"}${money(Math.abs(delta))}`}</span>
-                <button type="button" className="btn" style={{ fontSize: 13 }} aria-label={`Use ${g.name} instead`} onClick={() => use(g.id)}>Use</button>
+                <button type="button" className="btn" style={{ fontSize: 13 }} aria-label={`Use ${listText(g)} instead`} onClick={() => use(g.id)}>Use</button>
               </div>
             );
           })}
-          <span className="xsmall muted">Cost change for the same {basis.label} as {item ? "your week's" : "a week of"} {shortName(f.name).toLowerCase()}. Kirby re-balances the week after a swap.</span>
+          <span className="xsmall muted">Cost change for the same {basis.label} as {item ? "your week's" : "a week of"} {listLabel(f).toLowerCase()}. Kirby re-balances the week after a swap.</span>
         </section>
       )}
     </div>

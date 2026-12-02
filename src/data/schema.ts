@@ -89,9 +89,27 @@ export const PriceQuoteZ = z.object({
   region: z.string().optional(),
 });
 
+/** Where a food fits in a week of eating (data/food-kitchen.yaml). Most typical first. */
+export const MEAL_ROLES = ["breakfast", "breakfast-add", "starch", "main", "veg", "snack", "pantry"] as const;
+export type MealRole = (typeof MEAL_ROLES)[number];
+export const PACKS = ["canned", "frozen", "dry"] as const;
+export type Pack = (typeof PACKS)[number];
+export const KitchenZ = z.object({
+  /** Short, scannable list name with only the cues that change what you pick off the shelf. */
+  label: z.string().min(2),
+  /** Packaging tag shown after the label; fresh foods have none. */
+  pack: z.enum(PACKS).optional(),
+  roles: z.array(z.enum(MEAL_ROLES)).min(1),
+  /** Grams as bought for one meal's worth in its role; defaults to caps.minServingG. */
+  portionG: z.number().positive().optional(),
+});
+export type Kitchen = z.infer<typeof KitchenZ>;
+
 export const FoodZ = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string(),
+  /** List label, pack tag and meal roles. Optional so fixtures without it still load; the built data always has it. */
+  kitchen: KitchenZ.optional(),
   group: z.enum(FOOD_GROUPS),
   fdcId: z.number().int(),
   per100g: nutrientRecord, // every NUTRIENTS key present (0 when absent in source)

@@ -4,7 +4,8 @@ import { Icon } from "../components/visuals";
 import { requestWhyNot } from "../engine/client";
 import type { WhyNot } from "../engine/explain";
 import { useKirby } from "../store/store";
-import { exclusionReason, matchesFood } from "./format";
+import { exclusionReason, listLabel, listText, matchesFood } from "./format";
+import { FoodName } from "../components/FoodName";
 
 const GROUP_LABEL: Record<FoodGroup, string> = { protein: "Meat, fish & eggs", dairy: "Dairy", grain: "Grains", vegetable: "Vegetables", fruit: "Fruit", legume: "Beans & lentils", "nut-seed": "Nuts & seeds", "fat-oil": "Oils", other: "Other" };
 type View = "all" | "week" | "excluded";
@@ -21,7 +22,7 @@ export function FoodLibrary() {
 
   const inWeek = new Set(s.blueprint?.items.map((i) => i.foodId));
   const rows = data.foods.map((f) => ({ f, isIn: inWeek.has(f.id), ex: exclusionReason(p, f) }));
-  const list = rows.filter((r) => matchesFood(r.f.name, q) && (!group || r.f.group === group) && (view === "all" || (view === "week" ? r.isIn : r.ex !== null)));
+  const list = rows.filter((r) => matchesFood(`${r.f.name} ${listLabel(r.f)}`, q) && (!group || r.f.group === group) && (view === "all" || (view === "week" ? r.isIn : r.ex !== null)));
   const groups = FOOD_GROUPS.filter((g) => data.foods.some((f) => f.group === g));
   const ask = async (id: string) => {
     setWhy((w) => ({ ...w, [id]: "loading" }));
@@ -64,13 +65,13 @@ export function FoodLibrary() {
             <div key={f.id} style={{ borderTop: "1px solid var(--line-2)", padding: "8px 0" }}>
               <div className="row" style={{ minHeight: 44 }}>
                 <Icon name={f.group} />
-                <a href={`#/food/${encodeURIComponent(f.id)}`} style={{ flex: 1, fontSize: 15, color: isIn ? undefined : "var(--ink)" }}>{f.name}</a>
+                <a href={`#/food/${encodeURIComponent(f.id)}`} style={{ flex: 1, fontSize: 15, color: isIn ? undefined : "var(--ink)" }}><FoodName food={f} /></a>
                 {isIn ? (
                   <span className="badge badge-ok">In your week</span>
                 ) : ex ? (
                   <span className="badge badge-warn">{ex.text}</span>
                 ) : (
-                  w !== "included" && <button type="button" className="btn" style={{ fontSize: 13 }} aria-label={`Why isn't ${f.name} in my week?`} onClick={() => ask(f.id)} disabled={w === "loading"}>Why not?</button>
+                  w !== "included" && <button type="button" className="btn" style={{ fontSize: 13 }} aria-label={`Why isn't ${listText(f)} in my week?`} onClick={() => ask(f.id)} disabled={w === "loading"}>Why not?</button>
                 )}
               </div>
               {w === "included" ? (
@@ -79,7 +80,7 @@ export function FoodLibrary() {
                 ((w && w !== "loading") || (ex && canInclude)) && (
                   <div className="between small" style={{ paddingLeft: 30, gap: 8 }} role="status">
                     <span style={{ color: "var(--text-2)" }}>{w && w !== "loading" ? w.message : ""}</span>
-                    {canInclude && <button type="button" className="link-btn" aria-label={`Include ${f.name}`} onClick={() => allow(f.id, ex ? (ex.kind as "banned" | "excluded") : (w as WhyNot).reason)}>{ex?.kind === "banned" ? "Unban it" : "Include it"}</button>}
+                    {canInclude && <button type="button" className="link-btn" aria-label={`Include ${listText(f)}`} onClick={() => allow(f.id, ex ? (ex.kind as "banned" | "excluded") : (w as WhyNot).reason)}>{ex?.kind === "banned" ? "Unban it" : "Include it"}</button>}
                   </div>
                 )
               )}

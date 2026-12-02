@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { FoodsFileZ, ReferenceFileZ, type DriRow, type EatingPattern, type Food, type NutrientId } from "../src/data/schema";
-import { encodeSet, PROTEIN_BANDS, type CellTuple, type MatrixFile, type Variant, type VariantTuple } from "../src/engine/matrix";
+import { encodeSet, matrixFoodsText, PROTEIN_BANDS, type CellTuple, type MatrixFile, type Variant, type VariantTuple } from "../src/engine/matrix";
 import { plan } from "../src/engine/optimize";
 import { hei2020, kirbyMedas } from "../src/engine/quality";
 import { defaultProfile } from "../src/engine/targets";
@@ -188,7 +188,7 @@ async function main() {
     version: 1,
     manifest: {
       // Content hashes of the parsed data (not the raw file, whose generatedAt changes every build).
-      foodsHash: createHash("sha256").update(JSON.stringify(foods)).digest("hex").slice(0, 16),
+      foodsHash: createHash("sha256").update(matrixFoodsText(foods)).digest("hex").slice(0, 16),
       referenceHash: createHash("sha256").update(JSON.stringify({ dri: refParsed.dri, patterns: refParsed.patterns })).digest("hex").slice(0, 16),
       qa: qaSummary,
       builtAt: new Date().toISOString(),

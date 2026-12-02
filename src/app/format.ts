@@ -10,6 +10,13 @@ export const proteinRate = (gPerKg: number, units: "us" | "metric") =>
   units === "metric" ? `${gPerKg.toFixed(1)} g/kg` : `${(gPerKg / 2.20462).toFixed(2)} g/lb`;
 export const PERIOD_LABEL = { weekly: "week", biweekly: "2 weeks", monthly: "month" } as const;
 export const shortName = (name: string) => name.split(",")[0]!;
+/** The scannable list name ("Tuna, light in water"), from data/food-kitchen.yaml; the full name is the fallback. */
+export const listLabel = (f: Pick<Food, "name" | "kitchen">) => f.kitchen?.label ?? f.name;
+const PACK_WORD = { canned: "Canned", frozen: "Frozen", dry: "Dry" } as const;
+/** "Canned" / "Frozen" / "Dry", or undefined for fresh foods. */
+export const packWord = (f: Pick<Food, "kitchen">) => (f.kitchen?.pack ? PACK_WORD[f.kitchen.pack] : undefined);
+/** Label plus pack for plain text (share text, aria labels): "Tuna, light in water (canned)". */
+export const listText = (f: Pick<Food, "name" | "kitchen">) => { const w = packWord(f); return w ? `${listLabel(f)} (${w.toLowerCase()})` : listLabel(f); };
 
 export function sourceLine(ids: string[], citations: Citation[]): { text: string; grade?: Citation["evidence"]; verified: boolean } | null {
   const found = ids.map((id) => citations.find((c) => c.id === id)).filter((c): c is Citation => Boolean(c));

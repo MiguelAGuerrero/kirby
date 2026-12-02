@@ -1,13 +1,14 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { FoodGroup, NutrientId } from "../data/schema";
-import { EvidencePips, Icon, MacroBar, PriceDot, RangeBar, Ring, SegmentedRing, SeverityMarker, Sheet } from "../components/visuals";
+import { EvidencePips, Icon, MacroBar, PriceDot, RangeBar, Ring, Seg, SegmentedRing, SeverityMarker, Sheet } from "../components/visuals";
 import { NumberField } from "../components/NumberField";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
 import type { CoverageRow } from "../engine/types";
 import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
-import { defaultSourcesLabel, money, PERIOD_LABEL, proteinRate, shortName, sourceLine } from "./format";
-import { BudgetModeChoice, PlantsGoalToggle, PRESETS } from "./Stepper";
+import { defaultSourcesLabel, listLabel, listText, money, PERIOD_LABEL, proteinRate, shortName, sourceLine } from "./format";
+import { FoodName } from "../components/FoodName";
+import { BudgetModeChoice, MealsChoice, PlantsGoalToggle, PRESETS } from "./Stepper";
 import { StorageWarning } from "./Settings";
 import { personTargets } from "../engine/targets";
 import { ShoppingFields } from "./Household";
@@ -15,6 +16,15 @@ import { FormPrefsEditor } from "./FormPrefs";
 import { SupplementDoses } from "./SupplementDoses";
 import { FORM_LABEL } from "../engine/forms";
 import { DEFAULT_SHOPPING } from "../engine/storage";
+import { mealCoverage, mealsOf, SECTION_LABEL, SECTION_ORDER, sectionOf, type MealSection } from "../engine/meals";
+
+const SECTION_ICON: Record<MealSection, FoodGroup> = { breakfast: "grain", meals: "protein", snacks: "fruit", pantry: "fat-oil" };
+const ROLE_ORDER = ["breakfast", "breakfast-add", "starch", "main", "veg", "snack", "pantry"];
+type ListView = "meal" | "aisle";
+const VIEW_KEY = "kirby.listView";
+function readView(): ListView {
+  try { return localStorage.getItem(VIEW_KEY) === "aisle" ? "aisle" : "meal"; } catch { return "meal"; }
+}
 
 const GROUP_LABEL: Record<FoodGroup, string> = { protein: "Protein foods", dairy: "Dairy & alternatives", grain: "Grains", legume: "Beans & lentils", vegetable: "Vegetables", fruit: "Fruit", "nut-seed": "Nuts & seeds", "fat-oil": "Oils & fats", other: "Other" };
 const GROUP_ORDER: FoodGroup[] = ["protein", "dairy", "grain", "legume", "vegetable", "fruit", "nut-seed", "fat-oil", "other"];
@@ -23,6 +33,8 @@ export function Report() {
   const s = useKirby();
   const { blueprint: bp, targets, profile, data, status, tradeoffs, causes, change, variation, costs } = s;
   const [tab, setTab] = useState<"groceries" | "nutrients">("groceries");
+  const [view, setViewState] = useState<ListView>(readView);
+  const setView = (v: ListView) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode: not remembered */ } };
   const [adjust, setAdjust] = useState(false);
   const [open, setOpen] = useState<string | null>("first");
   const [metOpen, setMetOpen] = useState(false);
@@ -76,6 +88,17 @@ export function Report() {
   const met = counted.filter((c) => !short.includes(c) && c.status !== "over");
   const displayGroup = (id: string): FoodGroup => { const f = foods.get(id)!; return f.group === "legume" && (f.equiv.dairy ?? 0) > 0 ? "dairy" : f.group; };
   const groups = GROUP_ORDER.map((g) => ({ g, items: bp.items.filter((i) => displayGroup(i.foodId) === g) })).filter((x) => x.items.length);
+  // "By meal" (src/engine/meals.ts): breakfast, lunch & dinner, snacks, pantry; within a section, starches before
+  // proteins before vegetables, so the plate reads top to bottom.
+  const meals = mealsOf(profile);
+  const roleRank = (id: string) => ROLE_ORDER.indexOf(foods.get(id)?.kitchen?.roles[0] ?? "pantry");
+  const hasKitchen = bp.items.some((i) => foods.get(i.foodId)?.kitchen);
+  const mealScale = targets.household?.scale ?? 1;
+  const coverage = mealCoverage(profile, foods, new Map(bp.items.map((i) => [i.foodId, i.gramsPerDay])));
+  const shortMeals = coverage.filter((c) => c.portions < 0.95 * c.perWeek * mealScale);
+  const sections = view === "meal" && hasKitchen
+    ? SECTION_ORDER.map((sec) => ({ key: sec, label: SECTION_LABEL[sec], icon: SECTION_ICON[sec], items: bp.items.filter((i) => sectionOf(foods.get(i.foodId)!, meals) === sec).sort((a, b) => roleRank(a.foodId) - roleRank(b.foodId)) })).filter((x) => x.items.length)
+    : groups.map(({ g, items }) => ({ key: g as string, label: GROUP_LABEL[g], icon: g, items }));
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
   // Trip-bound items spoil rather than carry over, so they aren't "lasting past this week" (round 2 audit P2).
   const carryover = Math.max(0, bp.items.filter((i) => i.spoilageCost === undefined).reduce((a, i) => a + i.checkoutCost - i.cost, 0));
@@ -86,15 +109,17 @@ export function Report() {
   const buyFor = (i: (typeof bp.items)[number]) => i.buyQty ?? qtyFor(i);
   // Names in the change strip: the short name, plus the next part when two foods share it ("Pasta, whole-wheat").
   const changeName = (id: string, ids: string[]) => {
-    const n = foods.get(id)?.name ?? id;
-    const short = shortName(n);
-    return ids.some((o) => o !== id && shortName(foods.get(o)?.name ?? o) === short) ? n.split(",").slice(0, 2).join(",") : short;
+    const f = foods.get(id);
+    if (!f) return id;
+    const short = shortName(listLabel(f));
+    const clash = ids.some((o) => { const g = foods.get(o); return o !== id && g !== undefined && shortName(listLabel(g)) === short; });
+    return clash ? listText(f) : short;
   };
   const signed = (v: number, fmt: (x: number) => string) => `${v >= 0 ? "+" : "−"}${fmt(Math.abs(v))}`;
   const midweek = twoTrips ? bp.items.filter((i) => i.trips) : [];
-  const shareText = groups.map(({ g, items }) => `${GROUP_LABEL[g].toUpperCase()}\n${items.map((i) => `- ${foods.get(i.foodId)!.name}: ${buyFor(i)}`).join("\n")}`).join("\n\n")
-    + (midweek.length ? `\n\nMID-WEEK TOP-UP\n${midweek.map((i) => `- ${foods.get(i.foodId)!.name}: ${i.trips![1]!.displayQty}`).join("\n")}` : "")
-    + (eatFirstItems.length ? `\n\nEAT FIRST: ${eatFirstItems.map((i) => `${shortName(foods.get(i.foodId)!.name)} (${i.useWithinDays} days)`).join(", ")}` : "")
+  const shareText = sections.map(({ label, items }) => `${label.toUpperCase()}\n${items.map((i) => `- ${listText(foods.get(i.foodId)!)}: ${buyFor(i)}`).join("\n")}`).join("\n\n")
+    + (midweek.length ? `\n\nMID-WEEK TOP-UP\n${midweek.map((i) => `- ${listText(foods.get(i.foodId)!)}: ${i.trips![1]!.displayQty}`).join("\n")}` : "")
+    + (eatFirstItems.length ? `\n\nEAT FIRST: ${eatFirstItems.map((i) => `${listLabel(foods.get(i.foodId)!)} (${i.useWithinDays} days)`).join(", ")}` : "")
     + (profile.allergens.length ? "\n\nCheck labels for 'may contain' warnings." : "");
   const share = async () => {
     try {
@@ -223,7 +248,7 @@ export function Report() {
                     <span role="img" aria-label={`${o.targetsMet} of ${o.targetsCounted} targets met`} style={{ display: "flex", gap: 2, paddingLeft: 28 }}>
                       {Array.from({ length: o.targetsCounted }, (_, i) => <span key={i} style={{ width: 6, height: 12, borderRadius: 2, background: i < o.targetsMet ? "#1E6B45" : "#C26A12" }} />)}
                     </span>
-                    {selected && <span className="small" style={{ paddingLeft: 28, color: "var(--text-2)" }}>{o.mode === "stretch" ? `${o.cost > bp.budget ? `+${money(o.cost - bp.budget)} over budget. ` : ""}${o.addedFoods.length ? `Adds ${o.addedFoods.slice(0, 3).map((id) => shortName(foods.get(id)?.name ?? id).toLowerCase()).join(", ")}.` : ""}` : o.short.length ? `${o.short.map((n) => NUTRIENT_LABEL[n]).join(", ")} ${o.short.length === 1 ? "falls" : "fall"} short.` : "Every target met."}{o.mode === "balanced" ? ` No target below ${Math.round(o.minPct * 100)}%.` : ""}</span>}
+                    {selected && <span className="small" style={{ paddingLeft: 28, color: "var(--text-2)" }}>{o.mode === "stretch" ? `${o.cost > bp.budget ? `+${money(o.cost - bp.budget)} over budget. ` : ""}${o.addedFoods.length ? `Adds ${o.addedFoods.slice(0, 3).map((id) => (foods.get(id) ? listLabel(foods.get(id)!) : id).toLowerCase()).join(", ")}.` : ""}` : o.short.length ? `${o.short.map((n) => NUTRIENT_LABEL[n]).join(", ")} ${o.short.length === 1 ? "falls" : "fall"} short.` : "Every target met."}{o.mode === "balanced" ? ` No target below ${Math.round(o.minPct * 100)}%.` : ""}</span>}
                   </label>
                 );
               })}
@@ -254,15 +279,23 @@ export function Report() {
             {eatFirstItems.length > 0 && (
               <div className="stack" role="note" aria-label="Eat first" style={{ gap: 4, padding: "10px 12px", borderRadius: 12, background: "var(--surface)" }}>
                 <span style={{ fontSize: 14, fontWeight: 700 }}>Eat first{twoTrips ? " after each trip" : ""}</span>
-                <span className="small" style={{ color: "var(--text-2)" }}>{eatFirstItems.map((i) => `${shortName(foods.get(i.foodId)!.name)} within ${i.useWithinDays} day${i.useWithinDays === 1 ? "" : "s"}${i.freezeTip ? " (or freeze part on day 1)" : ""}`).join(" · ")}</span>
+                <span className="small" style={{ color: "var(--text-2)" }}>{eatFirstItems.map((i) => `${listLabel(foods.get(i.foodId)!)} within ${i.useWithinDays} day${i.useWithinDays === 1 ? "" : "s"}${i.freezeTip ? " (or freeze part on day 1)" : ""}`).join(" · ")}</span>
               </div>
             )}
             {twoTrips && midweek.length > 0 && <p className="small" style={{ color: "var(--text-2)" }}>Two trips: fresh items marked “each trip” are bought half now and half mid-week. Everything else is bought on the first trip.</p>}
-            {groups.map(({ g, items }) => (
-              <div key={g}>
+            {hasKitchen && (
+              <Seg label="Group the list" value={view} onChange={setView} options={[{ value: "meal", label: "By meal" }, { value: "aisle", label: "By aisle" }]} />
+            )}
+            {view === "meal" && shortMeals.length > 0 && (
+              <p className="small" role="note" style={{ color: "var(--text-2)" }}>
+                Light on {shortMeals.map((c) => c.label).join("; ")} this week: your budget or food choices left less room. Adjust lets you change the meals this list covers.
+              </p>
+            )}
+            {sections.map(({ key, label, icon, items }) => (
+              <div key={key}>
                 <div className="row" style={{ paddingBottom: 6 }}>
-                  <Icon name={g} />
-                  <span style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{GROUP_LABEL[g]}</span>
+                  <Icon name={icon} />
+                  <span style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{label}</span>
                   <span className="small muted num">{money(items.reduce((t, i) => t + i.cost, 0))}</span>
                 </div>
                 {items.map((i) => {
@@ -270,7 +303,7 @@ export function Report() {
                   const locked = profile.likedFoods.some((l) => l.foodId === f.id && l.locked);
                   return (
                     <a key={i.foodId} href={`#/food/${encodeURIComponent(i.foodId)}`} className="list-row">
-                      <span style={{ flex: 1, fontSize: 15 }}>{f.name}{i.avoidedForm && <span className="xsmall muted" style={{ display: "block" }}>{FORM_LABEL[i.avoidedForm]}, though you'd rather avoid it: needed for a target or much cheaper</span>}</span>
+                      <span style={{ flex: 1, fontSize: 15 }}><FoodName food={f} />{i.avoidedForm && <span className="xsmall muted" style={{ display: "block" }}>{FORM_LABEL[i.avoidedForm]}, though you'd rather avoid it: needed for a target or much cheaper</span>}</span>
                       {locked && <Icon name="lock" size={14} />}
                       <span className="num" style={{ fontSize: 14, minWidth: 56, textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
                         <span>{buyFor(i)}</span>
@@ -407,6 +440,7 @@ function Adjust({ onClose }: { onClose: () => void }) {
         <span className="between small"><span style={{ fontWeight: 500 }}>Budget</span><span className="num">{money(p.budget.amount)} / {PERIOD_LABEL[p.budget.period]}</span></span>
         <input type="range" min={20 * weeks} max={maxBudget} step={5} value={Math.min(maxBudget, p.budget.amount)} onChange={(e) => upd({ budget: { ...p.budget, amount: Number(e.target.value) } })} />
       </label>
+      <MealsChoice value={p.meals} onChange={(v) => upd({ meals: v })} />
       <ShoppingFields value={p.shopping ?? DEFAULT_SHOPPING} onChange={(v) => upd({ shopping: v })} />
       <FormPrefsEditor value={p.formPrefs} onChange={(v) => upd({ formPrefs: v })} pattern={p.eatingPattern} />
       {p.supplements.length > 0 && (

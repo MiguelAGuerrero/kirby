@@ -638,6 +638,10 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
     // Adequacy stages get the most time and one retry: a timed-out micronutrient stage used to surface as a real
     // shortfall on a busy phone (persona audit P0). Refinement stages split what's left.
     const ADEQUACY = ["feasibility", "protein", "micros", "all_targets", "balanced"];
+    // The last stage (preferences) only breaks ties between equally good weeks, so it stops after a fixed amount of
+    // search (nodes), not a time limit: a time limit picked between ties by machine load (same input, different week).
+    const PREF_NODES = 10;
+    const PREF_BACKSTOP_SEC = 15;
     const perStage = Math.max(0.5, limit / stages.length);
     const adequacyTime = Math.max(1.5, perStage * 2);
     let ok = false;
@@ -661,7 +665,8 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       // only as a backstop. It's 4–6× slower than the interactive time limits, so builds and tests use it, not the UI.
       if (req.workLimit) model.options.set({ time_limit: req.workLimit.backstopSec ?? 120, mip_max_nodes: req.workLimit.nodes, mip_rel_gap: gap });
       // The user-requested stages ("Change it up", avoided forms) get adequacy time too: they're the point of the request.
-      else model.options.set({ time_limit: ADEQUACY.includes(st.name) || st.name === "variation" || st.name === "forms" ? adequacyTime : st.name === "cost" ? Math.max(1.5, perStage * 3) : perStage, mip_rel_gap: gap });
+      else if (st.name === "preferences") model.options.set({ time_limit: PREF_BACKSTOP_SEC, mip_max_nodes: PREF_NODES, mip_rel_gap: gap });
+      else model.options.set({ time_limit: ADEQUACY.includes(st.name) || st.name === "variation" || st.name === "forms" ? adequacyTime : st.name === "cost" ? Math.max(1.5, perStage * 3) : perStage, mip_max_nodes: 2147483647, mip_rel_gap: gap });
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });
       let r = model.run();
       let statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);

@@ -201,3 +201,153 @@ export const ReferenceFileZ = z.object({
   citations: z.array(CitationZ),
 });
 export type ReferenceFile = z.infer<typeof ReferenceFileZ>;
+
+// ---------------------------------------------------------------- dishes, cuisines and pantry kits (SPEC §5.14)
+
+/**
+ * Cuisine families, in chip order (geographic, roughly west to east). Asked as a culinary preference, never
+ * nationality. "Anything" is not an id: it is `profile.cuisines = []`. See docs/research/cuisine-preferences.md §3.
+ */
+export const CUISINE_IDS = [
+  "american-classics", "southern-soul", "mexican-tex-mex", "caribbean-latin", "italian",
+  "mediterranean-middle-eastern", "west-african-ethiopian", "south-asian", "chinese",
+  "japanese-korean", "southeast-asian",
+] as const;
+export type CuisineId = (typeof CUISINE_IDS)[number];
+export const CuisineIdZ = z.enum(CUISINE_IDS);
+
+const slugZ = z.string().regex(/^[a-z0-9-]+$/);
+
+/** Volume units for pantry uses. 1 tbsp = 3 tsp, 1 cup = 48 tsp. */
+export const PANTRY_UNITS = ["tsp", "tbsp", "cup"] as const;
+export type PantryUnit = (typeof PANTRY_UNITS)[number];
+
+export const PantryItemZ = z.object({
+  id: slugZ,
+  name: z.string(),
+  /** The same item under another name for a pattern (e.g. vegetable bouillon for vegetarians). */
+  nameByPattern: z.partialRecord(z.enum(EATING_PATTERNS), z.string()).optional(),
+  packageLabel: z.string(),
+  /** One-time cost of a package. Never part of the weekly cost or the budget. */
+  price: z.object({
+    lo: z.number().positive(),
+    hi: z.number().positive(),
+    source: z.enum(["estimate", "bls", "observed"]),
+    observedDate: z.string().optional(),
+    note: z.string().optional(),
+  }),
+  /** Tier for a typical use (1 tsp spice, 1 Tbsp sauce): high ≥ 300 mg, moderate 100–300 mg, low < 100 mg (ignored). */
+  sodium: z.enum(["high", "moderate", "low"]),
+  sodiumNote: z.string().optional(),
+  /** Approximate sodium per stated use. Present for every high and moderate item (a tier floor when no figure exists). */
+  sodiumMgPerUse: z
+    .object({
+      mg: z.number().nonnegative(),
+      amount: z.number().positive(),
+      unit: z.enum(PANTRY_UNITS),
+      /** fdc-recalled: SR Legacy values as remembered (unverified); label-typical: typical label range; tier-floor: the tier's lower bound. */
+      basis: z.enum(["fdc-recalled", "label-typical", "tier-floor"]),
+      approximate: z.literal(true),
+      provenance: ProvenanceZ,
+    })
+    .optional(),
+  /** Grams of added sugar per use, when known. Items flagged `addedSugar` without it are listed, not counted. */
+  addedSugarGPerUse: z.object({ g: z.number().nonnegative(), amount: z.number().positive(), unit: z.enum(PANTRY_UNITS), provenance: ProvenanceZ }).optional(),
+  addedSugar: z.boolean().optional(),
+  allergens: z.array(z.enum(ALLERGENS)),
+  /** "Check the label": some brands contain these. Shown as a label check, never silently dropped. */
+  mayContain: z.array(z.enum(ALLERGENS)).optional(),
+  patternOk: z.array(z.enum(EATING_PATTERNS)).min(1),
+  /** The item offered instead for a pattern it doesn't fit (fish sauce → soy sauce). No entry = dropped. */
+  alternatives: z.partialRecord(z.enum(EATING_PATTERNS), slugZ).optional(),
+  /** Hard to find in a regular supermarket. */
+  specialty: z.boolean().optional(),
+  note: z.string().optional(),
+});
+export type PantryItem = z.infer<typeof PantryItemZ>;
+
+export const CuisineZ = z.object({
+  id: CuisineIdZ,
+  label: z.string(),
+  hint: z.string(),
+  order: z.number().int().positive(),
+  kit: z.array(slugZ).min(1),
+  /** Offered but unticked by default. */
+  optionalKit: z.array(slugZ),
+});
+export type Cuisine = z.infer<typeof CuisineZ>;
+
+/**
+ * One ingredient role. `slots` is an AND of ORs: the role is filled when every slot has at least one of its foods in
+ * the basket (e.g. `onions + @bell-pepper` = [["onions"], ["bell-pepper-red", "bell-pepper-green"]]). This merges the
+ * research doc's `anyOf` / `allOf`, since an all-of member can itself be an any-of group.
+ */
+export const DishRoleZ = z.object({
+  role: z.string(),
+  slots: z.array(z.array(slugZ).min(1)).min(1),
+  optional: z.boolean().optional(),
+  /** Foods that only stand in for the real ingredient (§8.3): when they alone fill the role the name reads "-style". */
+  standIn: z.array(slugZ).optional(),
+  /** Minimum grams per week for a food to count as filling this role. Default: the food's minServingG × servings per week. */
+  minGPerWeek: z.number().positive().optional(),
+});
+export type DishRole = z.infer<typeof DishRoleZ>;
+
+export const DishPantryUseZ = z.object({
+  id: slugZ,
+  optional: z.boolean().optional(),
+  /** Amount per serving. Default: half the item's typical use (1 Tbsp of soy sauce per 2 servings). */
+  perServing: z.object({ amount: z.number().positive(), unit: z.enum(PANTRY_UNITS) }).optional(),
+});
+export type DishPantryUse = z.infer<typeof DishPantryUseZ>;
+
+export const DishSwapRoleZ = z
+  .object({
+    role: z.string(),
+    slots: z.array(z.array(slugZ).min(1)).min(1).optional(),
+    optional: z.boolean().optional(),
+    /** Removes the role instead of replacing it. */
+    drop: z.literal(true).optional(),
+  })
+  .refine((r) => (r.drop === true) !== (r.slots !== undefined), { message: "a swap role either drops (drop: true) or gives slots" });
+export type DishSwapRole = z.infer<typeof DishSwapRoleZ>;
+
+export const DishSwapZ = z.object({
+  /** Roles replaced (same name) or added (new name); `drop: true` removes the role. */
+  roles: z.array(DishSwapRoleZ).optional(),
+  addPantry: z.array(slugZ).optional(),
+  removePantry: z.array(slugZ).optional(),
+});
+export type DishSwap = z.infer<typeof DishSwapZ>;
+
+export const DishZ = z.object({
+  id: slugZ,
+  name: z.string(),
+  /** Display name when a stand-in fills a role, or always when `alwaysStyle` (default `${name}-style`). */
+  styleName: z.string().optional(),
+  alwaysStyle: z.boolean().optional(),
+  cuisine: CuisineIdZ,
+  /** Subtags so a chip can be split later (e.g. japanese / korean) without changing dish ids. */
+  origin: z.array(slugZ).optional(),
+  roles: z.array(DishRoleZ).min(2).max(5),
+  pantry: z.array(DishPantryUseZ),
+  /** Patterns the dish suits as data says (expanded: a vegan dish lists all four). The engine re-derives eligibility from foods. */
+  patterns: z.array(z.enum(EATING_PATTERNS)).min(1),
+  /** Per pattern; a stricter pattern's swap is also tried by less strict patterns and for allergies. */
+  swaps: z.partialRecord(z.enum(EATING_PATTERNS), DishSwapZ).optional(),
+  /** Sides and snacks never count as complete dishes. */
+  kind: z.enum(["dish", "side", "snack"]),
+  note: z.string().optional(),
+});
+export type Dish = z.infer<typeof DishZ>;
+
+export const DishesFileZ = z.object({
+  version: z.number().int(),
+  generatedAt: z.string(),
+  /** "Anything": no lean, and the Basics kit. */
+  anything: z.object({ label: z.string(), hint: z.string(), kit: z.array(slugZ).min(1) }),
+  cuisines: z.array(CuisineZ),
+  dishes: z.array(DishZ),
+  pantry: z.array(PantryItemZ),
+});
+export type DishesFile = z.infer<typeof DishesFileZ>;

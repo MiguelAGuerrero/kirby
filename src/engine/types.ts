@@ -1,4 +1,4 @@
-import type { Allergen, EatingPattern, FoodGroup, NutrientId, TemplateGroupId } from "../data/schema";
+import type { Allergen, CuisineId, EatingPattern, FoodGroup, NutrientId, TemplateGroupId } from "../data/schema";
 
 export type SupplementKind = "b12" | "vit_d" | "prenatal" | "calcium" | "fish_oil" | "multivitamin" | "iron";
 export type Priority = "protein" | "micros" | "variety" | "budget";
@@ -57,6 +57,21 @@ export interface Profile {
   shopping?: Shopping;
   /** Fresh / frozen / canned / dried preferences per food type (SPEC §5.12). Absent = neutral. */
   formPrefs?: FormPrefs;
+  /**
+   * Cuisines the person likes to cook and eat (SPEC §5.14), in any order; a culinary preference, never nationality.
+   * Empty = "Anything" (the default): no lean, the Basics pantry kit, and the dish list runs over every cuisine.
+   * Affects the solve (food and dish-completion lean), so it is part of the plan-cache key when non-empty.
+   */
+  cuisines: CuisineId[];
+  /** How strongly the basket leans toward those cuisines' dishes (Adjust sheet). Default "moderate". Ignored for "Anything". */
+  cuisineLean: "light" | "moderate" | "strong";
+  /** Dishes the person hid ("Not for me"). Never shown, and never rewarded by the lean. Part of the plan-cache key when non-empty. */
+  hiddenDishIds: string[];
+  /**
+   * Pantry kit items the person already has (the kit checklist ticks). Display only: they change the kit cost and the
+   * dish order, never the solve (the pantry sodium reserve doesn't depend on ownership), so they are not in the plan-cache key.
+   */
+  pantryOwned: string[];
 }
 
 export type FoodForm = "fresh" | "frozen" | "canned" | "dried";

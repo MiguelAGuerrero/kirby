@@ -3,7 +3,7 @@
  * defaults field by field; anything invalid falls back to the default instead of breaking the app.
  */
 import { z } from "zod";
-import { ALLERGENS, EATING_PATTERNS, FOOD_GROUPS, NUTRIENTS } from "../data/schema";
+import { ALLERGENS, CUISINE_IDS, EATING_PATTERNS, FOOD_GROUPS, NUTRIENTS, type CuisineId } from "../data/schema";
 import { defaultProfile } from "../engine/targets";
 import type { Profile } from "../engine/types";
 import { FEATURES } from "../features";
@@ -41,6 +41,14 @@ const PrefZ = z.enum(["prefer", "avoid"]);
 const FormRowZ = z.object({ fresh: PrefZ.optional(), frozen: PrefZ.optional(), canned: PrefZ.optional(), dried: PrefZ.optional() });
 /** Fresh / frozen / canned / dried preferences per food type (SPEC §5.12). */
 const FormPrefsZ = z.object({ vegetables: FormRowZ.optional(), fruit: FormRowZ.optional(), beans: FormRowZ.optional(), fish_meat: FormRowZ.optional() });
+
+/** Unknown or repeated ids are dropped one by one; "anything" (the research doc's spelling) means none picked. */
+const CuisinesZ = z.union([
+  z.literal("anything").transform((): CuisineId[] => []),
+  z.array(z.unknown()).max(50).transform((xs) => [...new Set(xs.filter((x): x is CuisineId => (CUISINE_IDS as readonly unknown[]).includes(x)))]),
+]);
+/** Dish and pantry ids: kebab-case, deduplicated; anything else is dropped. */
+const IdListZ = z.array(z.unknown()).max(1000).transform((xs) => [...new Set(xs.filter((x): x is string => typeof x === "string" && x.length <= 80 && /^[a-z0-9-]+$/.test(x)))]);
 
 const ProfileFieldsZ = z.object({
   ageYears: num(18, 120),
@@ -83,6 +91,11 @@ const ProfileFieldsZ = z.object({
   members: MembersZ,
   shopping: z.object({ tripsPerWeek: z.union([z.literal(1), z.literal(2)]), freezer: z.boolean() }),
   formPrefs: FormPrefsZ,
+  // Dish layer (SPEC §5.14). Older saves lack these and take the defaults: Anything, moderate, nothing hidden or owned.
+  cuisines: CuisinesZ,
+  cuisineLean: z.enum(["light", "moderate", "strong"]),
+  hiddenDishIds: IdListZ,
+  pantryOwned: IdListZ,
   supplementDoses: z.partialRecord(z.enum(["b12", "vit_d", "prenatal", "calcium", "fish_oil", "multivitamin", "iron"]), z.partialRecord(z.enum(NUTRIENTS), z.number().finite().min(0).max(100_000))),
 });
 

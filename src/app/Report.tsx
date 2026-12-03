@@ -3,7 +3,8 @@ import type { FoodGroup, NutrientId } from "../data/schema";
 import { EvidencePips, Icon, MacroBar, PriceDot, RangeBar, Ring, SegmentedRing, SeverityMarker, Sheet } from "../components/visuals";
 import { NumberField } from "../components/NumberField";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
-import type { CoverageRow } from "../engine/types";
+import type { CoverageRow, Profile } from "../engine/types";
+import { aboutYourList } from "../engine/knowhow";
 import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
 import { defaultSourcesLabel, money, PERIOD_LABEL, proteinRate, shortName, sourceLine } from "./format";
@@ -74,6 +75,7 @@ export function Report() {
   // Over an upper limit is never "met" (audit round 3, R9): it goes to Needs attention.
   const overRows = bp.coverage.filter((c) => c.status === "over");
   const met = counted.filter((c) => !short.includes(c) && c.status !== "over");
+  const about = aboutYourList(bp, targets, profile, foods);
   const displayGroup = (id: string): FoodGroup => { const f = foods.get(id)!; return f.group === "legume" && (f.equiv.dairy ?? 0) > 0 ? "dairy" : f.group; };
   const groups = GROUP_ORDER.map((g) => ({ g, items: bp.items.filter((i) => displayGroup(i.foodId) === g) })).filter((x) => x.items.length);
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
@@ -311,6 +313,18 @@ export function Report() {
             {metOpen && met.map((c) => <NutrientRow key={c.nutrient} c={c} />)}
             {metOpen && okLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
             <span className="xsmall muted">Tick = your target · hatched = above the safe upper limit · Targets: National Academies DRIs.</span>
+            {about.length > 0 && (
+              <details className="stack" style={{ gap: 10, borderTop: "1px solid var(--line-2)", paddingTop: 4 }}>
+                <summary className="row" style={{ minHeight: 52, cursor: "pointer", fontSize: 15, fontWeight: 600 }}>About your list · what Kirby took care of</summary>
+                {about.map((l) => (
+                  <div key={l.id} className="stack" style={{ gap: 2, marginBottom: 12 }}>
+                    <span className="small" style={{ fontWeight: 600 }}>{l.title}</span>
+                    <span className="small" style={{ color: "var(--text-2)", lineHeight: 1.45 }}>{l.text}</span>
+                  </div>
+                ))}
+                <span className="xsmall muted">Kirby applies these while building your list, in both budget modes. Tap a food to see the ones that shaped it.</span>
+              </details>
+            )}
           </div>
         )}
       </section>
@@ -354,7 +368,10 @@ function AlertBlock({ a, isOpen, onToggle, onTradeoffs }: { a: FiredAlert; isOpe
   const citations = useKirby((s) => s.data!.reference.citations);
   const hasTradeoffs = useKirby((s) => s.tradeoffs.length > 0);
   const pending = useKirby((s) => s.tradeoffsPending);
+  const profile = useKirby((s) => s.profile);
+  const updateProfile = useKirby((s) => s.updateProfile);
   const src = sourceLine(a.citationIds, citations);
+  const supplement = a.action?.op === "addSupplement" ? (a.action.arg as Profile["supplements"][number]) : undefined;
   return (
     <AlertRow id={a.id} open={isOpen} onToggle={onToggle} severity={a.severity} title={a.title} word={a.enforced ? "Handled" : WORD[a.severity]!}>
       {a.children ? (
@@ -368,6 +385,7 @@ function AlertBlock({ a, isOpen, onToggle, onTradeoffs }: { a: FiredAlert; isOpe
         {src ? <span className="row xsmall muted" style={{ gap: 6, flexWrap: "wrap" }}>{src.text}{a.category !== "scope" && src.verified && <EvidencePips grade={src.grade} />}{!src.verified && <span className="badge badge-warn">source not yet verified</span>}</span> : <span />}
         {a.action?.op === "showTradeoffs" && hasTradeoffs && <button type="button" className="btn btn-dark" style={{ fontSize: 13, whiteSpace: "nowrap" }} onClick={onTradeoffs}>Trade-offs</button>}
         {a.action?.op === "showTradeoffs" && !hasTradeoffs && pending && <span className="row xsmall muted"><span className="spinner" aria-hidden="true" />Finding trade-offs…</span>}
+        {supplement && profile && !profile.supplements.includes(supplement) && <button type="button" className="btn" style={{ fontSize: 13, whiteSpace: "nowrap" }} onClick={() => updateProfile({ supplements: [...profile.supplements, supplement] })}>{a.action!.label}</button>}
       </div>
     </AlertRow>
   );
@@ -385,6 +403,8 @@ function NutrientRow({ c, limit }: { c: CoverageRow; limit?: boolean }) {
   return (
     <div className="stack" style={{ gap: 6 }}>
       <span className="between small"><span style={{ fontWeight: 500 }}>{label}</span><span className="num" style={{ color: "var(--text-2)" }}>{text}</span></span>
+      {!limit && c.totalAmount !== undefined && c.status !== "covered_by_supplement" ? <span className="xsmall muted num">Counts what you absorb ({formatAmount(c.nutrient, c.totalAmount)} in the food)</span> : null}
+      {!limit && c.target.ruleIds.includes("iron.meat_fish_ramp") ? <span className="xsmall muted">Target raised: less meat or fish means less iron absorbed from plants</span> : null}
       {dose ? <span className="xsmall muted num">Includes {formatAmount(c.nutrient, dose)} from your supplement{c.target.supplementOverUl ? " (on its own above the upper limit)" : ""}</span> : null}
       {c.status !== "covered_by_supplement" && (limit ? <RangeBar value={c.amount} max={c.target.max} label={`${label} ${text}`} /> : <RangeBar value={c.amount} target={c.target.min} short={short} label={`${label} ${text}`} />)}
     </div>

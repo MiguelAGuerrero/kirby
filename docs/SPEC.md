@@ -867,7 +867,7 @@ Kirby used to mark a supplemented nutrient "covered" and stop counting it, becau
 - **Algae or fish oil** makes EPA+DHA a counted target even for plant-based patterns.
 - **Households:** doses add up, and each person's food share stays under (their UL − their dose).
 
-### 5.14 Food know-how: what Kirby takes care of [v0.6: step 1 built, steps 2–4 proposed]
+### 5.14 Food know-how: what Kirby takes care of [v0.6: steps 1–2 built, 3–4 proposed]
 Most people shop without thinking about how much calcium spinach really gives, arsenic in rice, or whether a vegan week has enough lysine. Tradition and cooking habit cover some of this, and research covers the rest. **Kirby takes the opinionated position:** it accounts for these considerations while building the list within the budget, so the user doesn't need to know them in advance. It explains them only when that helps.
 
 Source: `reports/Conventional food wisdom catalogue.md`, which covers the evidence, grades and the measured cost of each rule. It builds on `reports/Food pairings and preparation tips.md` (`data/food-pairings.json`).
@@ -981,7 +981,16 @@ Most of this stays out of sight: Kirby applies it while building the list. Every
 
      All targets are met. The lifter and retiree profiles came out cheaper ($41.30 → $37.05 and $30.18 → $29.64) because the rebuilt matrix seeds a better plan, not because of the rules.
    - **Households:** the iron ramp is off (per-person meat shares aren't modeled), and members' fortified-B12 amounts are summed.
-2. **On-tap reasons** in "Why it's here" and "About your list"; the new alerts (`b12.fortified_51`, `folic.before_pregnancy`, `rice.arsenic.locked`, `spice.cinnamon.child`).
+2. **On-tap reasons and alerts. Built** (`knowHowNotes`, `aboutYourList` in `src/engine/knowhow.ts`; alerts in `src/rules/alerts.ts`):
+   - **On tap, per food** (FoodDetail, collapsed notes under "Why it's here"): only rules that touched that food for this person. These cover calcium counted as absorbed, meat or fish helping iron, fortified B12 at 51+, folic acid (only for someone who could become pregnant), the rice allowance, and the cadmium caps.
+   - **On tap, per list** ("About your list", collapsed at the foot of the Nutrients tab): one line per rule that applied this week. The iron line names the minimum used and the usual one.
+   - **Nutrients tab:** calcium rows say "Counts what you absorb (N mg in the food)". A raised iron minimum says why.
+   - **Shown (alerts)**, only when the basket can't follow a rule:
+     - `b12.fortified_51`: fortified B12 plus supplement is under half the target. Its "I take B12" action adds the supplement.
+     - `folic.before_pregnancy`: replaces the generic folic acid shortfall, so the fact appears once. Its "I take a prenatal" action appears unless a prenatal or multivitamin is already listed.
+     - `rice.arsenic.locked`: only when a locked rice takes the week over 14 µg.
+   - **Citations** (verified): `nasem-appj-b12-older`, `nasem-appj-folic-acid`, `fda-arsenic-food`.
+   - **Deferred:** `spice.cinnamon.child` waits for the spice group (step 4).
 3. **Round-out stage** and "What the cheapest week leaves out".
 4. **Phase 2:** amino acids and ALA (ingest), then the herbs and spices food group (§5.15).
 

@@ -206,6 +206,43 @@ citations:
     verified: true
     claim: "Ordinarily humans obtain vitamin B12 from animal foods; it is not a normal constituent of plant foods (except certain algae) and is not supplied by commonly eaten plant foods unless they are fortified with B12, e.g. fortified ready-to-eat breakfast cereals."
     caveat: "Opened 2026-11-28 (HTML text). Proposed verified replacement for nih-ods-b12 (the vegan supplement advice is also in and-vegetarian-2016)."
+  - id: nasem-appj-b12-older
+    title: "Appendix J: Dietary Reference Intakes Summary Tables, footnote on vitamin B12 after age 50"
+    org: National Academies of Sciences, Engineering, and Medicine
+    year: 2019
+    edition: "In: Dietary Reference Intakes for Sodium and Potassium (2019), pp. 565-578"
+    url: https://nap.nationalacademies.org/read/25353/chapter/28
+    doi: 10.17226/25353
+    type: dri
+    evidence: strong
+    claimType: dri
+    verified: true
+    claim: "Because 10 to 30 percent of older people may malabsorb food-bound B12, it is advisable for those older than 50 years to meet their RDA mainly by consuming foods fortified with B12 or a supplement containing B12."
+    caveat: "Footnote i of the RDA/AI vitamin table, read 2026-12-03 in the committed snapshot data/raw/nasem-appj/2019 (tables.json and appendix-j.html, opened with curl 2026-11-28). Kirby reads \"mainly\" as at least half (SPEC §5.14)."
+  - id: nasem-appj-folic-acid
+    title: "Appendix J: Dietary Reference Intakes Summary Tables, footnote on folate for women capable of becoming pregnant"
+    org: National Academies of Sciences, Engineering, and Medicine
+    year: 2019
+    edition: "In: Dietary Reference Intakes for Sodium and Potassium (2019), pp. 565-578"
+    url: https://nap.nationalacademies.org/read/25353/chapter/28
+    doi: 10.17226/25353
+    type: dri
+    evidence: strong
+    claimType: dri
+    verified: true
+    claim: "In view of evidence linking folate intake with neural tube defects in the fetus, it is recommended that all women capable of becoming pregnant consume 400 µg from supplements or fortified foods in addition to intake of food folate from a varied diet."
+    caveat: "Footnote j of the RDA/AI vitamin table, read 2026-12-03 in the committed snapshot data/raw/nasem-appj/2019 (opened with curl 2026-11-28). App text names nutrients and foods only, not the condition (SPEC §7.5)."
+  - id: fda-arsenic-food
+    title: Arsenic in Food
+    org: U.S. Food and Drug Administration
+    year: 2026
+    url: https://www.fda.gov/food/environmental-contaminants-food/arsenic-food
+    type: fact-sheet
+    evidence: strong
+    claimType: safety
+    verified: true
+    claim: "Consumers should eat a variety of nutrient-dense foods across and within the main food groups of vegetables, fruits, grains, dairy, and protein foods; this is good for nutrition and can also limit exposure to a contaminant from a specific food. The page lists FDA's Arsenic in Rice and Rice Products Risk Assessment (2016) and the study 'Cooking rice in excess water reduces both arsenic and enriched vitamins in the cooked grain' (2015)."
+    caveat: "Opened 2026-12-03 with curl (HTTP 200 after a redirect from /arsenic-food-and-dietary-supplements; sha256 f9548173…5b436bf3). Kirby's 14 µg/week rice allowance is Kirby's own figure from reports/Conventional food wisdom catalogue.md (FDA 2016 inorganic arsenic means), not an FDA limit; FDA sets no adult rice limit."
   - id: iom-selenium-2000
     title: "7 Selenium. In: Dietary Reference Intakes for Vitamin C, Vitamin E, Selenium, and Carotenoids"
     org: Institute of Medicine

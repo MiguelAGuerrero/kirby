@@ -85,3 +85,39 @@ describe("evaluateAlerts", () => {
     for (const a of all) expect(`${a.title} ${a.message}`).not.toMatch(/toxic|spike|danger|fine for many people|in moderation/i);
   });
 });
+
+describe("food know-how alerts (SPEC §5.14)", () => {
+  const base = FIXTURE_FOODS.find((f) => f.id === "eggs")!;
+  const cereal = { ...structuredClone(base), id: "cereal-fortified", per100g: { ...base.per100g, vit_b12_ug: 6 }, tags: { ...base.tags, fortified: ["vit_b12_ug" as const] } };
+  const rice = { ...structuredClone(base), id: "brown-rice", iAsUgPerG: 0.156 };
+  const fm = new Map([...foods, [cereal.id, cereal], [rice.id, rice]]);
+  const item = (foodId: string, gramsPerDay: number) => ({ foodId, gramsPerDay }) as Blueprint["items"][number];
+  const ids = (profile: ReturnType<typeof defaultProfile>, b: Blueprint, t: Targets = targets) => evaluateAlerts({ profile, blueprint: b, targets: t, foods: fm }).map((x) => x.id);
+
+  it("warns at 51+ when fortified B12 is under half the target, and offers 'I take B12'", () => {
+    const t = { ...targets, b12FortifiedMin: 1.2 } as Targets;
+    const p = defaultProfile({ ageYears: 68 });
+    const a = evaluateAlerts({ profile: p, blueprint: bp({ items: [item("eggs", 100)] }), targets: t, foods: fm }).find((x) => x.id === "b12.fortified_51")!;
+    expect(a.citationIds).toEqual(["nasem-appj-b12-older"]);
+    expect(a.action).toMatchObject({ op: "addSupplement", arg: "b12" });
+    expect(ids(p, bp({ items: [item("cereal-fortified", 25)] }), t)).not.toContain("b12.fortified_51"); // 1.5 µg fortified
+  });
+  it("replaces the generic folic acid shortfall with the before-pregnancy alert", () => {
+    const fa = tgt("folic_acid_ug", 400);
+    const b = bp({ coverage: [cov(fa, 250, "short")] });
+    const p = defaultProfile({ ageYears: 30, couldBecomePregnant: true });
+    const a = evaluateAlerts({ profile: p, blueprint: b, targets, foods: fm });
+    expect(a.map((x) => x.id)).toContain("folic.before_pregnancy");
+    expect(a.some((x) => x.id === "infeasible.nutrient" && /folic/i.test(x.title))).toBe(false);
+    expect(a.find((x) => x.id === "folic.before_pregnancy")!.action?.arg).toBe("prenatal");
+    expect(ids({ ...p, supplements: ["prenatal"] }, b)).toContain("folic.before_pregnancy"); // still says it, no button
+    expect(evaluateAlerts({ profile: { ...p, supplements: ["prenatal"] }, blueprint: b, targets, foods: fm }).find((x) => x.id === "folic.before_pregnancy")!.action).toBeUndefined();
+  });
+  it("explains a locked rice over the arsenic allowance, and stays quiet when it isn't locked", () => {
+    const b = bp({ items: [item("brown-rice", 30)] }); // 30 g/day × 7 × 0.156 = 32.8 µg/week
+    const locked = defaultProfile({ likedFoods: [{ foodId: "brown-rice", locked: true }] });
+    expect(ids(locked, b)).toContain("rice.arsenic.locked");
+    expect(ids(defaultProfile({ likedFoods: [{ foodId: "brown-rice", locked: false }] }), b)).not.toContain("rice.arsenic.locked");
+    expect(ids(locked, bp({ items: [item("brown-rice", 10)] }))).not.toContain("rice.arsenic.locked"); // 10.9 µg
+  });
+});

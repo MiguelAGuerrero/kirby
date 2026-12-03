@@ -5,11 +5,12 @@
 import type { Food, NutrientId } from "../data/schema";
 import type { Blueprint, Profile, Targets } from "../engine/types";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
+import { RICE_IAS_UG_PER_WEEK } from "../engine/knowhow";
 
 export interface AlertContext {
   profile: Profile;
   blueprint: Blueprint;
-  targets: Pick<Targets, "kcalBasket" | "carbPct" | "fatPct" | "household">;
+  targets: Pick<Targets, "kcalBasket" | "carbPct" | "fatPct" | "household" | "b12FortifiedMin">;
   foods: Map<string, Food>;
   /** Optional cause per short nutrient from the explainer (§5.6). */
   causes?: Partial<Record<NutrientId, string>>;
@@ -26,7 +27,7 @@ export interface FiredAlert {
   title: string;
   message: string;
   citationIds: string[];
-  action?: { label: string; op: "showTradeoffs" | "lockFood" | "addSupplement"; arg?: string };
+  action?: { label: string; op: "showTradeoffs" | "lockFood" | "addSupplement"; arg?: Profile["supplements"][number] | string };
   children?: FiredAlert[];
 }
 
@@ -42,8 +43,10 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
   const agg = `pattern:${p.eatingPattern}`;
 
   // A: shortfalls (counted, not covered by a supplement)
+  const folicSpecific = p.couldBecomePregnant === true && p.lifeStage === "none";
   for (const row of c.blueprint.coverage) {
     if (!row.target.counted || (row.status !== "short" && row.status !== "below_ai")) continue;
+    if (row.nutrient === "folic_acid_ug" && folicSpecific) continue; // "folic.before_pregnancy" says it below
     const label = NUTRIENT_LABEL[row.nutrient];
     const pct = Math.round(row.pct * 100);
     const title = row.status === "below_ai" ? `${label} below the Adequate Intake (${pct}%)` : `${label} at ${pct}% of target`;
@@ -127,9 +130,30 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
   const share = (n: NutrientId) => {
     const total = c.blueprint.coverage.find((r) => r.nutrient === n)?.amount ?? 0;
     if (!total) return 0;
-    return Math.max(0, ...c.blueprint.items.map((i) => { const f = c.foods.get(i.foodId); return f ? (i.gramsPerDay * f.per100g[n]) / 100 / total : 0; }));
+    const row = c.blueprint.coverage.find((r) => r.nutrient === n);
+    const all = row?.totalAmount ?? total; // shares of what's in the food, not of the absorbed amount (SPEC §5.14)
+    return Math.max(0, ...c.blueprint.items.map((i) => { const f = c.foods.get(i.foodId); return f ? (i.gramsPerDay * f.per100g[n]) / 100 / all : 0; }));
   };
   if (share("iron_mg") > 0.3 && share("calcium_mg") > 0.3) add({ id: "iron.calcium.timing", category: "E", severity: "info", title: "Space calcium and iron apart", message: "Calcium can reduce iron absorption; space them apart when you can.", citationIds: ["iom-iron-2001"] });
+
+  // Food know-how (SPEC §5.14): applied silently; an alert only when the basket can't follow a rule.
+  const b12Row = c.blueprint.coverage.find((r) => r.nutrient === "vit_b12_ug");
+  const b12Need = c.targets.b12FortifiedMin ?? 0;
+  if (b12Need > 0 && c.blueprint.items.length) {
+    const fortified = (b12Row?.target.supplementDose ?? 0) + c.blueprint.items.reduce((s, i) => { const f = c.foods.get(i.foodId); return s + (f?.tags.fortified?.includes("vit_b12_ug") ? (i.gramsPerDay * f.per100g.vit_b12_ug) / 100 : 0); }, 0);
+    if (fortified < b12Need * 0.99) add({ id: "b12.fortified_51", category: "C", severity: "warning", title: "B12 from fortified foods or a supplement", message: `After 50, B12 in food is absorbed less well, so it's advised to get most of it from fortified foods or a supplement. This week has ${formatAmount("vit_b12_ug", fortified)} a day that way; ${formatAmount("vit_b12_ug", b12Need)} would be half your target.`, citationIds: ["nasem-appj-b12-older"], ...(p.supplements.includes("b12") ? {} : { action: { label: "I take B12", op: "addSupplement" as const, arg: "b12" } }) });
+  }
+  const folic = c.blueprint.coverage.find((r) => r.nutrient === "folic_acid_ug");
+  if (folicSpecific && folic?.target.counted && (folic.status === "short" || folic.status === "below_ai")) {
+    const has = p.supplements.includes("prenatal") || p.supplements.includes("multivitamin");
+    add({ id: "folic.before_pregnancy", category: "C", severity: "warning", title: `Folic acid at ${Math.round(folic.pct * 100)}% of 400 µg`, message: `If you could become pregnant, 400 µg of folic acid a day from fortified foods or a supplement is advised. This week's fortified foods give ${formatAmount("folic_acid_ug", folic.amount)}.`, citationIds: ["nasem-appj-folic-acid"], ...(has ? {} : { action: { label: "I take a prenatal", op: "addSupplement" as const, arg: "prenatal" } }) });
+  }
+  const lockedRice = c.blueprint.items.filter((i) => (c.foods.get(i.foodId)?.iAsUgPerG ?? 0) > 0 && p.likedFoods.some((l) => l.locked && l.foodId === i.foodId));
+  if (lockedRice.length) {
+    const scale = c.targets.household?.scale ?? 1;
+    const ias = c.blueprint.items.reduce((s, i) => s + i.gramsPerDay * 7 * (c.foods.get(i.foodId)?.iAsUgPerG ?? 0), 0) / scale;
+    if (ias > RICE_IAS_UG_PER_WEEK * 1.02) add({ id: "rice.arsenic.locked", category: "B", severity: "caution", title: "More rice than Kirby would pick", message: `Rice carries some inorganic arsenic, so Kirby keeps it to about 3 servings a week and varies grains. Your locked rice puts this week at about ${Math.round((ias / RICE_IAS_UG_PER_WEEK) * 10) / 10}× that. Cooking rice in plenty of water and draining it lowers the arsenic (and some added vitamins).`, citationIds: ["fda-arsenic-food"] });
+  }
 
   // B: AMDR (actual split)
   const kcal = c.blueprint.totals.kcal || 1;

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FoodsFileZ, ReferenceFileZ, type Food } from "../data/schema";
-import { B12_FORTIFIED_SHARE_51, cookedMfpPerGram, FOLIC_ACID_UG, IRON_RAMP, RICE_IAS_UG_PER_WEEK } from "./knowhow";
+import { aboutYourList, B12_FORTIFIED_SHARE_51, cookedMfpPerGram, FOLIC_ACID_UG, IRON_RAMP, knowHowNotes, RICE_IAS_UG_PER_WEEK } from "./knowhow";
 import { allowedFoods, coverageFor, plan } from "./optimize";
 import { computeTargets, defaultProfile } from "./targets";
 import type { Profile } from "./types";
@@ -132,4 +132,26 @@ describe("plans on real data follow the rules", { timeout: 120_000 }, () => {
     const fortified = sumOf(bp, (f) => (f.tags.fortified?.includes("vit_b12_ug") ? f.per100g.vit_b12_ug / 100 : 0));
     expect(fortified).toBeGreaterThanOrEqual(computeTargets(p, dri).b12FortifiedMin! * 0.99);
   });
+});
+
+describe("on-tap reasons (step 2)", () => {
+  const t30 = computeTargets(defaultProfile({ ageYears: 30, couldBecomePregnant: true }), dri);
+  const ids = (id: string, t = t30) => knowHowNotes(food(id), 50, t).map((n) => n.id);
+  it("explains only the rules that touched a food for this person", () => {
+    expect(ids("spinach-fresh")).toEqual(expect.arrayContaining(["calcium.absorbed", "cap.cadmium"]));
+    expect(ids("chicken-thigh")).toContain("iron.meat_fish_ramp");
+    expect(ids("brown-rice")).toContain("rice.arsenic");
+    expect(ids("milk-1pct")).toEqual([]);
+    const vegan = computeTargets(defaultProfile({ ageYears: 30, eatingPattern: "vegan" }), dri);
+    expect(ids("white-rice-enriched", vegan)).not.toContain("folic_acid.could_become_pregnant");
+    expect(ids("white-rice-enriched")).toContain("folic_acid.could_become_pregnant");
+  });
+  it("lists what Kirby took care of, and nothing that didn't apply", async () => {
+    const p = cheapest({ ageYears: 30, couldBecomePregnant: true });
+    const bp = await plan({ profile: p, foods, dri });
+    const lines = aboutYourList(bp, computeTargets(p, dri), p, byId).map((l) => l.id);
+    expect(lines).toEqual(expect.arrayContaining(["iron.meat_fish_ramp", "folic_acid.could_become_pregnant", "processed_meat.default_off"]));
+    expect(lines).not.toContain("b12.fortified_51");
+    expect(lines).not.toContain("zinc.plant_based_1.5x");
+  }, 120_000);
 });

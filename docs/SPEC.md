@@ -6,7 +6,7 @@
 > a weekly list of generic foods and amounts. Take it to the store, or to any recipe app.
 > Kirby gives general nutrition information, not medical advice.
 
-Status: draft v0.5 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
+Status: draft v0.6 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
 Release plan: a personal tool first, then released free to the public once it's good enough. No accounts, no ads, no supplement sales.
 
 **What changed in v0.4** (`reports/Adjacent features round 2.md`):
@@ -36,6 +36,14 @@ Release plan: a personal tool first, then released free to the public once it's 
   - **Published prices for the 40 foods still on estimates** (seafood, nuts, soy foods, oils, some grains): no current government series (§3.2).
   - Range bands (§3.1).
 - **Competitive context:** retailer AI cart builders (Kroger, Jul 2026; Instacart "Clementine", Sep 2026; Walmart Sparky) turn a budget prompt into one store's cart. None enforces nutrient targets, and reports link them to bigger baskets. Closest indie peers are Optimised Eats, CostBite and MealZo (Kroger API prices). Snippet-level evidence only.
+
+**What changed in v0.6: My foods and sale checks** (2026-12-03). Each item is marked **[v0.6]** in its section.
+- **My foods (§5.14):** the user adds their own real products (packaging, package size, serving size, nutrition, price). Kirby works out the per-100 g values, cost per serving and nutrient per dollar, and shows how the food fits the current week. The optimizer can pick a custom food like any built-in food. Custom foods never map onto built-in foods: the built-in set is the starting point that removes the cold start, and over time the user curates their own list.
+- **Capture without typing (§5.14):** scan the barcode and look it up in Open Food Facts; if that fails, photograph the Nutrition Facts panel and read it on the device. A review screen always comes before saving. The price is typed.
+- **Label nutrients only (§5.14):** a nutrient the label doesn't list counts as zero, and the food is flagged.
+- **Sale checks (§5.15):** at the start of each shopping trip, Kirby asks "Still on sale?" about sales it can't be sure of (end date still ahead, or none given). A sale whose end date has passed is still dropped without asking. The end date becomes optional.
+- **Reverses two "Not in v1" items (§1.4):** barcode scanning, and photo recognition limited to nutrition labels. Reason: typing about 15 label values by hand is what keeps real shelf foods (especially bargain-market close-outs, which no default price or generic food covers) out of the plan, and both routes run in the browser with no server.
+- **Phone first:** capture is built and tested for iPhone Safari first, the most restrictive camera browser.
 
 Related docs:
 - `docs/design/ui-audit.md`: the visual vocabulary.
@@ -74,7 +82,7 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 |---|---|---|---|
 | Onboarding | 5-step stepper | | |
 | Output | Weekly blueprint (planning period: weekly / bi-weekly / monthly) | Meal-by-meal view and daily portions (e.g. pre-workout template) | |
-| Foods | Hand-picked set of ~250 common US grocery foods | Kitchen filter (no oven / microwave only / minimal cooking), one prep line per food | |
+| Foods | Hand-picked set of ~250 common US grocery foods, plus **the user's own foods** (My foods, §5.14) **[v0.6]** | Kitchen filter (no oven / microwave only / minimal cooking), one prep line per food | |
 | Prices | National average defaults + the user's own price sources | | |
 | Supplements | "I already take…" checkboxes (§2.1) that suppress repeat alerts | Supplement database: the user enters products, with label facts pre-filled from the **NIH ODS Dietary Supplement Label Database** (a curated subset bundled at build time, or a lookup the user triggers). Doses count toward targets and ULs. Links to ConsumerLab/Labdoor, but none of their data is copied in | |
 | Alerts | Categories A–E (§6) | Category F (practical, including medication interactions) | Alerts from health-outcome packs |
@@ -84,7 +92,7 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 
 **[v0.5]** Parked, with no date: the meal-by-meal view, the household multiplier, "More filling", sensitive mode and health-outcome packs. Each one widens the product away from nutrition per dollar and brings new claims or safety surface. The v1.5 supplement database and kitchen filter stay, because both change what the cheapest adequate basket is.
 
-**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI, adaptive TDEE, brand recommendations, barcode scanning, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
+**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI (other than reading a Nutrition Facts panel on the device, §5.14), adaptive TDEE, brand recommendations (the user's own branded foods are theirs; Kirby never suggests a brand), ~~barcode scanning~~ (**[v0.6]** moved into v1 for My foods, §5.14), **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
 
 ### 1.5 Audience (from the persona review)
 - **Best fit for v1:** budget-minded single adults who cook. That covers lifters, vegans and vegetarians, and pregnant or nursing users, whose cited safety guidance is the strongest differentiator. Older adults fit once the plain path is polished.
@@ -174,13 +182,17 @@ The report shows information as visuals first, with text second. It uses the vis
   - A **stale badge** on prices older than 90 days.
   - **Nutrient-per-dollar** rankings (protein per dollar by default, any nutrient available), filtered by the user's eating pattern. When the filter leaves nothing (e.g. B12 for a vegan), it falls back to fortified foods or a supplement.
   - A **protein-quality note** (DIAAS/PDCAAS) shown next to protein per dollar.
+  - **[v0.6]** The rankings include My foods. A custom food that doesn't list the ranked nutrient goes in a "Not on the label" group below the ranking instead of ranking as zero.
+  - **[v0.6]** A **"Before you shop"** card with the sale checks for this trip (§5.15), and a badge on this screen while any are unanswered.
+- **My foods** **[v0.6]** (§5.14): the user's own foods, with **Scan barcode**, **Photo of label** and **Type it** buttons, then a review screen. Each row shows cost per serving, protein per dollar, a "Label nutrients only" badge, and whether the food is in this week. Edit and delete.
 - **Food detail:**
   - an icon, the generic name with its label attribute, and the amount;
   - "why it's here" bars (each nutrient's share in the week that comes from this food);
   - one-line safety notes with an expandable source;
   - Lock / Ban;
-  - ranked swaps showing the change in cost.
-- **Food library:** browse the food set; see each food's nutrient profile, ranges and caps; set it to prefer, exclude or always include.
+  - ranked swaps showing the change in cost;
+  - **[v0.6]** for a custom food: **"How it fits"** (§5.14), the label nutrients with unlisted ones shown as "Not on the label, counted as 0", and each value Kirby assumed, marked "Kirby assumed" with Edit.
+- **Food library:** browse the food set; see each food's nutrient profile, ranges and caps; set it to prefer, exclude or always include. **[v0.6]** My foods appear here too, with a "Mine" badge.
   - **"Why isn't this in my week?"** names the binding reason, e.g. "Kept under 25% of your cost for variety", "Not allowed by your eating pattern", or "Cheaper foods cover the same nutrients". It offers an action where one exists ("Allow more · +$0.00").
 - **Settings:** export/import (JSON file), units (imperial by default, metric optional), reset, about and disclaimer.
 
@@ -197,6 +209,7 @@ The report shows information as visuals first, with text second. It uses the vis
 | Default prices | USDA ERS *Fruit and Vegetable Prices* (includes yield factors); BLS *Average Price Data*; curated manual estimates for the rest | National average baseline, stamped with its date |
 | Reference intakes | National Academies DRIs (RDA/AI/UL, AMDR, CDRR) via NIH ODS tables | Nutrient targets and upper limits |
 | Starting templates | **USDA Food Patterns, Dietary Guidelines 2020–2025, Appendix 3** (Healthy U.S.-Style, Healthy Mediterranean-Style, Healthy Vegetarian) | Food-group targets by calorie level (§5.7). Used under a **documented exception**: the 2025–2030 *Daily Servings by Calorie Level* table lacks verified subgroup detail and pattern variants. Every template rule names its edition. Migrate by swapping the adapter (§3.4) once the 2025–2030 table is verified |
+| Product facts for My foods **[v0.6]** | **Open Food Facts** product API, looked up at runtime only when the user scans a barcode (§5.14) | Prefills name, brand, package and serving size, nutrients, allergens, vegan/vegetarian labels and category. Open Database License: attribution shown; nothing is bundled or redistributed |
 | Guidance | **Dietary Guidelines for Americans, 2025–2030** (released Jan 7 2026; RealFood.gov), FDA/EPA fish advice, NIH ODS fact sheets, position stands (ISSN, Academy of Nutrition and Dietetics 2025 vegetarian position), peer-reviewed meta-analyses | Rules and alerts. **Never cite MyPlate or MyPlate Plan** (retired). Every Dietary Guidelines citation names its edition. Check every number against the cited edition before marking it verified |
 
 ### 3.1 Range bands
@@ -328,8 +341,28 @@ interface PurchaseUnit { label: string; grams: number; kind: "weight" | "item" |
 interface PriceQuote { amount: number; unitLabel: string; packageGrams?: number; source: string; observedDate: string; region?: string }
 
 interface UserPriceSource extends PriceQuote {
-  id: string; foodId: string; storeLabel: string; available: boolean;
+  id: string; foodId: string; storeLabel: string; available: boolean;   // foodId may be a custom food's id [v0.6]
   temporary?: boolean;               // sale or one-off price (e.g. clearance); flagged in the UI
+  validUntil?: string;               // last day the sale counts; [v0.6] optional: absent = open-ended, checked each trip (§5.15)
+  saleConfirmedWindow?: string;      // [v0.6] start date (YYYY-MM-DD) of the trip window in which the user last answered "Still on sale"
+}
+
+// ---- My foods (§5.14) [v0.6] ----
+interface CustomFood extends Omit<Food, "fdcId" | "bands" | "defaultPrice"> {
+  id: string;                        // "my-<uuid>"; never collides with a built-in slug
+  origin: "custom";
+  brand?: string;                    // the user's own wording; built-in naming rules (§8) don't apply
+  barcode?: string;                  // UPC/EAN as scanned
+  capture: { method: "barcode" | "label-photo" | "manual"; offLastModified?: number; capturedAt: string };
+  label: {
+    servingText: string;             // as printed: "2/3 cup (55g)"
+    servingG: number;
+    servingsPerPackage?: number;
+    packageG?: number;               // net weight
+    perServing: Partial<Record<NutrientId, number>>;   // reviewed values, before scaling to per100g
+  };
+  listedNutrients: NutrientId[];     // nutrients the label or Open Food Facts gave; every other per100g value is 0
+  assumed: Array<"density" | "group" | "storage" | "caps" | "patternOk" | "allergens">;  // defaults the user hasn't edited (§5.14)
 }
 
 type SupplementKind = "b12" | "vit_d" | "prenatal" | "calcium" | "fish_oil" | "multivitamin" | "iron";
@@ -475,7 +508,7 @@ interface Blueprint {
 
 `Reason` now includes `{ kind: "template"; groupId: TemplateGroupId; templateId: string }` and `{ kind: "cap"; capId: string }`. These drive "starting point" lines in the why panel and the "why isn't this in my week?" answers.
 
-User data (Profile, UserPriceSource[], locks/bans, saved blueprints) lives in IndexedDB via Dexie. Export writes one versioned JSON file, and import validates it with Zod and migrates older versions.
+User data (Profile, UserPriceSource[], **CustomFood[]** **[v0.6]**, locks/bans, saved blueprints) lives in IndexedDB via Dexie. Export writes one versioned JSON file, and import validates it with Zod and migrates older versions.
 
 ---
 
@@ -720,7 +753,7 @@ Live slider changes skip step 1. They re-run step 2 on the current set for immed
 ---
 
 ### 5.9 Storage, shopping trips and spoilage
-**Inputs:** `profile.shopping = { tripsPerWeek: 1 | 2, freezer: boolean }` (defaults 1 and true). The trip window is W = 7 / trips days.
+**Inputs:** `profile.shopping = { tripsPerWeek: 1 | 2, freezer: boolean, tripWeekday?: 0–6 }` (defaults 1 and true; **[v0.6]** `tripWeekday` anchors the sale checks, §5.15). The trip window is W = 7 / trips days.
 
 **Data:** `food.perishability`:
 - `shelfDays`: the planning value, FoodKeeper's *minimum* at the usual storage place;
@@ -856,6 +889,109 @@ Kirby used to mark a supplemented nutrient "covered" and stop counting it, becau
 - **Algae or fish oil** makes EPA+DHA a counted target even for plant-based patterns.
 - **Households:** doses add up, and each person's food share stays under (their UL − their dose).
 
+### 5.14 My foods: the user's own products **[v0.6]**
+**Why:** the built-in foods are generic starting points that remove the cold start. Real shopping, especially at bargain markets (close-outs, private labels, odd lots), is in specific products that no generic food or default price covers. My foods lets the user build their own list over time, and Kirby does the math.
+
+**Principles:**
+- A custom food is its own food. It is **never** mapped onto, merged with or substituted for a built-in food.
+- Typing is the fallback, not the path. Capture prefills; the user reviews.
+- Nothing is invented. Kirby uses only what the label or Open Food Facts says; everything else is zero or a visible default.
+
+#### Adding a food
+1. **Scan barcode** (the first button).
+   - Live camera through `getUserMedia`, decoded in the browser by ZXing compiled to WebAssembly (`zxing-wasm`). Safari has no `BarcodeDetector`, so this is the one path for every phone. If live decoding struggles, "Take a photo instead" decodes a still.
+   - Lookup: Open Food Facts API v2, `GET /api/v2/product/{barcode}?fields=…`, requesting only the fields Kirby maps. Only the barcode leaves the device; the first scan shows a one-line notice saying so.
+   - **Found with nutrition:** prefill name, brand, package size, serving size, nutrients, allergens, vegan/vegetarian labels and category, then go to Review.
+   - **Not found, offline, or no nutrition:** keep whatever was found (the barcode at least) and go to step 2.
+2. **Photo of label.**
+   - `<input type="file" accept="image/*" capture="environment">`: the phone's own camera at full resolution with autofocus, reliable in Safari and in the installed app.
+   - The user crops to the Nutrition Facts panel. Kirby converts to grayscale, boosts contrast and straightens small tilts (±10°).
+   - **On-device OCR:** Tesseract.js (English) in a Web Worker, downloaded on first use and cached for offline use. Photos never leave the device and are discarded after saving.
+   - **Label parser** (`src/capture/labelParse.ts`): reads the serving size (text and grams), servings per container, calories, and each nutrient's amount and/or %DV. "0g" and "less than 1g" count as 0. Each field gets a confidence from the OCR word confidences.
+3. **Review** (always; nothing saves without it).
+   - One screen: the cropped photo above the fields; low-confidence and missing fields highlighted.
+   - **Checks** (warnings, not blocks):
+     - calories vs 4·protein + 4·carbs + 9·fat, within ±20% or ±15 kcal;
+     - parts not above totals: saturated fat ≤ fat; sugars ≤ carbs; added sugars ≤ sugars; fiber ≤ carbs;
+     - plausible per-100 g bounds (protein ≤ 100 g, sodium ≤ 40,000 mg, and so on), to catch a decimal point read wrong.
+   - **Price, typed:** store, amount, per package or per unit, the date seen, and optionally a sale with an optional end date: the same fields as My prices (§2.3, §5.15).
+4. **Type it** is always offered: the same Review screen, empty.
+
+#### Turning the label into a food
+- per100g = perServing ÷ servingG × 100.
+- A nutrient given only as %DV is converted with the FDA Daily Values for adults and children 4 and over (21 CFR 101.9).
+- Open Food Facts `*_100g` fields map to Kirby nutrient ids, with unit conversion (Open Food Facts stores most values in grams), through a reviewed `data/off-nutrient-map.yaml`. Unmapped fields are ignored.
+- A serving given only in mL is converted at 1 g/mL (`assumed: density`).
+- Package size: the net weight; else servings × serving size; else the Review screen asks for it.
+- `purchaseUnits`: a `package` unit of `packageG`, plus a "serving" `item` unit. The package unit makes the §5.9 packages-per-trip and spoilage rules apply as for any packaged food.
+- `refusePct` = 0.
+
+#### Missing nutrients: counted as zero, and flagged
+A US label must list calories, fats, cholesterol, sodium, carbs, fiber, sugars, protein, vitamin D, calcium, iron and potassium. Other vitamins and minerals appear only when the food is a notable source, is fortified, or makes a claim. So a nutrient that isn't listed is taken to contribute nothing.
+- `listedNutrients` records what was given. Every other value in `per100g` is 0.
+- The food carries a **"Label nutrients only"** badge.
+- Report coverage: when a food in the plan doesn't list a nutrient, that row says "2 of your foods don't list magnesium; the real amount may be higher."
+- **Known limit:** for nutrients with an upper limit (vitamin A, iron, zinc and others), counting zero can understate intake. The same "may be higher" note shows on those rows. Kirby doesn't estimate. Sodium and saturated fat are mandatory on labels, so those limits are fully counted.
+- Nutrient-per-dollar rankings: see §2.3.
+
+#### Defaults for what the label doesn't give
+The user isn't asked. Each default is recorded in `assumed`, shown on Food detail as "Kirby assumed …" with Edit, and dropped from `assumed` once edited.
+
+| Field | Default |
+|---|---|
+| `group` | From the Open Food Facts category through `data/off-category-map.yaml`; otherwise "other" |
+| `equiv` (template groups) | None: no template credit. The food is judged on nutrients and cost only |
+| `tags.plantKey` | None: doesn't count toward the plants total |
+| `perishability` | From the Open Food Facts category when the map links it to a FoodKeeper entry; otherwise pantry, 30 days, not freezable |
+| `caps` | `minServingG` = ½ serving; `maxGPerDay` = 3 servings, at most 500 g |
+| `tags.patternOk` | From Open Food Facts' vegan/vegetarian labels; otherwise allowed for the user's current eating pattern (they chose to add it) |
+| `tags.allergens` | From Open Food Facts' allergen list; otherwise none, **except as below** |
+| `tags.pregnancyCaution` | false |
+
+- **Allergen safety exception:** when the profile lists allergens and Open Food Facts gave no allergen data, Review shows one line: "Does it contain peanuts or milk? Yes · No · Not sure". "Not sure" counts as yes, so the food is excluded. This is the only extra question, and only users with allergens see it.
+- **Pregnancy and breastfeeding:** life-stage rules keyed to built-in foods (liver, high-mercury fish) can't recognise a custom food. Food detail says "Kirby can't check your own foods for pregnancy cautions" to these users.
+
+#### In the engine
+- Custom foods are **appended after the built-in foods** in the runtime food array. Built-in indexes and `foodsHash` don't change, so the candidate matrix (§5.8) stays valid.
+- **Eligible** when: it has an available price (sale prices per §5.15), it's allowed by the eating pattern, and it doesn't conflict with the user's allergens. Otherwise Food detail names the reason ("Needs a price").
+- **Free to pick:** §5.8 step 1 adds locked custom foods; step 3 (neighbourhood MIP) always includes every eligible custom food. There are expected to be tens of them, not hundreds. The fast first result may not contain one and the refined result may; that replacement is not reported as a change (§5.8).
+- Every rule for built-in foods applies: caps, the shelf-life cap, packages per trip, the trip stage, and the 25%-of-grams-or-cost limit.
+- Alerts: nutrient-based alerts apply as usual; alerts keyed to built-in food ids don't.
+- Lock, Ban and Swap work as for built-in foods. Built-in foods' swap lists (§5.6) include custom foods; custom foods have no group restriction on swaps.
+
+#### "How it fits"
+Shown after saving and on the custom food's detail screen. It answers "should I buy this?" against the current week:
+- **In this week or not.** If not, the §5.6 reason ("Cheaper foods cover the same nutrients").
+- **Unit numbers:** cost per serving, $ per 100 g, $ per 10 g of protein, and its rank among this week's foods on protein per dollar.
+- **Best replacement:** up to 3 plan foods it could replace, each with the change in weekly cost and in targets met ("Replaces chicken thighs: −$1.80/week, 24/24 targets still met"). Computed with the fixed-set LP (§5.8 step 2): the plan's set with the candidate removed and this food added. Milliseconds each. "Use it" bans the replaced food, locks this one and re-solves.
+
+#### Storage, export and attribution
+- A Dexie table `customFoods`. Export/import include custom foods and their prices. The export schema version goes up, with a migration.
+- Foods prefilled from Open Food Facts show "Product data: Open Food Facts (ODbL)". The About screen credits it too. Kirby doesn't send edits back to Open Food Facts.
+
+#### Targets (checked in M10)
+- Barcode decode under 1 s in good light; lookup under 2 s on 4G.
+- OCR and parsing under 6 s for a cropped panel on an iPhone 12-class phone. The OCR download size is recorded in the build report.
+- **Accuracy fixture:** at least 30 label photos in bargain-market conditions (curved, glossy, crumpled, low light), with hand-entered truth. At least 90% of fields are right before review, and the Review checks catch every injected decimal error.
+
+### 5.15 Sale checks **[v0.6]**
+Before v0.6, a sale price needed an end date, and after that date it was ignored without telling the user. Bargain-market prices often have no stated end date, and some sales end early.
+
+- **The end date is optional.**
+- **Expired** (end date before today): ignored without asking, as before, with a "Sale ended" badge.
+- **Open** (available, and the end date is today or later, or not given): checked once per shopping trip.
+
+**When:** on the first app open in each new trip window.
+- Windows follow §5.9 (W = 7 ÷ trips per week days), starting on `profile.shopping.tripWeekday`. It defaults to the weekday the first plan was built and is editable in Settings ("I usually shop on …"). With two trips, the second window starts mid-week as in §5.9.
+- A sale entered during the current window isn't asked about until the next one.
+
+**The card: "Before you shop: still on sale?"** One row per open sale: food, store, sale price, and the normal price when Kirby knows it.
+- **Still on sale:** sets `saleConfirmedWindow` to this window.
+- **Back to normal:** asks for the normal price, saves it as a regular price for that store and retires the sale.
+- **Gone:** marks the sale unavailable.
+
+**Unanswered or dismissed:** the plan uses the normal price: the user's latest regular price for that food, then its default price. A custom food with no regular price is left out of the plan ("Needs a price") until the sale is answered. Answers re-solve the plan, and the "what changed" strip (§2.2) reports the difference. This applies to built-in and custom foods alike.
+
 ## 6. Alerts: built-in nutrition knowledge
 
 Alerts are `Rule`s with `kind: "alert"`. They are evaluated after each solve against the profile and the blueprint. Each alert has a citation and, where possible, a one-tap action. Starter catalog for v1 (agents add more using the same format; every alert needs a verified citation):
@@ -976,7 +1112,8 @@ A pack is a YAML file of `target`, `cap` and `alert` rules, all with `pack: <id>
 - **Tailwind CSS**; **Recharts** for charts; **Zustand** for state; **Zod** for schemas; **Dexie** (IndexedDB) for user data
 - **highs** (HiGHS compiled for the browser, persistent model API) in a Web Worker
 - **Vitest** (unit and engine tests), **Playwright** (end-to-end tests at phone size)
-- No backend. Deployed as a static site.
+- **[v0.6]** **zxing-wasm** (barcodes) and **Tesseract.js** (label OCR), both lazy-loaded on first use and run off the main thread
+- No backend. Deployed as a static site. The one network call outside the static site is the user-initiated Open Food Facts lookup (§5.14).
 
 ```
 src/
@@ -984,6 +1121,7 @@ src/
   components/
   engine/         # targets.ts, model.ts (builds the MIP), solve.worker.ts, templates.ts, matrix.ts (decode + select),
                   # repair.ts, explain.ts, compromise.ts, rounding.ts
+  capture/        # [v0.6] barcode.ts, off.ts (Open Food Facts lookup + mapping), ocr.worker.ts, labelParse.ts, review checks
   rules/          # evaluator for `when` conditions, alert firing and aggregation
   data/           # loaders + Zod schemas for public/data/*.json
   store/          # Zustand + Dexie persistence, export/import
@@ -1009,6 +1147,7 @@ docs/SPEC.md
 | 7 | Prices | User price sources change the plan; nutrient-per-dollar rankings are correct; the matrix is rebuilt and diffed after price-set changes |
 | 8 | Alerts + explanations + compromises | §6 catalog fires correctly for golden profiles; severity and aggregation rules hold (§6.1); diagnosing the cause and "why isn't this in my week?" are tested |
 | 9 | Full food set (~250), range bands, export/import, polish | Production build passes the citation and provenance checks (§7.3) |
+| 10 **[v0.6]** | My foods + sale checks (§5.14–5.15) | On iPhone Safari (then Android Chrome): scan → Open Food Facts → Review → save works, and a not-found barcode falls through to the label photo; the label fixture meets the accuracy and speed targets; per-100 g, %DV and unit conversions are unit-tested; unlisted nutrients count as 0 and the coverage note appears; a custom food enters the plan when it's cheaper for the same nutrients, and the matrix stays valid with custom foods present; "How it fits" replacements match a full re-solve's cost within 2%; the allergen exception excludes on "Not sure"; sale checks fire once per trip window, expired sales drop silently, unanswered sales use the normal price; export/import round-trips custom foods |
 
 ---
 
@@ -1039,6 +1178,11 @@ For every profile, assert the selected `seedCellKey` and record repair vs cold t
 - **Release:** a personal tool first, then released free (decided). Revisit how to keep it running (hosting is just a static site, so cost is near zero) and whether to accept donations at public launch.
 - **Demand validation:** before launch, test the positioning with real users (e.g. Reddit communities, a few interviews). The persona review (`docs/design/persona-review.md`) is a projection, not research.
 - Name and branding.
+- **[v0.6] My foods follow-ups:**
+  - Whether to keep the cropped label photo with a custom food (helps re-checking later; costs storage and export size).
+  - An optional AI-vision reader for messy labels and shelf tags, using the user's own API key. It would be more accurate, but adds cost per scan and sends the photo off the device.
+  - Whether to let a custom food borrow unlisted nutrients from a similar built-in food, marked as estimates. Rejected for v0.6 in favour of "counted as zero".
+  - The OCR download-size budget, once M10 measures it.
 
 ---
 

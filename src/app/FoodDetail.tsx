@@ -67,6 +67,10 @@ export function FoodDetail({ foodId }: { foodId: string }) {
   const likeFood = own?.likeId ? data.foods.find((x) => x.id === own.likeId) : undefined;
   const unknown = own ? NUTRIENTS.filter((n) => !own.known.includes(n)) : [];
   const per = own?.servingG ?? 100;
+  const inPackage = own?.servingG ? pr.packageGrams / own.servingG : null;
+  const servingLine = own?.servingG && inPackage
+    ? `${money(pr.perGram * own.servingG)} per serving · about ${Math.round(inPackage * 10) / 10} servings in a ${unitOf(pr.packageGrams)} package${own.servings && Math.abs(own.servings - inPackage) > 0.6 ? ` (the label says ${own.servings})` : ""}`
+    : null;
   const remove = () => {
     s.removeFood(foodId);
     s.setToast({ text: `Removed: ${shortName(f.name)}` });
@@ -95,6 +99,7 @@ export function FoodDetail({ foodId }: { foodId: string }) {
           </div>
         )}
         <p className="small num" style={{ color: "var(--text-2)" }}>{unitPrices(f, pr.perGram)}</p>
+        {servingLine && <p className="small num" style={{ color: "var(--text-2)" }}>{servingLine}</p>}
         {storageLine(f) && <p className="small muted">{storageLine(f)}</p>}
         <p className="row small muted" style={{ gap: 6, flexWrap: "wrap" }}><PriceDot mine={pr.source === "user"} /><span>{priceLine}</span></p>
         <div className="grid2">
@@ -106,7 +111,7 @@ export function FoodDetail({ foodId }: { foodId: string }) {
       {own && (
         <section className="stack" aria-label="Its nutrition label" style={{ gap: 8 }}>
           <h2 style={{ fontSize: 16 }}>From its nutrition label</h2>
-          <p className="small muted" style={{ lineHeight: 1.45 }}>{[own.brand, own.code ? `barcode ${own.code}` : "", "label from Open Food Facts"].filter(Boolean).join(" · ")}. {likeFood ? `Food group, serving size and shelf life are borrowed from ${likeFood.name.toLowerCase()}.` : "It doesn't count toward a food group."}</p>
+          <p className="small muted" style={{ lineHeight: 1.45 }}>{[own.brand, own.code ? `barcode ${own.code}` : "", own.source === "photo" ? "label read from your photo" : own.source === "typed" ? "label typed in" : "label from Open Food Facts"].filter(Boolean).join(" · ")}. {likeFood ? `Food group, serving size and shelf life are borrowed from ${likeFood.name.toLowerCase()}.` : "It doesn't count toward a food group."}</p>
           <div className="card-b" style={{ gap: 0, padding: "10px 14px" }}>
             <span className="xsmall muted" style={{ paddingBottom: 6 }}>Per {own.servingG ? own.servingText ?? `${own.servingG} g` : "100 g"}</span>
             {own.known.map((n) => (

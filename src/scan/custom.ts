@@ -7,9 +7,13 @@ import { labelIsPlannable, type ScannedProduct } from "./lookup";
 
 export interface CustomFoodInput {
   product: ScannedProduct;
+  /** Where the label's numbers came from; Open Food Facts unless said. */
+  source?: "openfoodfacts" | "photo" | "typed";
   name: string;
   /** The Kirby food it is most like; null when it's like nothing Kirby has. */
   like: Food | null;
+  /** Servings in the package, as the label says. */
+  servings?: number;
   /** Allergens it contains, as the person confirmed them. */
   allergens: Allergen[];
   /** The package: its printed size and its weight in grams. */
@@ -53,8 +57,10 @@ export function buildCustomFood(input: CustomFoodInput): Food | null {
   if (!typed && !like) return null;
 
   const taken = new Set(input.takenIds ?? []);
-  let id = `my-${product.code}`;
-  for (let i = 2; taken.has(id); i++) id = `my-${product.code}-${i}`;
+  // A product without a barcode (its label was photographed or typed) is numbered instead.
+  const stem = product.code ? `my-${product.code}` : "my-label";
+  let id = product.code ? stem : `${stem}-1`;
+  for (let i = 2; taken.has(id); i++) id = `${stem}-${i}`;
 
   const known = NUTRIENTS.filter((n) => label.per100g[n] !== undefined);
   const per100g = Object.fromEntries(NUTRIENTS.map((n) => [n, label.per100g[n] ?? 0])) as Record<NutrientId, number>;
@@ -92,13 +98,15 @@ export function buildCustomFood(input: CustomFoodInput): Food | null {
     },
     defaultPrice: { amount, unitLabel: input.sizeLabel, source: typed ? (input.store?.trim() || "your price") : "estimate", observedDate: input.date },
     ...(like?.proteinQuality ? { proteinQuality: like.proteinQuality } : {}),
-    provenance: [{ sourceId: "openfoodfacts", edition: "live", locator: product.code, retrievedAt: input.date, rawChecksum: "", status: "estimate" }],
+    provenance: [{ sourceId: input.source === "photo" ? "label-photo" : input.source === "typed" ? "label-typed" : "openfoodfacts", edition: "live", locator: product.code || id, retrievedAt: input.date, rawChecksum: "", status: "estimate" }],
     custom: {
-      code: product.code,
+      ...(product.code ? { code: product.code } : {}),
+      ...(input.source && input.source !== "openfoodfacts" ? { source: input.source } : {}),
       ...(product.brand ? { brand: product.brand.slice(0, 80) } : {}),
       known,
       ...(like ? { likeId: like.id } : {}),
       ...(serving ? { servingG: serving } : {}),
+      ...(input.servings && input.servings > 0 ? { servings: input.servings } : {}),
       ...(label.servingText ? { servingText: label.servingText } : {}),
       ...(typed ? {} : { priceBorrowed: true }),
     },

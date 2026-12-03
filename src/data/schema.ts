@@ -140,11 +140,15 @@ export const FoodZ = z.object({
   custom: z.object({
     code: z.string().max(20).optional(),
     brand: z.string().max(80).optional(),
+    /** Where the label came from when it wasn't Open Food Facts: a photo read on the phone, or typed in. */
+    source: z.enum(["photo", "typed"]).optional(),
     /** Nutrients the label lists. Every other nutrient is unknown and counted as 0. */
     known: z.array(NutrientIdZ),
     /** The Kirby food its food group, serving size, shelf life and (without a typed price) price were borrowed from. */
     likeId: z.string().max(80).optional(),
     servingG: z.number().positive().optional(),
+    /** Servings in one package, as the label says; for the cost per serving. */
+    servings: z.number().positive().max(500).optional(),
     servingText: z.string().max(60).optional(),
     /** True while the price is the borrowed food's average rather than one the person typed. */
     priceBorrowed: z.boolean().optional(),

@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { FoodsFileZ, ReferenceFileZ, type DriRow, type EatingPattern, type Food, type NutrientId } from "../src/data/schema";
+import { DishesFileZ, FoodsFileZ, ReferenceFileZ, type DishesFile, type DriRow, type EatingPattern, type Food, type NutrientId } from "../src/data/schema";
 import { encodeSet, PROTEIN_BANDS, type CellTuple, type MatrixFile, type Variant, type VariantTuple } from "../src/engine/matrix";
 import { plan } from "../src/engine/optimize";
 import { hei2020, kirbyMedas } from "../src/engine/quality";
@@ -22,6 +22,8 @@ import type { MacroPresetId, Profile } from "../src/engine/types";
 
 const FOODS_PATH = "public/data/foods.v1.json";
 const REF_PATH = "public/data/reference.v1.json";
+// Dish data only decides which rare foods count as uncommon (SPEC §5.17), as in the app; reference cells pick no cuisine.
+const DISHES_PATH = "public/data/dishes.v1.json";
 const OUT = "public/data/matrix.v1.json";
 const PRESET_SHARE: Record<MacroPresetId, number> = { higher_carb: 0.75, balanced: 0.6, lower_carb: 0.45, low_carb: 0.3 };
 const PATTERNS: EatingPattern[] = ["omnivore", "pescatarian", "vegetarian", "vegan"];
@@ -85,12 +87,12 @@ function referenceProfile(c: CellSpec): Profile {
   });
 }
 
-async function solveCell(c: CellSpec, foods: Food[], dri: DriRow[], patterns: ReturnType<typeof ReferenceFileZ.parse>["patterns"]) {
+async function solveCell(c: CellSpec, foods: Food[], dri: DriRow[], patterns: ReturnType<typeof ReferenceFileZ.parse>["patterns"], dishes: DishesFile) {
   const profile = referenceProfile(c);
   const rdri = referenceDri(dri, c.stage);
   const template = templateFor(patterns, { eatingPattern: c.pattern, kcal: c.kcal, carbShare: PRESET_SHARE[c.preset] });
   // Work-limited (node caps, time only as a backstop): the same data gives the same matrix on any machine.
-  const base = { profile, foods, dri: rdri, workLimit: { nodes: 2, backstopSec: 60 } };
+  const base = { profile, foods, dri: rdri, dishes, workLimit: { nodes: 2, backstopSec: 60 } };
   const variants: Array<{ variant: Variant; ids: string[]; cost: number; hei: number; medas: number; driMet: boolean }> = [];
   const byId = new Map(foods.map((f) => [f.id, f]));
   for (const variant of ["lean", "full"] as Variant[]) {
@@ -221,10 +223,11 @@ if (argv.includes("--shard")) {
     const out = argv[argv.indexOf("--out") + 1]!;
     const foods = FoodsFileZ.parse(JSON.parse(readFileSync(FOODS_PATH, "utf8"))).foods;
     const ref = ReferenceFileZ.parse(JSON.parse(readFileSync(REF_PATH, "utf8")));
+    const dishes = DishesFileZ.parse(JSON.parse(readFileSync(DISHES_PATH, "utf8")));
     const mine = grid(argv.includes("--quick")).filter((_, i) => i % of === shard);
     const res = [];
     for (const [k, c] of mine.entries()) {
-      res.push(await solveCell(c, foods, ref.dri, ref.patterns));
+      res.push(await solveCell(c, foods, ref.dri, ref.patterns, dishes));
       if (k % 10 === 0) console.log(`[shard ${shard}] ${k + 1}/${mine.length}`);
     }
     writeFileSync(out, JSON.stringify(res));

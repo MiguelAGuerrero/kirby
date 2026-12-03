@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Sheet } from "../components/visuals";
-import { CuisineQuestion, cuisineOptions, cuisineSummary } from "./Cuisines";
+import { CuisineQuestion, cuisineOptions, cuisineSummary, ListPreview } from "./Cuisines";
 import { useKirby } from "../store/store";
 import { isMemoryOnly, MAX_IMPORT_BYTES, parseImport, subscribeStorage } from "../store/persist";
 import { backHref, go } from "./router";
@@ -186,7 +186,7 @@ export function Settings() {
         <Sheet title="What you like to cook" onClose={() => setCooking(false)}>
           {/* Each tap saves and re-solves, like the Adjust controls (research doc §4.3). */}
           <CuisineQuestion value={p.cuisines} onChange={(v) => s.updateProfile({ cuisines: v })} options={cuisines} anythingHint={data.dishes?.anything.hint} />
-          {p.cuisines.length > 0 && <p className="xsmall muted">How strongly this shapes your basket is in Week → Adjust.</p>}
+          <ListPreview profile={p} foods={data.foods} dishes={data.dishes} />
         </Sheet>
       )}
       <p className="footer-note">Kirby provides general nutrition information based on public guidelines and research. It is not medical advice and does not diagnose, treat, or replace a clinician. If you are pregnant or breastfeeding, have a medical condition, or take medication, talk to a qualified health professional before changing your diet.</p>

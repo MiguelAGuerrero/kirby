@@ -3,6 +3,7 @@
  * then data/{cuisines,dishes,pantry}.yaml → public/data/dishes.v1.json (scripts/lib/dishes.ts, SPEC §5.14).
  *
  * Inputs:  data/canonical/{nutrients,pattern-table,dri,storage,iodine}.json (scripts/ingest.ts), data/foods.curated.yaml,
+ *          data/canonical/usual.json (scripts/usual/nhanes.py, SPEC §5.17),
  *          data/foodkeeper-map.yaml (perishability), data/iodine-map.yaml (iodine_ug), data/citations.yaml, data/sources.yaml.
  * Checks:  every output validates against src/data/schema.ts (FoodsFileZ, ReferenceFileZ) or the build fails.
  *          KIRBY_STRICT=1 additionally fails on any provenance status "recalled" and on any referenced citation
@@ -234,6 +235,8 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
       estimate: estimateFor(c, priceMap[c.id], priceSources),
     });
   });
+  const usual = attachUsual(foods, readJson<UsualFile>(join(root, "data/canonical/usual.json")));
+  log(`usual: ${usual.survey} foods with survey amounts (NHANES 2017-2018), ${usual.serving} on servings (too few survey eaters: ${usual.servingIds.join(", ")})`);
   const iodineMapped = curated.filter((c) => !("unmapped" in iodineMap[c.id]!));
   const iodineByNdb = iodineMapped.filter((c) => (iodineMap[c.id] as { match: string }).match === "ndb").length;
   log(`iodine: ${iodineMapped.length} foods from the USDA/FDA/ODS-NIH Iodine Database (${iodineByNdb} by SR NDB, ${iodineMapped.length - iodineByNdb} by description), ${curated.length - iodineMapped.length} unmapped (iodine_ug 0)`);
@@ -283,6 +286,31 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const kinds = (k: string) => dishes.file.dishes.filter((d) => d.kind === k).length;
   log(`wrote public/data/dishes.v${DATA_VERSION}.json (${dishes.file.cuisines.length} cuisines, ${kinds("dish")} dishes + ${kinds("side") + kinds("snack")} sides/snacks, ${dishes.file.pantry.length} pantry items; pantry prices are estimates)`);
   return { foods: foodsFile, reference, dishes: dishes.file };
+}
+
+interface UsualRecord { reach: number; g50: number | null; g90: number | null; meals: Record<"breakfast" | "lunch" | "dinner" | "snack", number>; n: number }
+type UsualFile = { foods: Record<string, UsualRecord> };
+/** Fewer survey eaters than this and the amounts come from servings instead (SPEC §5.17). */
+export const USUAL_MIN_EATERS = 30;
+
+/** Adds `usual` to each food from data/canonical/usual.json; every food must have a survey family (data/survey-map.yaml). */
+export function attachUsual(foods: Array<{ id: string; caps: { minServingG: number }; usual?: unknown }>, file: UsualFile) {
+  const servingIds: string[] = [];
+  const missing = foods.filter((f) => !file.foods[f.id]).map((f) => f.id);
+  if (missing.length) throw new Error(`data/canonical/usual.json has no record for ${missing.join(", ")}: add them to data/survey-map.yaml and run \`python3 scripts/usual/nhanes.py\``);
+  for (const f of foods) {
+    const r = file.foods[f.id]!;
+    const survey = r.n >= USUAL_MIN_EATERS && r.g50 && r.g90;
+    if (!survey) servingIds.push(f.id);
+    f.usual = {
+      reach: r.reach,
+      g50: survey ? r.g50! : f.caps.minServingG,
+      g90: survey ? Math.max(r.g90!, r.g50!) : 2 * f.caps.minServingG,
+      amounts: survey ? "survey" : "serving",
+      ...(r.n >= 10 ? { meals: r.meals } : {}),
+    };
+  }
+  return { survey: foods.length - servingIds.length, serving: servingIds.length, servingIds };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

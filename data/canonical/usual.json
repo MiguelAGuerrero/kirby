@@ -1,0 +1,1337 @@
+{
+ "builtAt": "2026-12-03",
+ "foods": {
+  "almonds": {
+   "codes": 3,
+   "g50": 12.8,
+   "g90": 49.8,
+   "meals": {
+    "breakfast": 0.157,
+    "dinner": 0.077,
+    "lunch": 0.165,
+    "snack": 0.601
+   },
+   "n": 276,
+   "reach": 0.1073,
+   "reachDay": 0.0618
+  },
+  "apples": {
+   "codes": 4,
+   "g50": 169.2,
+   "g90": 350.9,
+   "meals": {
+    "breakfast": 0.172,
+    "dinner": 0.174,
+    "lunch": 0.17,
+    "snack": 0.483
+   },
+   "n": 470,
+   "reach": 0.1523,
+   "reachDay": 0.0905
+  },
+  "avocado": {
+   "codes": 1,
+   "g50": 46.5,
+   "g90": 135.6,
+   "meals": {
+    "breakfast": 0.174,
+    "dinner": 0.456,
+    "lunch": 0.297,
+    "snack": 0.074
+   },
+   "n": 248,
+   "reach": 0.0998,
+   "reachDay": 0.0551
+  },
+  "bananas": {
+   "codes": 1,
+   "g50": 120.4,
+   "g90": 236.0,
+   "meals": {
+    "breakfast": 0.483,
+    "dinner": 0.081,
+    "lunch": 0.104,
+    "snack": 0.332
+   },
+   "n": 832,
+   "reach": 0.2666,
+   "reachDay": 0.1631
+  },
+  "beef-liver": {
+   "codes": 4,
+   "g50": 87.6,
+   "g90": 115.0,
+   "meals": {
+    "breakfast": 0.0,
+    "dinner": 0.054,
+    "lunch": 0.946,
+    "snack": 0.0
+   },
+   "n": 3,
+   "reach": 0.0023,
+   "reachDay": 0.0009
+  },
+  "bell-pepper-green": {
+   "codes": 2,
+   "g50": 23.3,
+   "g90": 73.9,
+   "meals": {
+    "breakfast": 0.037,
+    "dinner": 0.567,
+    "lunch": 0.318,
+    "snack": 0.077
+   },
+   "n": 341,
+   "reach": 0.1257,
+   "reachDay": 0.0753
+  },
+  "bell-pepper-red": {
+   "codes": 1,
+   "g50": 18.5,
+   "g90": 55.6,
+   "meals": {
+    "breakfast": 0.026,
+    "dinner": 0.489,
+    "lunch": 0.315,
+    "snack": 0.17
+   },
+   "n": 127,
+   "reach": 0.0601,
+   "reachDay": 0.0342
+  },
+  "black-beans-canned": {
+   "codes": 5,
+   "g50": 81.5,
+   "g90": 341.2,
+   "meals": {
+    "breakfast": 0.164,
+    "dinner": 0.405,
+    "lunch": 0.392,
+    "snack": 0.039
+   },
+   "n": 91,
+   "reach": 0.0402,
+   "reachDay": 0.018
+  },
+  "black-beans-dry": {
+   "codes": 5,
+   "g50": 28.7,
+   "g90": 90.8,
+   "meals": {
+    "breakfast": 0.164,
+    "dinner": 0.405,
+    "lunch": 0.392,
+    "snack": 0.039
+   },
+   "n": 101,
+   "reach": 0.0446,
+   "reachDay": 0.021
+  },
+  "blueberries-frozen": {
+   "codes": 2,
+   "g50": 64.5,
+   "g90": 136.4,
+   "meals": {
+    "breakfast": 0.503,
+    "dinner": 0.076,
+    "lunch": 0.188,
+    "snack": 0.234
+   },
+   "n": 196,
+   "reach": 0.0773,
+   "reachDay": 0.0457
+  },
+  "brazil-nuts": {
+   "codes": 1,
+   "g50": 2.3,
+   "g90": 8.7,
+   "meals": {
+    "breakfast": 0.242,
+    "dinner": 0.034,
+    "lunch": 0.035,
+    "snack": 0.689
+   },
+   "n": 97,
+   "reach": 0.0332,
+   "reachDay": 0.0201
+  },
+  "broccoli-frozen": {
+   "codes": 3,
+   "g50": 58.7,
+   "g90": 210.6,
+   "meals": {
+    "breakfast": 0.026,
+    "dinner": 0.485,
+    "lunch": 0.468,
+    "snack": 0.02
+   },
+   "n": 385,
+   "reach": 0.153,
+   "reachDay": 0.0809
+  },
+  "brown-rice": {
+   "codes": 2,
+   "g50": 54.3,
+   "g90": 111.6,
+   "meals": {
+    "breakfast": 0.055,
+    "dinner": 0.425,
+    "lunch": 0.502,
+    "snack": 0.018
+   },
+   "n": 103,
+   "reach": 0.0428,
+   "reachDay": 0.0183
+  },
+  "bulgur": {
+   "codes": 1,
+   "g50": 19.2,
+   "g90": 19.2,
+   "meals": {
+    "breakfast": 0.0,
+    "dinner": 0.114,
+    "lunch": 0.886,
+    "snack": 0.0
+   },
+   "n": 1,
+   "reach": 0.0001,
+   "reachDay": 0.0001
+  },
+  "butter": {
+   "codes": 4,
+   "g50": 6.2,
+   "g90": 19.3,
+   "meals": {
+    "breakfast": 0.293,
+    "dinner": 0.411,
+    "lunch": 0.2,
+    "snack": 0.096
+   },
+   "n": 1851,
+   "reach": 0.6118,
+   "reachDay": 0.3984
+  },
+  "cabbage": {
+   "codes": 4,
+   "g50": 71.1,
+   "g90": 225.3,
+   "meals": {
+    "breakfast": 0.08,
+    "dinner": 0.625,
+    "lunch": 0.272,
+    "snack": 0.023
+   },
+   "n": 203,
+   "reach": 0.0586,
+   "reachDay": 0.0284
+  },
+  "canola-oil": {
+   "codes": 3,
+   "g50": 6.2,
+   "g90": 17.3,
+   "meals": {
+    "breakfast": 0.197,
+    "dinner": 0.444,
+    "lunch": 0.266,
+    "snack": 0.092
+   },
+   "n": 3048,
+   "reach": 0.7881,
+   "reachDay": 0.5831
+  },
+  "carrots": {
+   "codes": 5,
+   "g50": 38.1,
+   "g90": 120.5,
+   "meals": {
+    "breakfast": 0.019,
+    "dinner": 0.379,
+    "lunch": 0.448,
+    "snack": 0.153
+   },
+   "n": 639,
+   "reach": 0.2313,
+   "reachDay": 0.1392
+  },
+  "cheddar": {
+   "codes": 6,
+   "g50": 24.4,
+   "g90": 71.7,
+   "meals": {
+    "breakfast": 0.124,
+    "dinner": 0.411,
+    "lunch": 0.306,
+    "snack": 0.159
+   },
+   "n": 1834,
+   "reach": 0.6108,
+   "reachDay": 0.4265
+  },
+  "chia-seeds": {
+   "codes": 0,
+   "g50": null,
+   "g90": null,
+   "meals": {
+    "breakfast": 0.0,
+    "dinner": 0.0,
+    "lunch": 0.0,
+    "snack": 0.0
+   },
+   "n": 0,
+   "reach": 0.0,
+   "reachDay": 0.0
+  },
+  "chicken-breast": {
+   "codes": 5,
+   "g50": 78.2,
+   "g90": 206.6,
+   "meals": {
+    "breakfast": 0.032,
+    "dinner": 0.523,
+    "lunch": 0.385,
+    "snack": 0.06
+   },
+   "n": 988,
+   "reach": 0.3799,
+   "reachDay": 0.2239
+  },
+  "chicken-thigh": {
+   "codes": 10,
+   "g50": 58.2,
+   "g90": 176.5,
+   "meals": {
+    "breakfast": 0.016,
+    "dinner": 0.527,
+    "lunch": 0.419,
+    "snack": 0.038
+   },
+   "n": 771,
+   "reach": 0.2906,
+   "reachDay": 0.1622
+  },
+  "chickpeas-canned": {
+   "codes": 3,
+   "g50": 32.4,
+   "g90": 119.3,
+   "meals": {
+    "breakfast": 0.178,
+    "dinner": 0.345,
+    "lunch": 0.217,
+    "snack": 0.26
+   },
+   "n": 85,
+   "reach": 0.0334,
+   "reachDay": 0.0224
+  },
+  "chickpeas-dry": {
+   "codes": 3,
+   "g50": 13.7,
+   "g90": 47.7,
+   "meals": {
+    "breakfast": 0.178,
+    "dinner": 0.345,
+    "lunch": 0.217,
+    "snack": 0.26
+   },
+   "n": 78,
+   "reach": 0.0319,
+   "reachDay": 0.0204
+  },
+  "cod-frozen": {
+   "codes": 4,
+   "g50": 93.8,
+   "g90": 368.9,
+   "meals": {
+    "breakfast": 0.011,
+    "dinner": 0.829,
+    "lunch": 0.149,
+    "snack": 0.01
+   },
+   "n": 84,
+   "reach": 0.0322,
+   "reachDay": 0.0162
+  },
+  "collards-frozen": {
+   "codes": 2,
+   "g50": 68.7,
+   "g90": 176.5,
+   "meals": {
+    "breakfast": 0.04,
+    "dinner": 0.802,
+    "lunch": 0.158,
+    "snack": 0.0
+   },
+   "n": 29,
+   "reach": 0.0063,
+   "reachDay": 0.0028
+  },
+  "corn-frozen": {
+   "codes": 5,
+   "g50": 55.3,
+   "g90": 148.5,
+   "meals": {
+    "breakfast": 0.034,
+    "dinner": 0.722,
+    "lunch": 0.22,
+    "snack": 0.025
+   },
+   "n": 321,
+   "reach": 0.1227,
+   "reachDay": 0.0688
+  },
+  "corn-tortillas": {
+   "codes": 1,
+   "g50": 69.8,
+   "g90": 189.7,
+   "meals": {
+    "breakfast": 0.122,
+    "dinner": 0.393,
+    "lunch": 0.454,
+    "snack": 0.031
+   },
+   "n": 297,
+   "reach": 0.0617,
+   "reachDay": 0.0401
+  },
+  "cottage-cheese-1pct": {
+   "codes": 5,
+   "g50": 134.5,
+   "g90": 293.3,
+   "meals": {
+    "breakfast": 0.191,
+    "dinner": 0.352,
+    "lunch": 0.325,
+    "snack": 0.132
+   },
+   "n": 58,
+   "reach": 0.0318,
+   "reachDay": 0.0151
+  },
+  "cucumber": {
+   "codes": 1,
+   "g50": 53.8,
+   "g90": 191.7,
+   "meals": {
+    "breakfast": 0.011,
+    "dinner": 0.373,
+    "lunch": 0.382,
+    "snack": 0.234
+   },
+   "n": 265,
+   "reach": 0.1062,
+   "reachDay": 0.0572
+  },
+  "edamame-frozen": {
+   "codes": 1,
+   "g50": 92.5,
+   "g90": 92.5,
+   "meals": {
+    "breakfast": 0.0,
+    "dinner": 0.956,
+    "lunch": 0.044,
+    "snack": 0.0
+   },
+   "n": 5,
+   "reach": 0.0017,
+   "reachDay": 0.0012
+  },
+  "eggs": {
+   "codes": 4,
+   "g50": 69.0,
+   "g90": 168.4,
+   "meals": {
+    "breakfast": 0.675,
+    "dinner": 0.152,
+    "lunch": 0.129,
+    "snack": 0.044
+   },
+   "n": 1564,
+   "reach": 0.4761,
+   "reachDay": 0.3094
+  },
+  "flaxseed-ground": {
+   "codes": 1,
+   "g50": 8.7,
+   "g90": 16.1,
+   "meals": {
+    "breakfast": 0.646,
+    "dinner": 0.068,
+    "lunch": 0.134,
+    "snack": 0.152
+   },
+   "n": 43,
+   "reach": 0.012,
+   "reachDay": 0.0096
+  },
+  "fortified-cereal": {
+   "codes": 121,
+   "g50": 48.9,
+   "g90": 100.6,
+   "meals": {
+    "breakfast": 0.757,
+    "dinner": 0.043,
+    "lunch": 0.031,
+    "snack": 0.169
+   },
+   "n": 710,
+   "reach": 0.2585,
+   "reachDay": 0.1578
+  },
+  "garlic": {
+   "codes": 1,
+   "g50": 1.4,
+   "g90": 4.2,
+   "meals": {
+    "breakfast": 0.054,
+    "dinner": 0.507,
+    "lunch": 0.379,
+    "snack": 0.06
+   },
+   "n": 440,
+   "reach": 0.1463,
+   "reachDay": 0.0864
+  },
+  "grapes": {
+   "codes": 1,
+   "g50": 75.9,
+   "g90": 213.2,
+   "meals": {
+    "breakfast": 0.139,
+    "dinner": 0.169,
+    "lunch": 0.214,
+    "snack": 0.478
+   },
+   "n": 253,
+   "reach": 0.0993,
+   "reachDay": 0.0497
+  },
+  "greek-yogurt-nonfat": {
+   "codes": 8,
+   "g50": 162.9,
+   "g90": 347.5,
+   "meals": {
+    "breakfast": 0.393,
+    "dinner": 0.068,
+    "lunch": 0.242,
+    "snack": 0.297
+   },
+   "n": 118,
+   "reach": 0.0737,
+   "reachDay": 0.0458
+  },
+  "green-beans-frozen": {
+   "codes": 4,
+   "g50": 66.3,
+   "g90": 185.8,
+   "meals": {
+    "breakfast": 0.012,
+    "dinner": 0.783,
+    "lunch": 0.194,
+    "snack": 0.011
+   },
+   "n": 282,
+   "reach": 0.1234,
+   "reachDay": 0.056
+  },
+  "ground-beef-90": {
+   "codes": 10,
+   "g50": 84.9,
+   "g90": 181.4,
+   "meals": {
+    "breakfast": 0.034,
+    "dinner": 0.633,
+    "lunch": 0.299,
+    "snack": 0.033
+   },
+   "n": 933,
+   "reach": 0.3434,
+   "reachDay": 0.2099
+  },
+  "ground-turkey-93": {
+   "codes": 1,
+   "g50": 52.0,
+   "g90": 166.0,
+   "meals": {
+    "breakfast": 0.013,
+    "dinner": 0.559,
+    "lunch": 0.405,
+    "snack": 0.023
+   },
+   "n": 78,
+   "reach": 0.0398,
+   "reachDay": 0.019
+  },
+  "ham-deli": {
+   "codes": 10,
+   "g50": 50.4,
+   "g90": 139.5,
+   "meals": {
+    "breakfast": 0.171,
+    "dinner": 0.272,
+    "lunch": 0.514,
+    "snack": 0.044
+   },
+   "n": 419,
+   "reach": 0.1549,
+   "reachDay": 0.0919
+  },
+  "kale": {
+   "codes": 2,
+   "g50": 45.0,
+   "g90": 98.1,
+   "meals": {
+    "breakfast": 0.135,
+    "dinner": 0.457,
+    "lunch": 0.406,
+    "snack": 0.002
+   },
+   "n": 35,
+   "reach": 0.0195,
+   "reachDay": 0.01
+  },
+  "kidney-beans-canned": {
+   "codes": 4,
+   "g50": 95.2,
+   "g90": 199.4,
+   "meals": {
+    "breakfast": 0.045,
+    "dinner": 0.781,
+    "lunch": 0.166,
+    "snack": 0.008
+   },
+   "n": 86,
+   "reach": 0.0357,
+   "reachDay": 0.0187
+  },
+  "lentils-dry": {
+   "codes": 2,
+   "g50": 47.0,
+   "g90": 87.8,
+   "meals": {
+    "breakfast": 0.05,
+    "dinner": 0.546,
+    "lunch": 0.4,
+    "snack": 0.003
+   },
+   "n": 94,
+   "reach": 0.0231,
+   "reachDay": 0.0121
+  },
+  "milk-1pct": {
+   "codes": 6,
+   "g50": 211.8,
+   "g90": 542.1,
+   "meals": {
+    "breakfast": 0.455,
+    "dinner": 0.185,
+    "lunch": 0.101,
+    "snack": 0.259
+   },
+   "n": 1943,
+   "reach": 0.5512,
+   "reachDay": 0.4079
+  },
+  "mixed-vegetables-frozen": {
+   "codes": 1,
+   "g50": 72.6,
+   "g90": 159.5,
+   "meals": {
+    "breakfast": 0.02,
+    "dinner": 0.683,
+    "lunch": 0.286,
+    "snack": 0.011
+   },
+   "n": 57,
+   "reach": 0.0176,
+   "reachDay": 0.0108
+  },
+  "mozzarella-part-skim": {
+   "codes": 2,
+   "g50": 24.7,
+   "g90": 71.7,
+   "meals": {
+    "breakfast": 0.087,
+    "dinner": 0.415,
+    "lunch": 0.234,
+    "snack": 0.264
+   },
+   "n": 195,
+   "reach": 0.0963,
+   "reachDay": 0.0541
+  },
+  "mushrooms-crimini-uv": {
+   "codes": 4,
+   "g50": 21.8,
+   "g90": 89.0,
+   "meals": {
+    "breakfast": 0.114,
+    "dinner": 0.724,
+    "lunch": 0.153,
+    "snack": 0.009
+   },
+   "n": 309,
+   "reach": 0.1145,
+   "reachDay": 0.0717
+  },
+  "mushrooms-white": {
+   "codes": 4,
+   "g50": 21.8,
+   "g90": 89.0,
+   "meals": {
+    "breakfast": 0.114,
+    "dinner": 0.724,
+    "lunch": 0.153,
+    "snack": 0.009
+   },
+   "n": 309,
+   "reach": 0.1145,
+   "reachDay": 0.0717
+  },
+  "mushrooms-white-uv": {
+   "codes": 4,
+   "g50": 21.8,
+   "g90": 89.0,
+   "meals": {
+    "breakfast": 0.114,
+    "dinner": 0.724,
+    "lunch": 0.153,
+    "snack": 0.009
+   },
+   "n": 309,
+   "reach": 0.1145,
+   "reachDay": 0.0717
+  },
+  "oats-rolled": {
+   "codes": 3,
+   "g50": 44.7,
+   "g90": 108.4,
+   "meals": {
+    "breakfast": 0.846,
+    "dinner": 0.014,
+    "lunch": 0.048,
+    "snack": 0.093
+   },
+   "n": 312,
+   "reach": 0.1032,
+   "reachDay": 0.0536
+  },
+  "olive-oil": {
+   "codes": 1,
+   "g50": 3.1,
+   "g90": 7.7,
+   "meals": {
+    "breakfast": 0.181,
+    "dinner": 0.458,
+    "lunch": 0.265,
+    "snack": 0.096
+   },
+   "n": 2265,
+   "reach": 0.621,
+   "reachDay": 0.4344
+  },
+  "onions": {
+   "codes": 4,
+   "g50": 21.9,
+   "g90": 61.0,
+   "meals": {
+    "breakfast": 0.044,
+    "dinner": 0.582,
+    "lunch": 0.349,
+    "snack": 0.026
+   },
+   "n": 1569,
+   "reach": 0.4793,
+   "reachDay": 0.3182
+  },
+  "orange-juice-fortified": {
+   "codes": 7,
+   "g50": 185.8,
+   "g90": 447.1,
+   "meals": {
+    "breakfast": 0.543,
+    "dinner": 0.109,
+    "lunch": 0.113,
+    "snack": 0.235
+   },
+   "n": 454,
+   "reach": 0.161,
+   "reachDay": 0.0895
+  },
+  "oranges": {
+   "codes": 1,
+   "g50": 152.4,
+   "g90": 340.8,
+   "meals": {
+    "breakfast": 0.108,
+    "dinner": 0.109,
+    "lunch": 0.207,
+    "snack": 0.576
+   },
+   "n": 265,
+   "reach": 0.0586,
+   "reachDay": 0.0419
+  },
+  "pasta-enriched": {
+   "codes": 5,
+   "g50": 60.5,
+   "g90": 143.5,
+   "meals": {
+    "breakfast": 0.009,
+    "dinner": 0.673,
+    "lunch": 0.287,
+    "snack": 0.032
+   },
+   "n": 571,
+   "reach": 0.2256,
+   "reachDay": 0.1235
+  },
+  "peaches-canned": {
+   "codes": 2,
+   "g50": 154.2,
+   "g90": 343.2,
+   "meals": {
+    "breakfast": 0.202,
+    "dinner": 0.113,
+    "lunch": 0.121,
+    "snack": 0.563
+   },
+   "n": 105,
+   "reach": 0.0345,
+   "reachDay": 0.0218
+  },
+  "peanut-butter": {
+   "codes": 4,
+   "g50": 26.0,
+   "g90": 56.6,
+   "meals": {
+    "breakfast": 0.35,
+    "dinner": 0.155,
+    "lunch": 0.31,
+    "snack": 0.185
+   },
+   "n": 303,
+   "reach": 0.1221,
+   "reachDay": 0.071
+  },
+  "peanuts-dry-roasted": {
+   "codes": 6,
+   "g50": 17.8,
+   "g90": 59.8,
+   "meals": {
+    "breakfast": 0.046,
+    "dinner": 0.075,
+    "lunch": 0.046,
+    "snack": 0.833
+   },
+   "n": 300,
+   "reach": 0.1087,
+   "reachDay": 0.0561
+  },
+  "peas-frozen": {
+   "codes": 4,
+   "g50": 38.9,
+   "g90": 105.1,
+   "meals": {
+    "breakfast": 0.045,
+    "dinner": 0.602,
+    "lunch": 0.338,
+    "snack": 0.015
+   },
+   "n": 140,
+   "reach": 0.0395,
+   "reachDay": 0.0223
+  },
+  "pinto-beans-dry": {
+   "codes": 5,
+   "g50": 36.5,
+   "g90": 80.6,
+   "meals": {
+    "breakfast": 0.167,
+    "dinner": 0.467,
+    "lunch": 0.326,
+    "snack": 0.041
+   },
+   "n": 329,
+   "reach": 0.1047,
+   "reachDay": 0.0587
+  },
+  "pork-loin-chops": {
+   "codes": 10,
+   "g50": 95.2,
+   "g90": 224.4,
+   "meals": {
+    "breakfast": 0.033,
+    "dinner": 0.677,
+    "lunch": 0.272,
+    "snack": 0.019
+   },
+   "n": 333,
+   "reach": 0.1206,
+   "reachDay": 0.0599
+  },
+  "potatoes": {
+   "codes": 5,
+   "g50": 127.7,
+   "g90": 313.9,
+   "meals": {
+    "breakfast": 0.08,
+    "dinner": 0.708,
+    "lunch": 0.198,
+    "snack": 0.014
+   },
+   "n": 810,
+   "reach": 0.2892,
+   "reachDay": 0.1615
+  },
+  "pumpkin-canned": {
+   "codes": 1,
+   "g50": 40.6,
+   "g90": 54.8,
+   "meals": {
+    "breakfast": 0.325,
+    "dinner": 0.397,
+    "lunch": 0.038,
+    "snack": 0.239
+   },
+   "n": 4,
+   "reach": 0.0017,
+   "reachDay": 0.0006
+  },
+  "pumpkin-seeds": {
+   "codes": 1,
+   "g50": 6.7,
+   "g90": 26.9,
+   "meals": {
+    "breakfast": 0.354,
+    "dinner": 0.139,
+    "lunch": 0.079,
+    "snack": 0.428
+   },
+   "n": 29,
+   "reach": 0.0103,
+   "reachDay": 0.0056
+  },
+  "quinoa": {
+   "codes": 1,
+   "g50": 20.5,
+   "g90": 78.8,
+   "meals": {
+    "breakfast": 0.05,
+    "dinner": 0.52,
+    "lunch": 0.43,
+    "snack": 0.0
+   },
+   "n": 19,
+   "reach": 0.0077,
+   "reachDay": 0.0067
+  },
+  "raisins": {
+   "codes": 1,
+   "g50": 10.8,
+   "g90": 26.3,
+   "meals": {
+    "breakfast": 0.339,
+    "dinner": 0.199,
+    "lunch": 0.066,
+    "snack": 0.396
+   },
+   "n": 208,
+   "reach": 0.0965,
+   "reachDay": 0.0499
+  },
+  "romaine": {
+   "codes": 3,
+   "g50": 42.4,
+   "g90": 111.4,
+   "meals": {
+    "breakfast": 0.018,
+    "dinner": 0.517,
+    "lunch": 0.411,
+    "snack": 0.054
+   },
+   "n": 888,
+   "reach": 0.3518,
+   "reachDay": 0.1988
+  },
+  "salmon-canned": {
+   "codes": 5,
+   "g50": 123.5,
+   "g90": 326.4,
+   "meals": {
+    "breakfast": 0.034,
+    "dinner": 0.764,
+    "lunch": 0.177,
+    "snack": 0.024
+   },
+   "n": 130,
+   "reach": 0.0455,
+   "reachDay": 0.0233
+  },
+  "salt-iodized": {
+   "codes": 1,
+   "g50": 1.6,
+   "g90": 3.9,
+   "meals": {
+    "breakfast": 0.096,
+    "dinner": 0.554,
+    "lunch": 0.277,
+    "snack": 0.073
+   },
+   "n": 4252,
+   "reach": 0.9685,
+   "reachDay": 0.8692
+  },
+  "sardines-canned": {
+   "codes": 2,
+   "g50": 134.4,
+   "g90": 134.4,
+   "meals": {
+    "breakfast": 0.033,
+    "dinner": 0.156,
+    "lunch": 0.787,
+    "snack": 0.024
+   },
+   "n": 14,
+   "reach": 0.0034,
+   "reachDay": 0.0029
+  },
+  "shrimp-frozen": {
+   "codes": 3,
+   "g50": 59.5,
+   "g90": 163.7,
+   "meals": {
+    "breakfast": 0.023,
+    "dinner": 0.726,
+    "lunch": 0.227,
+    "snack": 0.023
+   },
+   "n": 191,
+   "reach": 0.0616,
+   "reachDay": 0.0351
+  },
+  "soy-milk-fortified": {
+   "codes": 5,
+   "g50": 115.1,
+   "g90": 607.2,
+   "meals": {
+    "breakfast": 0.519,
+    "dinner": 0.241,
+    "lunch": 0.055,
+    "snack": 0.186
+   },
+   "n": 69,
+   "reach": 0.0208,
+   "reachDay": 0.0139
+  },
+  "spinach-fresh": {
+   "codes": 3,
+   "g50": 29.2,
+   "g90": 178.9,
+   "meals": {
+    "breakfast": 0.212,
+    "dinner": 0.505,
+    "lunch": 0.248,
+    "snack": 0.035
+   },
+   "n": 403,
+   "reach": 0.1396,
+   "reachDay": 0.0943
+  },
+  "spinach-frozen": {
+   "codes": 3,
+   "g50": 53.9,
+   "g90": 216.6,
+   "meals": {
+    "breakfast": 0.212,
+    "dinner": 0.505,
+    "lunch": 0.248,
+    "snack": 0.035
+   },
+   "n": 266,
+   "reach": 0.0942,
+   "reachDay": 0.0617
+  },
+  "split-peas-dry": {
+   "codes": 1,
+   "g50": 81.0,
+   "g90": 219.9,
+   "meals": {
+    "breakfast": 0.966,
+    "dinner": 0.011,
+    "lunch": 0.008,
+    "snack": 0.016
+   },
+   "n": 6,
+   "reach": 0.0006,
+   "reachDay": 0.0005
+  },
+  "strawberries-frozen": {
+   "codes": 2,
+   "g50": 73.9,
+   "g90": 162.6,
+   "meals": {
+    "breakfast": 0.429,
+    "dinner": 0.154,
+    "lunch": 0.143,
+    "snack": 0.274
+   },
+   "n": 304,
+   "reach": 0.1113,
+   "reachDay": 0.0659
+  },
+  "sunflower-seeds": {
+   "codes": 1,
+   "g50": 7.2,
+   "g90": 128.1,
+   "meals": {
+    "breakfast": 0.145,
+    "dinner": 0.085,
+    "lunch": 0.035,
+    "snack": 0.735
+   },
+   "n": 91,
+   "reach": 0.0368,
+   "reachDay": 0.0233
+  },
+  "sweet-potatoes": {
+   "codes": 4,
+   "g50": 143.3,
+   "g90": 297.8,
+   "meals": {
+    "breakfast": 0.177,
+    "dinner": 0.482,
+    "lunch": 0.27,
+    "snack": 0.071
+   },
+   "n": 121,
+   "reach": 0.0401,
+   "reachDay": 0.0222
+  },
+  "tahini": {
+   "codes": 1,
+   "g50": 11.2,
+   "g90": 18.4,
+   "meals": {
+    "breakfast": 0.034,
+    "dinner": 0.413,
+    "lunch": 0.287,
+    "snack": 0.265
+   },
+   "n": 44,
+   "reach": 0.0299,
+   "reachDay": 0.0223
+  },
+  "tempeh": {
+   "codes": 0,
+   "g50": null,
+   "g90": null,
+   "meals": {
+    "breakfast": 0.0,
+    "dinner": 0.0,
+    "lunch": 0.0,
+    "snack": 0.0
+   },
+   "n": 0,
+   "reach": 0.0,
+   "reachDay": 0.0
+  },
+  "tilapia-frozen": {
+   "codes": 1,
+   "g50": 168.2,
+   "g90": 470.5,
+   "meals": {
+    "breakfast": 0.026,
+    "dinner": 0.634,
+    "lunch": 0.331,
+    "snack": 0.009
+   },
+   "n": 73,
+   "reach": 0.0192,
+   "reachDay": 0.0113
+  },
+  "tofu-firm": {
+   "codes": 2,
+   "g50": 94.9,
+   "g90": 195.0,
+   "meals": {
+    "breakfast": 0.001,
+    "dinner": 0.484,
+    "lunch": 0.508,
+    "snack": 0.006
+   },
+   "n": 37,
+   "reach": 0.0101,
+   "reachDay": 0.008
+  },
+  "tomatoes-canned": {
+   "codes": 4,
+   "g50": 59.9,
+   "g90": 177.8,
+   "meals": {
+    "breakfast": 0.037,
+    "dinner": 0.68,
+    "lunch": 0.269,
+    "snack": 0.014
+   },
+   "n": 615,
+   "reach": 0.1918,
+   "reachDay": 0.1195
+  },
+  "tomatoes-fresh": {
+   "codes": 2,
+   "g50": 42.6,
+   "g90": 133.3,
+   "meals": {
+    "breakfast": 0.05,
+    "dinner": 0.459,
+    "lunch": 0.429,
+    "snack": 0.061
+   },
+   "n": 1150,
+   "reach": 0.3902,
+   "reachDay": 0.2468
+  },
+  "tuna-albacore-canned": {
+   "codes": 2,
+   "g50": 74.0,
+   "g90": 147.0,
+   "meals": {
+    "breakfast": 0.016,
+    "dinner": 0.266,
+    "lunch": 0.658,
+    "snack": 0.06
+   },
+   "n": 115,
+   "reach": 0.0568,
+   "reachDay": 0.0237
+  },
+  "tuna-light-canned": {
+   "codes": 2,
+   "g50": 74.0,
+   "g90": 147.0,
+   "meals": {
+    "breakfast": 0.016,
+    "dinner": 0.266,
+    "lunch": 0.658,
+    "snack": 0.06
+   },
+   "n": 115,
+   "reach": 0.0568,
+   "reachDay": 0.0237
+  },
+  "walnuts": {
+   "codes": 1,
+   "g50": 8.4,
+   "g90": 46.8,
+   "meals": {
+    "breakfast": 0.175,
+    "dinner": 0.098,
+    "lunch": 0.164,
+    "snack": 0.563
+   },
+   "n": 201,
+   "reach": 0.0792,
+   "reachDay": 0.0489
+  },
+  "whey-protein": {
+   "codes": 3,
+   "g50": 33.6,
+   "g90": 80.3,
+   "meals": {
+    "breakfast": 0.474,
+    "dinner": 0.04,
+    "lunch": 0.053,
+    "snack": 0.433
+   },
+   "n": 67,
+   "reach": 0.0336,
+   "reachDay": 0.0223
+  },
+  "white-bread-enriched": {
+   "codes": 8,
+   "g50": 59.1,
+   "g90": 126.9,
+   "meals": {
+    "breakfast": 0.173,
+    "dinner": 0.408,
+    "lunch": 0.352,
+    "snack": 0.067
+   },
+   "n": 1711,
+   "reach": 0.5537,
+   "reachDay": 0.3672
+  },
+  "white-rice-enriched": {
+   "codes": 3,
+   "g50": 49.7,
+   "g90": 132.0,
+   "meals": {
+    "breakfast": 0.061,
+    "dinner": 0.561,
+    "lunch": 0.355,
+    "snack": 0.023
+   },
+   "n": 944,
+   "reach": 0.2395,
+   "reachDay": 0.1637
+  },
+  "whole-wheat-bread": {
+   "codes": 5,
+   "g50": 55.2,
+   "g90": 114.1,
+   "meals": {
+    "breakfast": 0.316,
+    "dinner": 0.283,
+    "lunch": 0.331,
+    "snack": 0.07
+   },
+   "n": 633,
+   "reach": 0.2142,
+   "reachDay": 0.1231
+  },
+  "whole-wheat-pasta": {
+   "codes": 1,
+   "g50": 81.4,
+   "g90": 167.2,
+   "meals": {
+    "breakfast": 0.01,
+    "dinner": 0.776,
+    "lunch": 0.215,
+    "snack": 0.0
+   },
+   "n": 25,
+   "reach": 0.0147,
+   "reachDay": 0.0082
+  },
+  "yogurt-plain-lowfat": {
+   "codes": 3,
+   "g50": 123.5,
+   "g90": 311.8,
+   "meals": {
+    "breakfast": 0.405,
+    "dinner": 0.141,
+    "lunch": 0.251,
+    "snack": 0.203
+   },
+   "n": 212,
+   "reach": 0.0732,
+   "reachDay": 0.0407
+  },
+  "zucchini": {
+   "codes": 4,
+   "g50": 40.0,
+   "g90": 193.2,
+   "meals": {
+    "breakfast": 0.084,
+    "dinner": 0.648,
+    "lunch": 0.215,
+    "snack": 0.053
+   },
+   "n": 171,
+   "reach": 0.0683,
+   "reachDay": 0.0404
+  }
+ },
+ "population": "adults 19+, day 1 n=4862, both days n=4239",
+ "source": "nhanes.wweia.2017-2018"
+}

@@ -14,7 +14,7 @@ import { FEATURES } from "../features";
 import { FormPrefsEditor } from "./FormPrefs";
 import { allowedFoods } from "../engine/optimize";
 import { SupplementDoses } from "./SupplementDoses";
-import { CuisineQuestion, cuisineOptions } from "./Cuisines";
+import { CuisineQuestion, cuisineOptions, ListPreview } from "./Cuisines";
 
 /**
  * Draft profile while onboarding. Age, sex, height, weight and activity start empty: they're required entries, never
@@ -493,7 +493,8 @@ function StepFoods({ d, set }: StepProps) {
   const [likeQ, setLikeQ] = useState("");
   const match = (text: string, exclude: string[], pool = foods) => (text.length < 2 ? [] : pool.filter((f) => f.name.toLowerCase().includes(text.toLowerCase()) && !exclude.includes(f.id)).slice(0, 5));
   // "Foods you like" only offers foods your pattern, allergies and exclusions allow (journey audit P1).
-  const allowedIds = new Set(allowedFoods(toProfile(d), foods).map((f) => f.id));
+  const draftProfile = useMemo(() => toProfile(d), [d]);
+  const allowedIds = new Set(allowedFoods(draftProfile, foods).map((f) => f.id));
   const dri = useKirby((s) => s.data!.reference.dri);
   const upperLimits = useMemo(() => Object.fromEntries(personTargets(toProfile(d), dri).nutrients.filter((n) => n.max !== undefined).map((n) => [n.nutrient, n.max!])), [d, dri]);
   const likeable = foods.filter((f) => allowedIds.has(f.id));
@@ -505,6 +506,7 @@ function StepFoods({ d, set }: StepProps) {
     <>
       <h1 id="step-title" tabIndex={-1}>Your foods</h1>
       <CuisineQuestion value={d.cuisines} onChange={(v) => set({ cuisines: v })} options={cuisines} anythingHint={dishes?.anything.hint} />
+      <ListPreview profile={draftProfile} foods={foods} dishes={dishes} />
       <div className="stack">
         <span className="field">Allergies</span>
         <div className="chips" role="group" aria-label="Allergies">

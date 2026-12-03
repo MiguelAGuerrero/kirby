@@ -1,9 +1,16 @@
 /**
  * "What do you like to cook and eat?" (SPEC §5.14; docs/research/cuisine-preferences.md §3–4). A culinary preference,
  * never nationality, heritage or location. Multi-select chips; "Anything" is the default and is stored as `cuisines: []`.
- * Used by the stepper (Step 4) and Settings. Picks only favor familiar foods; they never steer toward dishes.
+ * Used by the stepper (Step 4) and Settings, with the list preview (SPEC §5.17). Picks only favor familiar foods; they
+ * never steer toward dishes.
  */
-import type { CuisineId, DishesFile } from "../data/schema";
+import { useMemo } from "react";
+import type { CuisineId, DishesFile, Food } from "../data/schema";
+import { familiarFoodCounts } from "../engine/cuisine";
+import { allowedFoods } from "../engine/optimize";
+import type { Profile } from "../engine/types";
+import { usualPreview, type MealSlot } from "../engine/usual";
+import { shortName } from "./format";
 
 export const CUISINE_QUESTION = "What do you like to cook and eat?";
 
@@ -55,6 +62,31 @@ export function CuisineChips({ value, onChange, options, anythingHint = "no pref
       <Chip label="Anything" hint={anythingHint} pressed={selected.length === 0} onClick={() => onChange(toggleCuisine(selected, "anything", order))} />
       {options.map((o) => <Chip key={o.id} label={o.label} hint={o.hint} pressed={selected.includes(o.id)} onClick={() => onChange(toggleCuisine(selected, o.id, order))} />)}
     </div>
+  );
+}
+
+const SLOT_LABEL: Record<MealSlot, string> = { breakfast: "Breakfast", meals: "Lunch and dinner", snacks: "Snacks" };
+
+/**
+ * "Your list starts from foods like these" (SPEC §5.17): the familiar pool the solve tries first, grouped by where
+ * people eat them, so the person knows what to expect before the list exists. A preview of the pool, not the plan.
+ */
+export function ListPreview({ profile, foods, dishes }: { profile: Profile; foods: Food[]; dishes: DishesFile | null | undefined }) {
+  const preview = useMemo(() => {
+    const p = usualPreview(allowedFoods(profile, foods), dishes ?? undefined, familiarFoodCounts(profile, foods, dishes ?? undefined), 8);
+    // One name per grocery item (three kinds of mushrooms read as one).
+    const names = (fs: Food[]) => [...new Set(fs.map((f) => shortName(f.name)))].slice(0, 6);
+    return (Object.keys(SLOT_LABEL) as MealSlot[]).map((slot) => ({ slot, names: names(p[slot]) })).filter((r) => r.names.length);
+  }, [profile, foods, dishes]);
+  if (!preview.length) return null;
+  return (
+    <section className="stack" style={{ gap: 4 }} aria-label="Your list starts from foods like these">
+      <span className="small">Your list starts from foods like these</span>
+      {preview.map(({ slot, names }) => (
+        <span key={slot} className="small muted"><strong>{SLOT_LABEL[slot]}:</strong> {names.join(", ")}</span>
+      ))}
+      <span className="xsmall muted">Foods most people eat, and foods your picks use. Others come in only when a nutrient or your budget needs them.</span>
+    </section>
   );
 }
 

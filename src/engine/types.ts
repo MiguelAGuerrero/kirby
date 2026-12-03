@@ -244,6 +244,11 @@ export interface Blueprint {
   items: BlueprintItem[];
   totals: { cost: number; checkoutCost: number; kcal: number; proteinG: number; carbG: number; fatG: number; satFatG: number; spoilageCost: number; firstTripCost?: number; /** Pantry-kit sodium reserved inside the sodium limit (SPEC §5.14), only with cuisines picked; same as `pantrySodium.mgPerDay`. */ pantrySodiumMgPerDay?: number };
   tripsPerWeek: 1 | 2;
+  /**
+   * Which candidate pool the plan came from (SPEC §5.17): "familiar" (everyday and common foods, the picked cuisines'
+   * foods, liked foods), "uncommon" (widened to less common foods), "all" (every allowed food). Absent for a fixed set.
+   */
+  pool?: "familiar" | "uncommon" | "all";
   /** Set when the plan is a "Change it up" variation. */
   variation?: { avoided: string[] };
   coverage: CoverageRow[];

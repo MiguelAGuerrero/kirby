@@ -31,6 +31,7 @@ Release plan: a personal tool first, then released free to the public once it's 
 
   The first two kinds apply in both budget modes. Measured cost: +$0.36 to +$1.65 a week outside pregnancy.
 - **Progressive disclosure (§5.15):** each rule is silent, on tap ("Why it's here", "About your list") or shown, and raised only when it changes what the person should do.
+- **Usual foods and amounts (§5.17):** every list starts from the foods US adults commonly eat (NHANES 2017–2018), in the amounts they usually eat them; for foods the survey barely sees, traditional dishes decide. Kirby widens to less common foods only when a target or the budget needs them. Step 4 and Settings preview the foods a list starts from.
 - **Herbs, spices and aromatics (§5.16):** the pantry kit (§5.14) is the seasoning layer. Know-how adds to it rather than duplicating it: why the kit is there, a cinnamon note for children, and, in the opt-in plant count, ¼ plant per spice, at most 2 a week.
 
 **What changed in v0.7: dishes, cuisines and pantry kits** (2026-12, `docs/research/cuisine-preferences.md`). Foundation built: cuisine, dish and pantry data with a build check (`public/data/dishes.v1.json`), four profile fields, and a pure engine module that names the dishes a basket makes, finds near misses, builds the one-time pantry kit and estimates its sodium (§5.14). Cuisine is a culinary preference, never nationality. Dish patterns are allowed; scheduling is not (§1.2). Onboarding, UI and the optimizer lean build on it.
@@ -623,8 +624,10 @@ All targets are calculated per day and multiplied by the number of weeks × 7 fo
 1. `feasibility` (elastic rules), then `all_targets` / `balanced` in the trade-off modes.
 2. The user's ranking: `protein`, `micros`, then `diversity` after the last adequacy stage; `cost` and `trip` where "Staying under budget" is ranked (at the end when it isn't); `variety` (plants) where ranked.
 3. `pantry_sodium` (§5.14, only with cuisines picked): right after the last nutrition stage, before cost wherever the ranking allows.
-4. Right after the last nutrition, cost or trip stage (so before a lower-ranked plant-variety stage), in this order: `forms` (§5.12), `variation` ("Change it up", §5.11), `familiar` (§5.14, only with cuisines picked), `roundout` (§5.15, Balanced only), `shuffle` (§5.11b).
+4. Right after the last nutrition, cost or trip stage (so before a lower-ranked plant-variety stage), in this order: `forms` (§5.12), `variation` ("Change it up", §5.11), `familiar` (§5.17 usual foods and amounts, with §5.14's cuisine bonus), `roundout` (§5.15, Balanced only), `shuffle` (§5.11b).
 5. `template`, then `preferences`.
+
+**Candidate pools [v0.8]** (§5.17): before these stages run, `plan` picks which foods the model may use: the familiar pool first, widening to uncommon foods and then to every allowed food when a pool can't meet every target within the budget or its minimum cost is more than 15% (Balanced) or 5% (Cheapest) above the whole list's. A fixed set (the matrix's quick result) is solved as given.
 
 The template term is a **tie-breaker below the user's priorities**. Diet-quality scores (HEI, MEDAS) are never in the objective: they are validation gates (§5.7).
 
@@ -965,7 +968,7 @@ Default values add nothing to the key (`planKeyProfile` in `src/store/store.ts`)
 
 **Optimizer: familiar foods, never dishes [v0.8]** (`src/engine/cuisine.ts`, `optimize.ts`; tests in `cuisine.test.ts`). Kirby answers one question, "can I meet my nutrition targets within my budget?", with a grocery list that is a reasonable baseline the person then tweaks. It does not plan meals, so the solve never counts, completes or rewards dishes and never steers the basket toward making them. Cuisines only say which foods are familiar. **Anything (`cuisines: []`) adds nothing**: no columns, rows or stages, so those plans are byte-identical with or without dish data (tested), and `dishesHash` stays out of their cache key. With cuisines picked and `PlanRequest.dishes` given:
 - **Model** (`cuisineModel`): `familiarFoods`, the foods in any role of the picked cuisines' eligible dishes (`eligibleDishes`: pattern with swaps, allergens, exclusions, not hidden; `kind: "dish"` only), and the pantry sodium reserve.
-- **`familiar` stage:** −$0.25 a week on `y_f` per familiar food (`FAMILIAR_FOOD_WEIGHT`, the form-preference scale), minimized with the week's cost and locked on the bonus only. A tiebreak toward foods the person knows, inside the cost band the earlier stages set. It sits after `forms` and `variation` and before `roundout` and `shuffle`.
+- **`familiar` stage:** −$0.25 a week on `y_f` per familiar food (`FAMILIAR_FOOD_WEIGHT`, the form-preference scale), in the same stage as the usual-food and usual-amount charges (§5.17), minimized with the week's cost and locked on those terms only (2% / $0.10 slack). A tiebreak toward foods the person knows, inside the cost band the earlier stages set. It sits after `forms` and `variation` and before `roundout` and `shuffle`.
 - **Removed in v0.8:** the dish-completion binaries, the "dishes" stage rewards (Moderately $3, Strongly $6 per dish and at least 2 dishes), the completion dive and the lean setting. `Profile.cuisineLean` is still read from old saves but ignored, and is no longer in the plan-cache key. Reason: product direction (a grocery list, not a menu); also, with the food know-how rules the lean completed fewer dishes anyway (13 vs 19 over 4 profiles × 3 cuisines).
 - **How much of each food** should follow the usual proportions of everyday meals; that is the next step (proposed, §12).
 - **Fixed-set LP** (the quick matrix result) has no `y`, so no lean: the report's dish list comes from `matchDishes` after the solve either way.
@@ -1140,6 +1143,46 @@ The food set has no dried herbs or spices; the pantry kit (§5.14) holds them. G
 - **Plant variety** (opt-in, §5.1): each distinct herb or spice in the kit the person owns or buys counts ¼ plant, at most 2 plants a week, and the app says this is Kirby's counting rule. The American Gut question behind "30 plants" didn't mention herbs or spices. The ¼-point rule is a UK convention with no published validation.
 - **Garlic, onions and fresh herbs** stay vegetables (foods), where dishes already use them as aromatics.
 - **No nutrient credit**, ever: the kit is never optimized for nutrients (§5.14).
+
+### 5.17 Usual foods and amounts [v0.8]
+**Why.** Kirby answers "can I meet my nutritional requirements within my budget?" with a grocery list. That list is a baseline the person tweaks, so it should look like groceries they already buy, in amounts they'd recognize; otherwise they replace half of it. Before this, the cheapest way to fill plant variety and micronutrients often pulled in foods few people eat (sardines, split peas, flaxseed, soy milk for an omnivore) and a lot of one food (2× the usual oil).
+
+**Data** (`scripts/usual/nhanes.py` → `data/canonical/usual.json` → `Food.usual`):
+- NHANES 2017–2018 dietary recalls (What We Eat in America, individual foods, days 1 and 2, adults 19+, survey weights) broken into ingredients with the FNDDS 2017–2018 recipes, recursively. A chicken burrito counts toward chicken, beans, tortillas, cheese.
+- `data/survey-map.yaml` groups survey ingredient codes into each Kirby food's family, with a factor from the eaten form to Kirby's edible form (cooked rice → dry ×0.36, cooked meat → raw ×1.33, cooked dry beans → dry ×0.4). Processed products that are another grocery item (candy, fries, almond milk) are left out.
+- Per food: **reach** (share of adults eating at least a quarter of a minimum serving on at least one of two days), **g50 / g90** (median and 90th percentile edible grams a day per 2,000 kcal among day-1 eaters), and **meals** (share eaten at breakfast, lunch, dinner, snacks).
+- **Fallback to traditional dishes:** with fewer than 30 survey eaters, amounts are one and two minimum servings (the dish layer's serving), and a food the survey barely sees (reach < 0.5%) counts as uncommon rather than rare when at least 2 everyday dishes in `data/dishes.yaml` use it.
+
+| Tier | Reach | Examples |
+|---|---|---|
+| everyday | ≥ 10% | eggs, milk, bread, chicken, rice, onions, bananas, cold cereal |
+| common | 3–10% | oats, yogurt, canned tuna, black beans, brown rice, cabbage |
+| uncommon | 0.5–3% (or dish-vouched) | lentils, soy milk, tofu, kale, sardines, split peas |
+| rare | < 0.5% | chia seeds, bulgur (until dishes vouch) |
+
+**Optimizer** (`src/engine/usual.ts`, `plan` in `src/engine/optimize.ts`):
+- **Which foods: a curated pool, widened only when needed.** The familiar pool is everyday and common foods, plus foods the picked cuisines' everyday dishes use (§5.14) and liked foods. If that pool can't meet every target within the budget, or its minimum cost (solved through the `cost` stage, so nutrition and plant variety count) is more than **15% above** the whole food list's (**5%** in Cheapest week), the solve widens to uncommon foods, then to every allowed food. The blueprint records which pool it used (`Blueprint.pool`). This is the soft part: nothing is ever excluded when a target or the budget needs it.
+- **How much: a charge above the usual amount.** In the `familiar` stage, each food's amount above its g90 (scaled to the basket's energy) costs **$4 a week per g90 over**, and each food used costs **$0, $0.50, $1.50 or $3 a week** by tier (free for foods the picked cuisines use, which keep the −$0.25 bonus). The stage trades these against the week's cost inside the cost band and locks with 2% / $0.10 of slack.
+- A weight-only version was tried first and did nearly nothing: the `familiar` stage runs after cost with little time, and cheap rare plants made plant variety cheapest. An LP-only cost check was also wrong for the same reason (no minimum servings or variety).
+
+**Measured** (interactive time limits, full solves; minimum cost of the familiar pool vs every food, then the pool used):
+
+| Profile | Familiar | All foods | Balanced | Cheapest |
+|---|---|---|---|---|
+| Man 30 | $30.46 | $28.10 | familiar | uncommon |
+| Woman 30 | $37.60 | $30.30 | uncommon | uncommon |
+| Vegetarian man 40 | $45.71 | $32.66 | uncommon | uncommon |
+| Vegan woman 26 | $49.87 | $29.80 | uncommon | uncommon |
+| Woman 68 | $31.10 | $28.85 | familiar | uncommon |
+| Man 30, Italian | $27.35 | $28.10 | familiar | uncommon |
+
+Every target is met in every case. In the familiar pool, man 30's Balanced week is eggs, milk, cold cereal, bread, bananas, orange juice, chicken thighs, tuna, peanut butter, cheddar, pasta, black beans, chickpeas, broccoli, corn, peppers, cabbage and mushrooms. The uncommon pool keeps a few of the cheap foods (sardines, split peas) where they save more than 5–15%.
+
+**Preview** (Step 4 and Settings → What you like to cook): "Your list starts from foods like these", the familiar pool grouped by breakfast, lunch and dinner, and snacks (by the survey's meal shares), the picked cuisines' foods first; seasonings and fats are left out. It updates as cuisines, pattern and allergies change. It previews the pool, not the plan.
+
+**Cost.** Up to three solves per plan (two cost-only probes at half the time limit, then the real solve). The matrix (§5.8) is built with the same pools, so the quick result already starts familiar.
+
+**Open:** the tier cut-offs (10%, 3%, 0.5%) and tolerances (15%, 5%) are Kirby's choices, not from a source; reach is for all US adults, not by eating pattern (vegans meet tofu and lentils as "uncommon"); the 2017–2018 cycle is the last full pre-pandemic one.
 
 ## 6. Alerts: built-in nutrition knowledge
 

@@ -135,6 +135,21 @@ export const FoodZ = z.object({
   absorb: z.partialRecord(NutrientIdZ, z.number().positive().max(1.5)).optional(),
   /** Inorganic arsenic, µg per g as bought, counted against the weekly arsenic budget (SPEC §5.15). */
   iAsUgPerG: z.number().nonnegative().optional(),
+  /**
+   * What US adults usually eat (SPEC §5.17; data/canonical/usual.json from NHANES 2017-2018 + FNDDS, data/survey-map.yaml).
+   * reach: share of adults eating it on at least one of two days. g50/g90: edible grams a day per 2,000 kcal among those
+   * eating it ("serving": too few survey eaters, so one and two of the food's minimum servings, as the dish layer counts
+   * a serving). meals: share eaten at each meal, when the survey has enough eaters.
+   */
+  usual: z
+    .object({
+      reach: z.number().min(0).max(1),
+      g50: z.number().positive(),
+      g90: z.number().positive(),
+      amounts: z.enum(["survey", "serving"]),
+      meals: z.object({ breakfast: z.number(), lunch: z.number(), dinner: z.number(), snack: z.number() }).optional(),
+    })
+    .optional(),
   /** Protein quality note for the prices screen. */
   proteinQuality: z.enum(["complete", "plant"]).optional(),
   provenance: z.array(ProvenanceZ).min(1),

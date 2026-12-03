@@ -1,0 +1,113 @@
+# Which foods US adults actually eat, and how much (SPEC §5.17). Maps each Kirby food to its "family" of SR Legacy
+# ingredient codes as they appear in the NHANES 2017-2018 / WWEIA recalls once mixed dishes are broken into ingredients
+# with the FNDDS 2017-2018 recipes (scripts/usual/nhanes.py).
+#
+# Why a family: survey recipes use the eaten form ("rice, white, cooked", "chicken, rotisserie, thigh"), Kirby stores the
+# form you buy ("white rice, dry", "chicken thighs, raw"). A family groups the forms of one familiar grocery item; Kirby
+# foods that are the same item in another form (black beans dry and canned) share the same usage.
+#
+#   codes:  [[SR NDB number, factor], ...]   factor = Kirby edible grams per gram eaten in that form
+#           (cooked meat → raw 1.33 at a 0.75 yield; cooked rice → dry 0.36; cooked pasta → dry 0.42;
+#            cooked dry beans or lentils → dry 0.4; most other forms 1).
+#   match:  optional regex on the FNDDS ingredient description, factor 1 (big families such as cold cereal).
+#   note:   why the family is drawn this way.
+# A food with no entry, or one the survey barely sees, falls back to traditional dishes (SPEC §5.17).
+#
+# Codes picked 2026-12 from the candidates in the NHANES table; processed products that are a different grocery item
+# (candy, cookies, frozen fries, almond milk, mac and cheese mixes) are left out on purpose.
+families:
+  chicken-breast: { codes: [[5062, 1], [5000, 1.33], [5314, 1], [5358, 1.2], [7961, 1]] }
+  chicken-thigh: { codes: [[5319, 1.33], [5334, 1.33], [5073, 1.33], [5098, 1.33], [5094, 1.2], [5069, 1.2], [5359, 1.2], [5672, 1.33], [5361, 1.2], [5671, 1.33]], note: "Thighs and drumsticks: the dark-meat cuts" }
+  ground-turkey-93: { codes: [[5306, 1.33]] }
+  ground-beef-90: { codes: [[23578, 1.33], [23573, 1.33], [23563, 1.33], [23568, 1.33], [13317, 1.33], [23575, 1.33], [23572, 1], [23562, 1], [23567, 1], [23557, 1]] }
+  pork-loin-chops: { codes: [[10027, 1.33], [10066, 1], [10948, 1], [10949, 1], [10062, 1], [10049, 1.33], [10093, 1], [10025, 1.33], [10951, 1], [10218, 1]] }
+  ham-deli: { codes: [[7028, 1], [10879, 1], [10136, 1], [10183, 1], [10917, 1], [10928, 1], [10922, 1], [10153, 1], [10871, 1], [10883, 1]] }
+  beef-liver: { codes: [[13327, 1.33], [13326, 1.33], [5027, 1], [5028, 1.33]] }
+  eggs: { codes: [[1123, 1], [1124, 1], [1129, 1], [1125, 1]] }
+  tuna-light-canned: { codes: [[15121, 1], [15119, 1]] }
+  tuna-albacore-canned: { codes: [[15121, 1], [15119, 1]], note: "The survey's recipes use light tuna for canned tuna generally" }
+  salmon-canned: { codes: [[15083, 1], [15080, 1], [15085, 1], [15084, 1], [15087, 1]], note: "Salmon in any form" }
+  sardines-canned: { codes: [[15088, 1], [15089, 1]] }
+  tilapia-frozen: { codes: [[15261, 1]] }
+  cod-frozen: { codes: [[15019, 1], [15192, 1.33], [15016, 1.33], [15017, 1]] }
+  shrimp-frozen: { codes: [[15149, 1], [15151, 1.2], [15152, 1]] }
+  milk-1pct: { codes: [[1079, 1], [1077, 1], [1082, 1], [1085, 1], [1151, 1], [1211, 1]], note: "Fluid milk of any fat level" }
+  greek-yogurt-nonfat: { match: "^Yogurt, Greek" }
+  yogurt-plain-lowfat: { match: "^Yogurt, (?!Greek)" }
+  cheddar: { codes: [[1009, 1], [1260, 1], [1025, 1], [1011, 1], [1252, 1], [42155, 1]], note: "Sliced and shredded cheese: cheddar, Monterey, Colby, American" }
+  mozzarella-part-skim: { codes: [[1029, 1], [43597, 1]] }
+  cottage-cheese-1pct: { match: "^Cheese, cottage" }
+  soy-milk-fortified: { match: "^Soymilk" }
+  lentils-dry: { codes: [[16070, 0.4], [16069, 1]] }
+  black-beans-dry: { codes: [[16015, 0.4], [16017, 0.4], [16018, 0.4], [16316, 0.4], [16014, 1]] }
+  black-beans-canned: { codes: [[16015, 1], [16017, 1], [16018, 1], [16316, 1], [16014, 2.5]] }
+  chickpeas-dry: { codes: [[16057, 0.4], [16056, 1], [16360, 0.4]] }
+  chickpeas-canned: { codes: [[16057, 1], [16056, 2.5], [16360, 1]] }
+  kidney-beans-canned: { codes: [[16034, 1], [16033, 1], [16028, 1], [16337, 1]] }
+  pinto-beans-dry: { codes: [[16043, 0.4], [16103, 0.4], [16347, 0.4], [16403, 0.4], [16042, 1]], note: "Includes refried beans" }
+  split-peas-dry: { codes: [[16086, 0.4]] }
+  tofu-firm: { match: "^Tofu, (?!yogurt)" }
+  tempeh: { match: "^Tempeh" }
+  edamame-frozen: { codes: [[11212, 1]] }
+  peanut-butter: { match: "^Peanut butter" }
+  peanuts-dry-roasted: { match: "^Peanuts, all types" }
+  almonds: { codes: [[12063, 1], [12061, 1], [12695, 1]] }
+  walnuts: { codes: [[12155, 1]] }
+  sunflower-seeds: { match: "^Seeds, sunflower" }
+  pumpkin-seeds: { match: "^Seeds, pumpkin" }
+  chia-seeds: { match: "^Seeds, chia" }
+  flaxseed-ground: { codes: [[12220, 1]] }
+  brazil-nuts: { codes: [[12078, 1]] }
+  tahini: { match: "tahini|^Seeds, sesame butter" }
+  oats-rolled: { codes: [[8120, 1], [8680, 1], [8122, 1]], note: "Oatmeal, instant included; granola counts as cold cereal" }
+  brown-rice: { codes: [[20037, 0.38], [20036, 1]] }
+  white-rice-enriched: { codes: [[20045, 0.36], [20044, 1], [20055, 0.36]] }
+  whole-wheat-bread: { codes: [[18064, 1], [18075, 1], [28316, 1], [28313, 1], [28312, 1]] }
+  white-bread-enriched: { codes: [[18350, 1], [18069, 1], [18967, 1], [18033, 1], [18029, 1], [18351, 1], [28321, 1], [28348, 1]], note: "Sandwich bread, buns and rolls" }
+  whole-wheat-pasta: { codes: [[20125, 0.42]] }
+  pasta-enriched: { codes: [[20121, 0.42], [20110, 0.4], [20109, 1], [20120, 1], [20125, 0.42]], note: "Pasta and egg noodles" }
+  fortified-cereal: { match: "^Cereals ready-to-eat", note: "Cold breakfast cereal of any kind" }
+  corn-tortillas: { match: "^Tortillas.*corn" }
+  quinoa: { codes: [[20137, 0.36]] }
+  bulgur: { codes: [[20013, 0.3]] }
+  potatoes: { codes: [[11363, 1.1], [11674, 1.1], [11352, 1], [11367, 1], [31036, 1]], note: "Baked, boiled, mashed; not fries or chips" }
+  sweet-potatoes: { codes: [[11508, 1.1], [11510, 1], [11512, 1], [11507, 1]] }
+  cabbage: { codes: [[11109, 1], [11112, 1], [11116, 1], [11118, 1]] }
+  carrots: { codes: [[11124, 1], [11131, 1], [11125, 1], [11128, 1], [11758, 1]] }
+  onions: { codes: [[11282, 1], [11283, 1], [11291, 1], [11290, 1]] }
+  garlic: { codes: [[11215, 1]] }
+  broccoli-frozen: { codes: [[11090, 1], [11093, 1], [11994, 1]] }
+  spinach-fresh: { codes: [[11457, 1], [11464, 1.1], [11461, 1]] }
+  spinach-frozen: { codes: [[11457, 1], [11464, 1.1], [11461, 1]] }
+  kale: { match: "^Kale" }
+  collards-frozen: { match: "^Collards" }
+  romaine: { codes: [[11252, 1], [11253, 1], [11257, 1]], note: "Salad lettuce of any kind" }
+  bell-pepper-red: { codes: [[11821, 1]] }
+  bell-pepper-green: { codes: [[11333, 1], [11334, 1]] }
+  tomatoes-canned: { codes: [[11549, 1], [11531, 1], [11547, 1.3], [11888, 1.3]], note: "Canned tomatoes and tomato sauce" }
+  tomatoes-fresh: { match: "^Tomatoes, (red|green|cherry|orange|yellow).*raw" }
+  pumpkin-canned: { codes: [[11424, 1]] }
+  mixed-vegetables-frozen: { codes: [[11584, 1]] }
+  peas-frozen: { codes: [[11313, 1], [11308, 1], [11304, 1], [11812, 1]] }
+  corn-frozen: { codes: [[11179, 1], [11172, 1], [11167, 1], [11174, 1], [11771, 1]] }
+  green-beans-frozen: { codes: [[11052, 1], [11056, 1], [11061, 1], [11729, 1]] }
+  zucchini: { codes: [[11477, 1], [11467, 1], [11474, 1], [11480, 1]] }
+  cucumber: { codes: [[11205, 1]], note: "Fresh cucumber; pickles are another grocery item" }
+  mushrooms-white: { match: "^Mushrooms" }
+  mushrooms-white-uv: { match: "^Mushrooms" }
+  mushrooms-crimini-uv: { match: "^Mushrooms" }
+  avocado: { codes: [[9037, 1]] }
+  bananas: { codes: [[9040, 1]] }
+  apples: { codes: [[9003, 1], [9004, 1], [9020, 1], [9019, 1]] }
+  oranges: { codes: [[9200, 1]] }
+  blueberries-frozen: { codes: [[9054, 1], [9050, 1]] }
+  strawberries-frozen: { codes: [[9316, 1], [9318, 1]] }
+  raisins: { codes: [[9298, 1]] }
+  grapes: { codes: [[9132, 1]] }
+  peaches-canned: { codes: [[9236, 1], [9237, 1]] }
+  orange-juice-fortified: { match: "^Orange juice" }
+  olive-oil: { codes: [[4053, 1]] }
+  canola-oil: { codes: [[4518, 1], [4044, 1], [4582, 1]], note: "Vegetable oil: canola, corn, soybean" }
+  butter: { codes: [[1001, 1], [1002, 1], [1145, 1], [4601, 1]] }
+  salt-iodized: { codes: [[2047, 1]] }
+  whey-protein: { codes: [[14066, 1], [14033, 1], [14058, 1]] }

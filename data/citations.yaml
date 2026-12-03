@@ -38,6 +38,28 @@ citations:
     verified: true
     claim: "SR Legacy (April 2018 release) provides nutrient values per 100 g of edible portion and household portion weights for the foods Kirby curates."
     caveat: "Bulk CSV downloaded and parsed (zip sha256 b8081729…43e6fd0); some records lack some nutrients (recorded per food as missing → 0)."
+  - id: nhanes-wweia-2017-2018
+    title: "NHANES 2017-2018 Dietary Interview: Individual Foods (What We Eat in America), days 1 and 2"
+    org: CDC National Center for Health Statistics; USDA Agricultural Research Service
+    year: 2020
+    edition: "2017-2018 (DR1IFF_J, DR2IFF_J, DEMO_J)"
+    url: https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?BeginYear=2017
+    type: dataset
+    claimType: method
+    verified: true
+    claim: "Which foods US adults eat and how much (SPEC §5.17): share of adults eating each food on one of two days, and usual amounts per 2,000 kcal, with the survey's dietary weights."
+    caveat: "Files downloaded and parsed (sha256 in data/raw/nhanes-wweia/2017-2018/source.json). Single-day percentiles overstate the spread of usual intake; reach is for all adults 19+, not by eating pattern. Food families and form factors are Kirby's (data/survey-map.yaml)."
+  - id: fndds-2017-2018
+    title: "Food and Nutrient Database for Dietary Studies 2017-2018: FNDDS Ingredients"
+    org: USDA Agricultural Research Service, Food Surveys Research Group
+    year: 2020
+    edition: "2017-2018"
+    url: https://www.ars.usda.gov/northeast-area/beltsville-md-bhnrc/beltsville-human-nutrition-research-center/food-surveys-research-group/docs/fndds-download-databases/
+    type: dataset
+    claimType: method
+    verified: true
+    claim: "The recipes that break each food reported in NHANES 2017-2018 into SR Legacy ingredients with weights and moisture change, so mixed dishes count toward the groceries they're made from (SPEC §5.17)."
+    caveat: "At-a-glance ingredients workbook downloaded and parsed; nested FNDDS foods are expanded recursively."
   - id: usda-ers-fv-prices
     title: "Fruit and Vegetable Prices"
     org: USDA Economic Research Service

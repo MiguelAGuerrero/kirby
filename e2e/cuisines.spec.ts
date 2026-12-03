@@ -19,6 +19,10 @@ test.describe("cuisine preferences", () => {
     const group = page.getByRole("group", { name: QUESTION });
     await expect(group.getByRole("button")).toHaveCount(12);
     await expect(chip(page, "Anything")).toHaveAttribute("aria-pressed", "true");
+    // The preview of what the list starts from (SPEC §5.17): everyday foods, by meal.
+    const preview = page.getByRole("region", { name: "Your list starts from foods like these" });
+    await expect(preview).toContainText("Breakfast:");
+    await expect(preview).toContainText("Eggs");
     // Never nationality or heritage wording.
     await expect(page.getByText(/heritage|background|ethnic|where are you from|your culture/i)).toHaveCount(0);
     // Every chip is a 44px+ target and nothing spills sideways at this width.

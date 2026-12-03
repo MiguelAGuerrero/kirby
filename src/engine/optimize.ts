@@ -11,6 +11,7 @@ import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
 import { formPrefFor, formWeight, formOf } from "./forms";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
 import { cuisineModel, FAMILIAR_FOOD_WEIGHT, type CuisineModel, type PlanDishes } from "./cuisine";
+import { curatedPools, OVER_USUAL_PER_G90, usualModel } from "./usual";
 import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
 
 export type PlanMode = "default" | "balanced" | "stretch";
@@ -30,6 +31,8 @@ export interface PlanRequest {
   warmStart?: Map<string, number>;
   minDistinct?: number;
   timeLimitSec?: number;
+  /** Stop after this stage (the familiar-pool cost probe, SPEC §5.17, stops after "cost"). */
+  stopAfterStage?: string;
   /** Cost tolerance for the template stage (τ). */
   templateTolerance?: number;
   /** Cost tolerance for stages ranked below "budget". */
@@ -188,10 +191,10 @@ interface Built {
   shuffleTerms: Array<[number, number]>;
   /** One term per included food whose form the user would rather avoid (SPEC §5.12). */
   avoidFormTerms: Array<[number, number]>;
-  /** Familiar foods (SPEC §5.14): a small bonus per food the picked cuisines use; empty for "Anything". */
-  dishTerms: Array<[number, number]>;
-  /** The "dishes" stage objective: dishTerms plus the week's cost, so a dish is worth only so many dollars of the band. */
-  dishObjTerms: Array<[number, number]>;
+  /** Usual foods and amounts (SPEC §5.17) plus the picked cuisines' familiar-food bonus (SPEC §5.14), dollars a week. */
+  familiarTerms: Array<[number, number]>;
+  /** The "familiar" stage objective: familiarTerms plus the week's cost, so familiarity is worth only so many dollars of the band. */
+  familiarObjTerms: Array<[number, number]>;
   /** Round-out shortfall columns valued in dollars a week (SPEC §5.15); Balanced default plans only. */
   roundOutTerms: Array<[number, number]>;
   roundOutObjTerms: Array<[number, number]>;
@@ -542,11 +545,21 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     ? foods.filter((f) => !locked.has(f.id) && !p.likedFoods.some((l) => l.foodId === f.id)).map((f) => [y.get(f.id)!, seededUnit(req.seed!, f.id) - 0.5] as [number, number])
     : [];
 
-  // Familiar foods (SPEC §5.14): with cuisines picked, a small bonus per food the picked cuisines' everyday dishes use,
-  // at the form-preference scale, integer model only. A tiebreak toward foods the person knows, inside the cost band:
-  // Kirby builds a grocery list, not a menu, so it never counts or rewards complete dishes.
-  const dishTerms: Array<[number, number]> = [];
-  if (integer && cm) for (const id of cm.familiarFoods) if (y.has(id)) dishTerms.push([y.get(id)!, -FAMILIAR_FOOD_WEIGHT]);
+  // Usual foods and amounts (SPEC §5.17) and familiar foods (SPEC §5.14), one "familiar" stage for everyone: a charge per
+  // food few people eat (integer model only), the picked cuisines' bonus per food their everyday dishes use, and a
+  // charge for each amount above what people usually eat. Dollars a week, traded against the week's cost inside the
+  // cost band. Kirby builds a grocery list, not a menu: it never counts or rewards complete dishes.
+  const familiarTerms: Array<[number, number]> = [];
+  if (integer && cm) for (const id of cm.familiarFoods) if (y.has(id)) familiarTerms.push([y.get(id)!, -FAMILIAR_FOOD_WEIGHT]);
+  const um = usualModel(foods, t, req.dishes, cm?.familiarFoods);
+  if (integer) for (const [id, c] of um.charge) if (y.has(id)) familiarTerms.push([y.get(id)!, c]);
+  for (const f of foods) {
+    const high = um.highG.get(f.id);
+    if (!high) continue;
+    const over = lp.addCol(`over_${f.id}`, 0, Infinity);
+    lp.addRow(`over_${f.id}`, [[x.get(f.id)!, 1], [over, -1]], -Infinity, high);
+    familiarTerms.push([over, OVER_USUAL_PER_G90 / high]);
+  }
 
   // Round-outs (SPEC §5.15, kind 3): Balanced headroom in an ordinary plan only (not "Cheapest week", trade-off modes
   // or matrix builds, which pass their own tolerance). Shortfalls in dollars a week per daily unit, like dish rewards.
@@ -574,12 +587,12 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
 
   // Rewards are in dollars a week (FAMILIAR_FOOD_WEIGHT, ROUND_OUTS); the cost terms are per day.
   const weekCost = costObjTerms.map(([c, v]) => [c, v * 7] as [number, number]);
-  const dishObjTerms: Array<[number, number]> = dishTerms.length ? [...dishTerms, ...weekCost] : [];
+  const familiarObjTerms: Array<[number, number]> = familiarTerms.length ? [...familiarTerms, ...weekCost] : [];
   const roundOutObjTerms: Array<[number, number]> = roundOutTerms.length ? [...roundOutTerms, ...weekCost] : [];
 
   const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
 
-  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, dishTerms, roundOutTerms, roundOutObjTerms, roundOutCols, dishObjTerms, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
+  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, familiarTerms, roundOutTerms, roundOutObjTerms, roundOutCols, familiarObjTerms, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -654,9 +667,10 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   const inserted: Stage[] = [];
   if (b.avoidFormTerms.length) inserted.push({ name: "forms", terms: b.avoidFormTerms, relTol: 0, absTol: 0.01 });
   if (b.varyTerms.length) inserted.push({ name: "variation", terms: b.varyTerms, relTol: 0, absTol: 0.01 });
-  // Familiar foods (SPEC §5.14): after "Change it up", which is asked for this one plan, and before the seeded shuffle,
+  // Usual and familiar foods (SPEC §5.17, §5.14): after "Change it up", which is asked for this one plan, and before the seeded shuffle,
   // which is only a random pick among baskets the real stages found equal. Nutrition, diversity and cost/trip are locked.
-  if (b.dishTerms.length) inserted.push({ name: "familiar", terms: b.dishObjTerms, lockTerms: b.dishTerms, relTol: 0, absTol: 0.01 });
+  // Its amount terms are continuous, so the lock keeps a little slack for later stages (as round-outs do).
+  if (b.familiarTerms.length) inserted.push({ name: "familiar", terms: b.familiarObjTerms, lockTerms: b.familiarTerms, relTol: 0.02, absTol: 0.1 });
   // Round-outs (SPEC §5.15) spend the headroom left after that small tiebreak.
   if (b.roundOutTerms.length) inserted.push({ name: "roundout", terms: b.roundOutObjTerms, lockTerms: b.roundOutTerms, relTol: 0.02, absTol: 0.25 });
   // Seeded variety goes last among these, so it only chooses among baskets the earlier stages found equal.
@@ -667,7 +681,59 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   return stages;
 }
 
+/**
+ * Familiar foods first (SPEC §5.17): solve within the curated pool, widening to uncommon foods and then to every
+ * allowed food when a pool can't meet every target within the budget, or costs more than FAMILIAR_COST_TOLERANCE above
+ * the cheapest the whole food list allows. The cost check compares the minimum cost of each pool, solving only as far
+ * as the cost stage, so the plant-variety and nutrition stages ahead of it count (an LP relaxation misses them: cheap
+ * rare plants make variety cheap). A fixed set (the matrix's quick result) was curated when the matrix was built, so
+ * it is solved as given.
+ */
 export async function plan(req: PlanRequest): Promise<Blueprint> {
+  if (req.fixedSet) return planIn(req, null);
+  const t = req.targets ?? computeTargets(req.profile, req.dri);
+  const cm = cuisineModel(req.profile, req.foods, t, req.dishes);
+  const keep = [...req.profile.likedFoods.map((l) => l.foodId), ...(req.warmStart?.keys() ?? [])];
+  const allowed = allowedFoods(req.profile, req.foods);
+  const pools = curatedPools(allowed, req.dishes, cm?.familiarFoods, keep);
+  const ok = (bp: Blueprint) => bp.status !== "infeasible" && !bp.overBudget && bp.targetsMet >= bp.targetsCounted;
+  const label = (pool: Set<string> | null, i: number) => (pool === null ? "all" : i === 0 ? "familiar" : "uncommon") as Blueprint["pool"];
+  let start = 0;
+  if (pools.length > 1) {
+    const minCost = async (pool: Set<string> | null) => {
+      // Half the time limit: a probe only needs the minimum cost, not a finished plan.
+      const r = await planIn({ ...req, targets: t, stopAfterStage: "cost", ...(req.timeLimitSec ? { timeLimitSec: req.timeLimitSec / 2 } : {}) }, pool);
+      const c = r.stages.find((s) => s.name === "cost")?.objective;
+      return r.status !== "infeasible" && c !== undefined && Number.isFinite(c) ? c : Infinity;
+    };
+    const full = await minCost(null);
+    const tol = familiarCostTolerance(req);
+    start = pools.length - 1;
+    for (const [i, pool] of pools.entries()) {
+      if (!pool) break;
+      const c = await minCost(pool);
+      if (c <= full * (1 + tol) + 0.01) { start = i; break; }
+    }
+  }
+  let bp: Blueprint | null = null;
+  for (let i = start; i < pools.length; i++) {
+    bp = await planIn({ ...req, targets: t }, pools[i]!);
+    if (ok(bp)) return { ...bp, pool: label(pools[i]!, i) };
+  }
+  return { ...bp!, pool: "all" };
+}
+
+/**
+ * How much more a week of familiar foods may cost than the cheapest week the whole food list allows (SPEC §5.17):
+ * a little for "Cheapest week" (and tight explicit tolerances), more for the Balanced default.
+ */
+export const FAMILIAR_COST_TOLERANCE = { balanced: 0.15, cheapest: 0.05 } as const;
+function familiarCostTolerance(req: PlanRequest): number {
+  const tight = req.budgetTolerance !== undefined ? req.budgetTolerance <= 0.05 : req.profile.budgetMode === "cheapest";
+  return tight ? FAMILIAR_COST_TOLERANCE.cheapest : FAMILIAR_COST_TOLERANCE.balanced;
+}
+
+async function planIn(req: PlanRequest, pool: Set<string> | null): Promise<Blueprint> {
   const t0 = performance.now();
   const highs = await loadHighs();
   const t = req.targets ?? computeTargets(req.profile, req.dri);
@@ -677,6 +743,7 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
     const keep = new Set([...req.neighbourhood, ...req.profile.likedFoods.filter((l) => l.locked).map((l) => l.foodId)]);
     foods = foods.filter((f) => keep.has(f.id));
   }
+  if (pool) foods = foods.filter((f) => pool.has(f.id) || req.profile.likedFoods.some((l) => l.locked && l.foodId === f.id));
   const prices = priceTable(foods, req.userPrices);
   if (!foods.length) return emptyBlueprint(req, t, t0);
   // From the whole food list, so the quick result and the refined one reserve the same pantry sodium.
@@ -709,7 +776,9 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
   const limit = req.timeLimitSec ?? 4;
   try {
     model.options.set({ output_flag: false, mip_rel_gap: 0.01, presolve: "on" });
-    const stages = stagesFor(b, t, req);
+    const all = stagesFor(b, t, req);
+    const stop = req.stopAfterStage ? all.findIndex((s) => s.name === req.stopAfterStage) : -1;
+    const stages = stop >= 0 ? all.slice(0, stop + 1) : all;
     let last: Float64Array | null = null;
     if (req.warmStart && b.integer) {
       const idx: number[] = [];

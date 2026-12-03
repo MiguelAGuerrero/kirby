@@ -1,0 +1,27 @@
+{
+  "page": "https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?BeginYear=2017",
+  "retrievedAt": "2026-12-03",
+  "filter": "Day 1 and day 2 individual foods (DR1IFF_J, DR2IFF_J), demographics (DEMO_J) and FNDDS 2017-2018 ingredients; only per-food summaries for the families in data/survey-map.yaml are kept (data/canonical/usual.json)",
+  "files": [
+    {
+      "name": "DR1IFF_J.xpt",
+      "url": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/DR1IFF_J.xpt",
+      "sha256": "sha256:dc0d7a563f393bd368e23b524fbfd6f98a960f3932bfa8931ca35e6dbb0b6d4f"
+    },
+    {
+      "name": "DR2IFF_J.xpt",
+      "url": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/DR2IFF_J.xpt",
+      "sha256": "sha256:805af3e91647dc4e62aff5b3758cfb94802123f443ca6bc0e0cb2ead93e5f895"
+    },
+    {
+      "name": "DEMO_J.xpt",
+      "url": "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/DEMO_J.xpt",
+      "sha256": "sha256:c0b46e0345ea19404928656277c8b0d10b0cca348a9b2fe4fc3c67e8b7ee73ec"
+    },
+    {
+      "name": "fndds-ingredients.xlsx",
+      "url": "https://www.ars.usda.gov/ARSUserFiles/80400530/apps/2017-2018%20FNDDS%20At%20A%20Glance%20-%20FNDDS%20Ingredients.xlsx",
+      "sha256": "sha256:e1a55b8a2d431f4bb52ce6e41bb9730337fa55d0cf25773fe8a6fb35e6d2b91a"
+    }
+  ]
+}

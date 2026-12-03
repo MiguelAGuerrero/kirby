@@ -37,9 +37,8 @@ export interface CuisineModel {
 export function cuisineModel(profile: Profile, foods: Food[], t: Targets, data: PlanDishes | undefined): CuisineModel | null {
   const cuisines = profile.cuisines ?? [];
   if (!cuisines.length || !data) return null;
-  const eligible = eligibleDishes(data.dishes, profile, foods, { pantry: data.pantry }).filter((e) => e.selected && e.dish.kind === "dish");
-  const familiarFoods = new Set<string>();
-  for (const e of eligible) for (const r of e.roles) for (const s of r.slots) for (const id of s) familiarFoods.add(id);
+  const eligible = selectedDishes(profile, foods, data);
+  const familiarFoods = foodsIn(eligible);
   const sodium = t.nutrients.find((n) => n.nutrient === ("sodium_mg" satisfies NutrientId));
   let reserve: PantryReserve | null = null;
   if (sodium?.max !== undefined && !sodium.supplementOverUl && eligible.length) {
@@ -49,6 +48,25 @@ export function cuisineModel(profile: Profile, foods: Food[], t: Targets, data: 
     if (r.sodiumMgPerWeek > 0) reserve = r;
   }
   return { familiarFoods, reserve };
+}
+
+const selectedDishes = (profile: Profile, foods: Food[], data: PlanDishes) =>
+  eligibleDishes(data.dishes, profile, foods, { pantry: data.pantry }).filter((e) => e.selected && e.dish.kind === "dish");
+const foodsIn = (eligible: ReturnType<typeof selectedDishes>) => {
+  const out = new Set<string>();
+  for (const e of eligible) for (const r of e.roles) for (const s of r.slots) for (const id of s) out.add(id);
+  return out;
+};
+
+/**
+ * Foods the picked cuisines' everyday dishes use (the familiar-food set of `cuisineModel`), with how many of those
+ * dishes use each; empty for "Anything".
+ */
+export function familiarFoodCounts(profile: Profile, foods: Food[], data: PlanDishes | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!(profile.cuisines ?? []).length || !data) return out;
+  for (const e of selectedDishes(profile, foods, data)) for (const id of foodsIn([e])) out.set(id, (out.get(id) ?? 0) + 1);
+  return out;
 }
 
 /** Matrix step 1 (SPEC §5.8): staples of the selected cuisines (hidden dishes left out); the caller filters by allowed foods. */

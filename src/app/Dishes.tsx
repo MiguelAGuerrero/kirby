@@ -6,23 +6,19 @@
 import { useMemo, useState } from "react";
 import type { CuisineId } from "../data/schema";
 import { Icon, Sheet } from "../components/visuals";
-import { priceTable } from "../engine/optimize";
 import type { DishMatches, MatchedDish } from "../engine/dishes";
-import { activePrices } from "../store/persist";
 import { useKirby } from "../store/store";
-import { addCostLabel, dishesForFood, dishNamesSummary, dishPantryLines, dishRoleLines, foodShortName, kitFor, MAX_DISHES_SHOWN, nearMissGroups, pantryNameFor, priceRange, weekDishes, type DishInputs } from "./dishes";
+import { dishesForFood, dishNamesSummary, dishPantryLines, dishRoleLines, foodShortName, kitFor, MAX_DISHES_SHOWN, pantryNameFor, priceRange, weekDishes, type DishInputs } from "./dishes";
 
 /** The week's dish matches (null without dish data or a plan). */
 export function useWeekDishes(): DishMatches | null {
   const data = useKirby((s) => s.data);
   const profile = useKirby((s) => s.profile);
   const bp = useKirby((s) => s.blueprint);
-  const userPrices = useKirby((s) => s.userPrices);
   return useMemo(() => {
     if (!data?.dishes || !profile || !bp) return null;
-    const prices = priceTable(data.foods, activePrices(userPrices));
-    return matchDishesSafe(() => ({ dishes: data.dishes, foods: data.foods, profile, items: bp.items, prices }));
-  }, [data, profile, bp, userPrices]);
+    return matchDishesSafe(() => ({ dishes: data.dishes, foods: data.foods, profile, items: bp.items }));
+  }, [data, profile, bp]);
 }
 
 function matchDishesSafe(inputs: () => DishInputs): DishMatches | null {
@@ -46,11 +42,10 @@ export function DishesCard() {
   const [open, setOpen] = useState(false);
   if (!matches) return null;
   const shown = matches.complete.slice(0, MAX_DISHES_SHOWN);
-  const groups = nearMissGroups(matches.nearMisses, 1);
-  if (!shown.length && !groups.length) return null;
+  if (!shown.length) return null;
   const count = Math.min(matches.complete.length, MAX_DISHES_SHOWN);
-  const title = shown.length ? `${count}${matches.complete.length > MAX_DISHES_SHOWN ? "+" : ""} dish${count === 1 ? "" : "es"} you can make` : "Dishes you can make";
-  const sub = shown.length ? dishNamesSummary(shown.map((m) => m.displayName)) : `One food away: ${dishNamesSummary(groups[0]!.dishes, 2)}`;
+  const title = `${count}${matches.complete.length > MAX_DISHES_SHOWN ? "+" : ""} dish${count === 1 ? "" : "es"} you can make`;
+  const sub = dishNamesSummary(shown.map((m) => m.displayName));
   return (
     <>
       <button type="button" className="dish-card" onClick={() => setOpen(true)} aria-label={`${title}: ${sub}. See dishes`}>
@@ -77,11 +72,9 @@ export function DishesSheet({ matches, onClose }: { matches: DishMatches; onClos
   const cuisineLabel = useMemo(() => new Map<CuisineId, string>((data.dishes?.cuisines ?? []).map((c) => [c.id, c.label])), [data]);
   const shown = matches.complete.slice(0, MAX_DISHES_SHOWN);
   const more = matches.complete.length - shown.length;
-  const groups = nearMissGroups(matches.nearMisses);
   const busy = s.status === "planning" || s.status === "refining";
   const anyStyled = shown.some((m) => m.styled);
 
-  const addFood = (foodId: string) => s.updateProfile({ likedFoods: [...p.likedFoods.filter((l) => l.foodId !== foodId), { foodId, locked: true }] });
   const hide = (id: string) => s.updateProfile({ hiddenDishIds: [...new Set([...(p.hiddenDishIds ?? []), id])] });
 
   return (
@@ -96,22 +89,6 @@ export function DishesSheet({ matches, onClose }: { matches: DishMatches; onClos
           </ul>
         )}
         {more > 0 && <span className="xsmall muted">And {more} more from the same groceries.</span>}
-
-        {groups.length > 0 && (
-          <section className="stack" style={{ gap: 8 }} aria-label="One food away">
-            <h3 className="eyebrow muted">One food away</h3>
-            {groups.map((g) => {
-              const name = foodName(g.foodId);
-              return (
-                <div key={g.foodId} className="near-row">
-                  <span className="small" style={{ flex: 1, lineHeight: 1.4 }}>Add <b>{name.toLowerCase()}</b> ({addCostLabel(g.costPerWeek)}) to also make: {dishNamesSummary(g.dishes, 3)}</span>
-                  <button type="button" className="btn" style={{ fontSize: 13, flex: "none" }} disabled={busy} aria-label={`Add ${name} to your week`} onClick={() => addFood(g.foodId)}>Add</button>
-                </div>
-              );
-            })}
-            <span className="xsmall muted">Adding locks the food into your week and re-balances it. Undo on the Week tab takes it back.</span>
-          </section>
-        )}
 
         {matches.sides.length > 0 && (
           <p className="small" style={{ color: "var(--text-2)" }}><span style={{ fontWeight: 600 }}>Sides and snacks too:</span> {matches.sides.slice(0, 4).map((m) => m.displayName).join(", ")}</p>

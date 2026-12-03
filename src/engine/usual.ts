@@ -11,7 +11,7 @@
  *    2,000 kcal, scaled to the basket's energy), so targets are met by more familiar foods in ordinary amounts rather than
  *    a lot of one.
  */
-import type { DishesFile, Food } from "../data/schema";
+import type { DishesFile, EatingPattern, Food } from "../data/schema";
 import type { Targets } from "./types";
 
 /** Reach (share of adults eating a food on one of two days) at or above which a food is everyday: no charge. */
@@ -30,6 +30,13 @@ export const DISH_VOUCH = 2;
 /** Dollars a week for an amount one full "usual high" (g90) above the usual high. */
 export const OVER_USUAL_PER_G90 = 4;
 
+/**
+ * Food groups that stand in for meat. For a vegetarian, vegan or pescatarian person these foods (tofu, lentils, beans,
+ * soy milk, fish) are everyday protein even though few US adults overall eat them, so any of them that isn't rare
+ * counts as common. A food neither the survey nor traditional dishes support (edamame) stays rare.
+ */
+export const STAND_IN_GROUPS: readonly Food["group"][] = ["legume", "protein"];
+
 export type UsualTier = keyof typeof USUAL_CHARGE;
 
 /** How many everyday dishes (not sides or snacks) use each food, across every cuisine. */
@@ -43,14 +50,17 @@ export function dishUseCounts(dishes: Pick<DishesFile, "dishes"> | undefined): M
   return n;
 }
 
-/** Everyday, common, uncommon or rare (SPEC §5.17). Without survey data a food counts as common. */
-export function usualTier(f: Food, dishUses: ReadonlyMap<string, number>): UsualTier {
+/**
+ * Everyday, common, uncommon or rare (SPEC §5.17), for a person with eating pattern `pattern` (omnivore when absent).
+ * Without survey data a food counts as common.
+ */
+export function usualTier(f: Food, dishUses: ReadonlyMap<string, number>, pattern: EatingPattern = "omnivore"): UsualTier {
   const reach = f.usual?.reach;
   if (reach === undefined) return "common";
   if (reach >= EVERYDAY_REACH) return "everyday";
   if (reach >= COMMON_REACH) return "common";
-  if (reach >= RARE_REACH || (dishUses.get(f.id) ?? 0) >= DISH_VOUCH) return "uncommon";
-  return "rare";
+  if (reach < RARE_REACH && (dishUses.get(f.id) ?? 0) < DISH_VOUCH) return "rare";
+  return pattern !== "omnivore" && STAND_IN_GROUPS.includes(f.group) ? "common" : "uncommon";
 }
 
 /** The usual high amount, edible grams a day, for a basket supplying `kcal` a day. */
@@ -65,13 +75,13 @@ export interface UsualModel {
   highG: Map<string, number>;
 }
 
-export function usualModel(foods: Food[], t: Pick<Targets, "kcalBasket">, dishes: Pick<DishesFile, "dishes"> | undefined, familiar?: ReadonlySet<string>): UsualModel {
+export function usualModel(foods: Food[], t: Pick<Targets, "kcalBasket">, dishes: Pick<DishesFile, "dishes"> | undefined, familiar?: ReadonlySet<string>, pattern?: EatingPattern): UsualModel {
   const uses = dishUseCounts(dishes);
   const charge = new Map<string, number>();
   const highG = new Map<string, number>();
   for (const f of foods) {
     // No survey data (test fixtures, a food added before the survey script is re-run): nothing to go on, no charge.
-    const c = familiar?.has(f.id) || !f.usual ? 0 : USUAL_CHARGE[usualTier(f, uses)];
+    const c = familiar?.has(f.id) || !f.usual ? 0 : USUAL_CHARGE[usualTier(f, uses, pattern)];
     if (c > 0) charge.set(f.id, c);
     const h = usualHighG(f, t.kcalBasket);
     if (h !== null) highG.set(f.id, h);
@@ -79,28 +89,36 @@ export function usualModel(foods: Food[], t: Pick<Targets, "kcalBasket">, dishes
   return { charge, highG };
 }
 
+export interface CandidatePool {
+  /** Food ids the solve may use; null for every allowed food. */
+  ids: Set<string> | null;
+  /** What the pool holds: everyday and common foods, uncommon ones too, or everything (rare foods too). */
+  label: "familiar" | "uncommon" | "all";
+}
+
 /**
  * The candidate pools a solve tries in turn (SPEC §5.17): the curated set first (everyday and common foods, foods the
  * picked cuisines use, and `keep`: liked foods and the quick result's foods), then uncommon foods added, then every
- * allowed food. The solve widens only when a pool can't meet every target within the budget. Pools that add nothing
- * are skipped; the last entry is always null (no restriction).
+ * allowed food. Cost alone widens only between the curated pools (labels "familiar" and "uncommon"); rare foods (label
+ * "all") come in only when no curated pool can meet every target within the budget. Pools that add nothing are
+ * skipped; the last pool is always every allowed food (`ids: null`), labelled "uncommon" when no rare food is left out.
  */
-export function curatedPools(allowed: Food[], dishes: Pick<DishesFile, "dishes"> | undefined, familiar: ReadonlySet<string> = new Set(), keep: Iterable<string> = []): Array<Set<string> | null> {
+export function curatedPools(allowed: Food[], dishes: Pick<DishesFile, "dishes"> | undefined, familiar: ReadonlySet<string> = new Set(), keep: Iterable<string> = [], pattern?: EatingPattern): CandidatePool[] {
   const uses = dishUseCounts(dishes);
   const base = new Set(keep);
   for (const id of familiar) base.add(id);
   const a = new Set(base), b = new Set(base);
   for (const f of allowed) {
-    const tier = usualTier(f, uses);
+    const tier = usualTier(f, uses, pattern);
     if (tier === "everyday" || tier === "common") a.add(f.id);
     if (tier !== "rare") b.add(f.id);
   }
   const ids = allowed.map((f) => f.id);
   const size = (s: Set<string>) => ids.filter((id) => s.has(id)).length;
-  const out: Array<Set<string> | null> = [];
-  if (size(a) < ids.length) out.push(a);
-  if (size(b) < ids.length && size(b) > size(a)) out.push(b);
-  out.push(null);
+  const out: CandidatePool[] = [];
+  if (size(a) < ids.length) out.push({ ids: a, label: "familiar" });
+  if (size(b) < ids.length && size(b) > size(a)) out.push({ ids: b, label: "uncommon" });
+  out.push({ ids: null, label: size(b) < ids.length ? "all" : size(a) < ids.length ? "uncommon" : "familiar" });
   return out;
 }
 
@@ -112,13 +130,13 @@ export type MealSlot = "breakfast" | "meals" | "snacks";
  * of the pool, not the plan: the solve picks amounts, and price and nutrition decide what makes it in.
  * `familiar`: food id → number of the picked cuisines' dishes using it (`familiarFoodCounts`).
  */
-export function usualPreview(allowed: Food[], dishes: Pick<DishesFile, "dishes"> | undefined, familiar: ReadonlyMap<string, number> = new Map(), perSlot = 6): Record<MealSlot, Food[]> {
+export function usualPreview(allowed: Food[], dishes: Pick<DishesFile, "dishes"> | undefined, familiar: ReadonlyMap<string, number> = new Map(), perSlot = 6, pattern?: EatingPattern): Record<MealSlot, Food[]> {
   const uses = dishUseCounts(dishes);
   const rank = (f: Food) => (familiar.has(f.id) ? 1000 * familiar.get(f.id)! : 0) + (f.usual?.reach ?? 0);
   // Seasoning-like foods (salt, oil, butter, garlic) are on nearly every list and say little about it.
   const pool = allowed
     .filter((f) => f.group !== "fat-oil" && f.group !== "other" && f.id !== "garlic")
-    .filter((f) => familiar.has(f.id) || ["everyday", "common"].includes(usualTier(f, uses)))
+    .filter((f) => familiar.has(f.id) || ["everyday", "common"].includes(usualTier(f, uses, pattern)))
     .sort((a, b) => rank(b) - rank(a) || a.id.localeCompare(b.id));
   const out: Record<MealSlot, Food[]> = { breakfast: [], meals: [], snacks: [] };
   for (const f of pool) {

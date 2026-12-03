@@ -73,7 +73,7 @@ const SLOT_LABEL: Record<MealSlot, string> = { breakfast: "Breakfast", meals: "L
  */
 export function ListPreview({ profile, foods, dishes }: { profile: Profile; foods: Food[]; dishes: DishesFile | null | undefined }) {
   const preview = useMemo(() => {
-    const p = usualPreview(allowedFoods(profile, foods), dishes ?? undefined, familiarFoodCounts(profile, foods, dishes ?? undefined), 8);
+    const p = usualPreview(allowedFoods(profile, foods), dishes ?? undefined, familiarFoodCounts(profile, foods, dishes ?? undefined), 8, profile.eatingPattern);
     // One name per grocery item (three kinds of mushrooms read as one).
     const names = (fs: Food[]) => [...new Set(fs.map((f) => shortName(f.name)))].slice(0, 6);
     return (Object.keys(SLOT_LABEL) as MealSlot[]).map((slot) => ({ slot, names: names(p[slot]) })).filter((r) => r.names.length);

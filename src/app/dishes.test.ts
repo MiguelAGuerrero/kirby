@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DishesFileZ, FoodsFileZ, type DishesFile, type Food } from "../data/schema";
-import type { NearMiss } from "../engine/dishes";
 import { defaultProfile } from "../engine/targets";
-import { addCostLabel, dishesForFood, dishNamesSummary, dishPantryLines, dishRoleLines, foodShortName, kitFor, kitShareText, MAX_NEAR_MISS_GROUPS, nearMissGroups, pantryNameFor, pantryReserveFor, priceRange, roleLabel, weekDishes } from "./dishes";
+import { dishesForFood, dishNamesSummary, dishPantryLines, dishRoleLines, foodShortName, kitFor, kitShareText, pantryNameFor, pantryReserveFor, priceRange, roleLabel, weekDishes } from "./dishes";
 
 const hasData = existsSync("public/data/foods.v1.json") && existsSync("public/data/dishes.v1.json");
 const foods: Food[] = hasData ? FoodsFileZ.parse(JSON.parse(readFileSync("public/data/foods.v1.json", "utf8"))).foods : [];
@@ -24,19 +23,9 @@ describe("pure formatting", () => {
   it("labels roles, costs and price ranges", () => {
     expect(roleLabel("aromatics")).toBe("Aromatics");
     expect(roleLabel("main-veg")).toBe("Main veg");
-    expect(addCostLabel(0)).toBe("no extra cost");
-    expect(addCostLabel(0.4)).toBe("~$0.40/week");
     expect(priceRange({ lo: 2, hi: 4 })).toBe("$2–$4");
     expect(priceRange({ lo: 1.5, hi: 4 })).toBe("$1.50–$4");
     expect(priceRange({ lo: 3, hi: 3 })).toBe("$3");
-  });
-
-  it("groups near misses by the food that completes them, most dishes first", () => {
-    const nm = (id: string, name: string, foodId: string, cost: number) => ({ id, displayName: name, fillWith: { foodId, costPerWeek: cost, unlocks: 1 } }) as unknown as NearMiss;
-    const groups = nearMissGroups([nm("a", "Chili", "onions", 0.4), nm("b", "Dal", "onions", 0.4), nm("c", "Pasta", "garlic", 0.1), nm("d", "Soup", "carrots", 0.2), nm("e", "Stew", "potatoes", 0.3)]);
-    expect(groups.length).toBe(MAX_NEAR_MISS_GROUPS);
-    expect(groups[0]).toMatchObject({ foodId: "onions", dishes: ["Chili", "Dal"] });
-    expect(groups.slice(1).map((g) => g.foodId)).toEqual(["garlic", "carrots"]); // then cheapest first
   });
 });
 
@@ -70,12 +59,7 @@ describe.runIf(hasData)("with the shipped dish data", () => {
     expect(dishPantryLines(owned.complete.find((d) => d.id === "am-chili")!, pantryNameFor(data, defaultProfile())).find((x) => x.id === "cumin-ground")!.owned).toBe(true);
   });
 
-  it("offers near misses and drops hidden dishes", () => {
-    const noOnion = chili.filter((i) => i.foodId !== "onions");
-    const m = weekDishes({ dishes: data, foods, profile: defaultProfile(), items: noOnion })!;
-    expect(m.complete.some((d) => d.id === "am-chili")).toBe(false);
-    const g = nearMissGroups(m.nearMisses, 50).find((x) => x.dishIds.includes("am-chili"));
-    expect(g?.foodId).toBe("onions");
+  it("drops hidden dishes", () => {
     const hidden = weekDishes({ dishes: data, foods, profile: defaultProfile({ hiddenDishIds: ["am-chili"] }), items: chili })!;
     expect(hidden.complete.some((d) => d.id === "am-chili")).toBe(false);
   });

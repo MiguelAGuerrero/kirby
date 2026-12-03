@@ -29,6 +29,15 @@ describe("tiers", () => {
     expect(usualTier(withUsual(fx("eggs"), 0.001), uses)).toBe("rare");
     expect(usualTier(fx("eggs"), uses)).toBe("common"); // no survey data
   });
+  it("counts meat stand-ins (legumes, fish) as common for people who leave out meat, unless rare", () => {
+    const uses = new Map<string, number>();
+    const tofu = withUsual(fx("tofu-firm"), 0.01);
+    expect(usualTier(tofu, uses)).toBe("uncommon");
+    expect(usualTier(tofu, uses, "omnivore")).toBe("uncommon");
+    for (const p of ["vegetarian", "vegan", "pescatarian"] as const) expect(usualTier(tofu, uses, p)).toBe("common");
+    expect(usualTier(withUsual(fx("tofu-firm"), 0.001), uses, "vegan")).toBe("rare");
+    expect(usualTier(withUsual(fx("oats"), 0.01), uses, "vegan")).toBe("uncommon"); // not a stand-in
+  });
   it("traditional dishes vouch only for foods the survey barely sees", () => {
     const uses = dishUseCounts({ dishes: [dish("a", ["tofu-firm", "oats"]), dish("b", ["tofu-firm"]), dish("c", ["oats"], "side"), dish("d", ["oats"], "snack")] });
     expect(uses.get("tofu-firm")).toBe(2);
@@ -53,34 +62,43 @@ describe("curated pools", () => {
   const foods = [withUsual(fx("eggs"), 0.4), withUsual(fx("lentils-dry"), 0.05), withUsual(fx("tofu-firm"), 0.01), withUsual(fx("sardines-canned"), 0.002)];
   it("tries everyday and common foods, then adds uncommon ones, then everything", () => {
     const [a, b, all] = curatedPools(foods, undefined);
-    expect([...a!].sort()).toEqual(["eggs", "lentils-dry"]);
-    expect([...b!].sort()).toEqual(["eggs", "lentils-dry", "tofu-firm"]);
-    expect(all).toBeNull();
+    expect(a!.label).toBe("familiar");
+    expect([...a!.ids!].sort()).toEqual(["eggs", "lentils-dry"]);
+    expect(b!.label).toBe("uncommon");
+    expect([...b!.ids!].sort()).toEqual(["eggs", "lentils-dry", "tofu-firm"]);
+    expect(all).toEqual({ ids: null, label: "all" });
+    // Vegan: tofu stands in for meat, so it is in the first pool.
+    expect([...curatedPools(foods, undefined, new Set(), [], "vegan")[0]!.ids!].sort()).toEqual(["eggs", "lentils-dry", "tofu-firm"]);
   });
   it("always includes the picked cuisines' foods and kept (liked) foods", () => {
     const [a] = curatedPools([...foods, withUsual(fx("oats"), 0)], undefined, new Set(["sardines-canned"]), ["tofu-firm"]);
-    expect([...a!].sort()).toEqual(["eggs", "lentils-dry", "sardines-canned", "tofu-firm"]);
+    expect([...a!.ids!].sort()).toEqual(["eggs", "lentils-dry", "sardines-canned", "tofu-firm"]);
     // When those leave nothing out, there is nothing to curate.
-    expect(curatedPools(foods, undefined, new Set(["sardines-canned"]), ["tofu-firm"])).toEqual([null]);
+    expect(curatedPools(foods, undefined, new Set(["sardines-canned"]), ["tofu-firm"])).toEqual([{ ids: null, label: "familiar" }]);
   });
-  it("skips pools that add nothing", () => {
-    expect(curatedPools(foods.slice(0, 2), undefined)).toEqual([null]);
-    expect(curatedPools(foods.slice(0, 3), undefined)).toHaveLength(2);
+  it("skips pools that add nothing, and labels the whole list by what it adds", () => {
+    expect(curatedPools(foods.slice(0, 2), undefined)).toEqual([{ ids: null, label: "familiar" }]);
+    // No rare food: the whole list is the uncommon pool, so cost can still widen to it.
+    expect(curatedPools(foods.slice(0, 3), undefined).map((p) => p.label)).toEqual(["familiar", "uncommon"]);
   });
 });
 
 describe("plans start from familiar foods (fixture)", () => {
-  // The cheap, nutrient-dense fixture foods are made rare, so the familiar pool costs more.
-  const rare = new Set(["sardines-canned", "sunflower-seeds", "tofu-firm", "lentils-dry", "soy-milk-fortified", "black-beans-dry"]);
-  const foods = FIXTURE_FOODS.map((f) => withUsual(f, rare.has(f.id) ? 0.001 : 0.3));
+  // The cheap, nutrient-dense fixture foods are made uncommon or rare, so the familiar pool costs more.
+  const rare = new Set(["sardines-canned", "sunflower-seeds"]);
+  const uncommon = new Set(["tofu-firm", "lentils-dry", "soy-milk-fortified", "black-beans-dry"]);
+  const foods = FIXTURE_FOODS.map((f) => withUsual(f, rare.has(f.id) ? 0.001 : uncommon.has(f.id) ? 0.01 : 0.3));
   const profile = defaultProfile({ ageYears: 35, sex: "female", heightCm: 165, weightKg: 62, activity: "light", budget: { amount: 90, period: "weekly" } });
   const opts = { foods, dri: FIXTURE_DRI, minDistinct: 12, workLimit: { nodes: 2, backstopSec: 60 } } as const;
 
-  it("Balanced uses only familiar foods when they cost little more", async () => {
-    const bp = await plan({ ...opts, profile });
-    expect(bp.targetsMet).toBe(bp.targetsCounted);
-    if (bp.pool === "familiar") expect(bp.items.filter((i) => rare.has(i.foodId))).toEqual([]);
-    else expect(bp.pool).toBe("all"); // the familiar week cost too much more: widening is the soft part
+  it("cost alone never brings in rare foods, in Balanced or Cheapest", async () => {
+    for (const budgetMode of ["balanced", "cheapest"] as const) {
+      const bp = await plan({ ...opts, profile: { ...profile, budgetMode } });
+      expect(bp.targetsMet).toBe(bp.targetsCounted);
+      expect(bp.pool).not.toBe("all");
+      expect(bp.items.filter((i) => rare.has(i.foodId))).toEqual([]);
+      if (bp.pool === "familiar") expect(bp.items.filter((i) => uncommon.has(i.foodId))).toEqual([]);
+    }
   });
   it("widens when the familiar foods can't meet the budget", async () => {
     const bp = await plan({ ...opts, profile: { ...profile, budget: { amount: 1, period: "weekly" } } });
@@ -119,7 +137,7 @@ describe("preview", () => {
 const realFoods = "public/data/foods.v1.json";
 describe.runIf(existsSync(realFoods))("real data", () => {
   const foods = FoodsFileZ.parse(JSON.parse(readFileSync(realFoods, "utf8"))).foods;
-  const tier = (id: string) => usualTier(foods.find((f) => f.id === id)!, dishUseCounts(undefined));
+  const tier = (id: string, p?: "vegan") => usualTier(foods.find((f) => f.id === id)!, dishUseCounts(undefined), p);
   it("every food has survey reach and usual amounts", () => {
     for (const f of foods) {
       expect(f.usual, f.id).toBeDefined();
@@ -129,6 +147,8 @@ describe.runIf(existsSync(realFoods))("real data", () => {
     expect(tier("milk-1pct")).toBe("everyday");
     expect(tier("chia-seeds")).toBe("rare");
     expect(tier("tempeh")).toBe("rare");
+    expect(tier("tofu-firm", "vegan")).toBe("common");
+    expect(tier("lentils-dry", "vegan")).toBe("common");
   });
   it("an ordinary omnivore week uses no rare foods", async () => {
     const ref = ReferenceFileZ.parse(JSON.parse(readFileSync("public/data/reference.v1.json", "utf8")));

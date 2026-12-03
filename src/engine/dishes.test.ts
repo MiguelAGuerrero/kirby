@@ -98,26 +98,10 @@ describe.runIf(hasData)("matchDishes", () => {
     expect(ids(matchDishes(tacoBasket, dishes, { profile: P(), foods, servingsPerWeek: 4 }).complete)).not.toContain("mx-tacos");
   });
 
-  it("reports near misses with the cheapest food that completes them and how many dishes it unlocks", () => {
-    const m = matchDishes([at("corn-tortillas"), at("black-beans-canned")], dishes, { profile: P(), foods });
-    const tacos = m.nearMisses.find((d) => d.id === "mx-tacos")!;
-    expect(tacos.missingRole).toBe("crunch");
-    expect(tacos.options.map((o) => o.foodId).sort()).toEqual(["cabbage", "romaine"]);
-    const cheapest = [...tacos.options].sort((a, b) => a.costPerWeek - b.costPerWeek)[0]!;
-    expect(tacos.fillWith.foodId).toBe(cheapest.foodId);
-    expect(tacos.fillWith.unlocks).toBeGreaterThanOrEqual(1);
-    // Every near miss has exactly one required role unfilled.
-    for (const n of m.nearMisses) expect(n.roles.filter((r) => !r.optional && !r.filled)).toHaveLength(1);
-    // Prices passed in are used.
-    const pricey = matchDishes([at("corn-tortillas"), at("black-beans-canned")], dishes, { profile: P(), foods, prices: new Map([["cabbage", { perGram: 1 }], ["romaine", { perGram: 0.001 }]]) });
-    expect(pricey.nearMisses.find((d) => d.id === "mx-tacos")!.fillWith.foodId).toBe("romaine");
-  });
-
   it("never counts sides or snacks as complete dishes", () => {
     const m = matchDishes([at("greek-yogurt-nonfat"), at("cucumber"), at("edamame-frozen"), at("salt-iodized")], dishes, { profile: P(), foods });
     expect(ids(m.complete)).not.toContain("sa-raita");
     expect(ids(m.sides)).toEqual(expect.arrayContaining(["sa-raita", "jk-edamame"]));
-    expect(m.nearMisses.every((n) => n.kind === "dish")).toBe(true);
   });
 
   it('names stand-ins "-style" (§8.3)', () => {

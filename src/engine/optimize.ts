@@ -551,7 +551,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   // cost band. Kirby builds a grocery list, not a menu: it never counts or rewards complete dishes.
   const familiarTerms: Array<[number, number]> = [];
   if (integer && cm) for (const id of cm.familiarFoods) if (y.has(id)) familiarTerms.push([y.get(id)!, -FAMILIAR_FOOD_WEIGHT]);
-  const um = usualModel(foods, t, req.dishes, cm?.familiarFoods);
+  const um = usualModel(foods, t, req.dishes, cm?.familiarFoods, req.profile.eatingPattern);
   if (integer) for (const [id, c] of um.charge) if (y.has(id)) familiarTerms.push([y.get(id)!, c]);
   for (const f of foods) {
     const high = um.highG.get(f.id);
@@ -682,12 +682,13 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
 }
 
 /**
- * Familiar foods first (SPEC §5.17): solve within the curated pool, widening to uncommon foods and then to every
- * allowed food when a pool can't meet every target within the budget, or costs more than FAMILIAR_COST_TOLERANCE above
- * the cheapest the whole food list allows. The cost check compares the minimum cost of each pool, solving only as far
- * as the cost stage, so the plant-variety and nutrition stages ahead of it count (an LP relaxation misses them: cheap
- * rare plants make variety cheap). A fixed set (the matrix's quick result) was curated when the matrix was built, so
- * it is solved as given.
+ * Familiar foods first (SPEC §5.17): solve within the curated pool (everyday and common foods), widening to uncommon
+ * foods when the curated week costs more than FAMILIAR_COST_TOLERANCE above the uncommon one, and to every allowed food
+ * only when no curated pool can meet every target within the budget. Cost alone never brings in rare foods: even the
+ * cheapest week stays culinarily sensible. The cost check compares each curated pool's minimum cost, solving only as
+ * far as the cost stage, so the plant-variety and nutrition stages ahead of it count (an LP relaxation misses them:
+ * cheap rare plants make variety cheap). A fixed set (the matrix's quick result) was curated when the matrix was built,
+ * so it is solved as given.
  */
 export async function plan(req: PlanRequest): Promise<Blueprint> {
   if (req.fixedSet) return planIn(req, null);
@@ -695,36 +696,30 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
   const cm = cuisineModel(req.profile, req.foods, t, req.dishes);
   const keep = [...req.profile.likedFoods.map((l) => l.foodId), ...(req.warmStart?.keys() ?? [])];
   const allowed = allowedFoods(req.profile, req.foods);
-  const pools = curatedPools(allowed, req.dishes, cm?.familiarFoods, keep);
+  const pools = curatedPools(allowed, req.dishes, cm?.familiarFoods, keep, req.profile.eatingPattern);
   const ok = (bp: Blueprint) => bp.status !== "infeasible" && !bp.overBudget && bp.targetsMet >= bp.targetsCounted;
-  const label = (pool: Set<string> | null, i: number) => (pool === null ? "all" : i === 0 ? "familiar" : "uncommon") as Blueprint["pool"];
   let start = 0;
-  if (pools.length > 1) {
-    const minCost = async (pool: Set<string> | null) => {
+  const [familiar, uncommon] = pools;
+  if (familiar?.label === "familiar" && uncommon?.label === "uncommon") {
+    const minCost = async (ids: Set<string> | null) => {
       // Half the time limit: a probe only needs the minimum cost, not a finished plan.
-      const r = await planIn({ ...req, targets: t, stopAfterStage: "cost", ...(req.timeLimitSec ? { timeLimitSec: req.timeLimitSec / 2 } : {}) }, pool);
+      const r = await planIn({ ...req, targets: t, stopAfterStage: "cost", ...(req.timeLimitSec ? { timeLimitSec: req.timeLimitSec / 2 } : {}) }, ids);
       const c = r.stages.find((s) => s.name === "cost")?.objective;
       return r.status !== "infeasible" && c !== undefined && Number.isFinite(c) ? c : Infinity;
     };
-    const full = await minCost(null);
-    const tol = familiarCostTolerance(req);
-    start = pools.length - 1;
-    for (const [i, pool] of pools.entries()) {
-      if (!pool) break;
-      const c = await minCost(pool);
-      if (c <= full * (1 + tol) + 0.01) { start = i; break; }
-    }
+    const wider = await minCost(uncommon.ids);
+    if (Number.isFinite(wider) && (await minCost(familiar.ids)) > wider * (1 + familiarCostTolerance(req)) + 0.01) start = 1;
   }
   let bp: Blueprint | null = null;
-  for (let i = start; i < pools.length; i++) {
-    bp = await planIn({ ...req, targets: t }, pools[i]!);
-    if (ok(bp)) return { ...bp, pool: label(pools[i]!, i) };
+  for (const pool of pools.slice(start)) {
+    bp = await planIn({ ...req, targets: t }, pool.ids);
+    if (ok(bp)) return { ...bp, pool: pool.label };
   }
   return { ...bp!, pool: "all" };
 }
 
 /**
- * How much more a week of familiar foods may cost than the cheapest week the whole food list allows (SPEC §5.17):
+ * How much more a week of everyday and common foods may cost than one that also uses uncommon foods (SPEC §5.17):
  * a little for "Cheapest week" (and tight explicit tolerances), more for the Balanced default.
  */
 export const FAMILIAR_COST_TOLERANCE = { balanced: 0.15, cheapest: 0.05 } as const;

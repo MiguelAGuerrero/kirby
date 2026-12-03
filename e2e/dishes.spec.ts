@@ -1,45 +1,29 @@
-/** Dishes these groceries can make, near misses, and the one-time pantry kit (SPEC §2.4, §5.14). */
+/** Dishes these groceries can make and the one-time pantry kit (SPEC §2.4, §5.14). */
 import { expect, test } from "@playwright/test";
 import { onboard, openTab, waitForPlan } from "./helpers";
 
 test.describe("dishes and the pantry kit", () => {
-  test("the dishes sheet names dishes and adds a near-miss food", async ({ page }) => {
+  test("the dishes sheet names dishes, offers no foods to add, and hides a dish", async ({ page }) => {
     await onboard(page, { budget: 70 });
-    const card = page.getByRole("button", { name: /(dish(es)? you can make|Dishes you can make).*See dishes/ });
+    const card = page.getByRole("button", { name: /dish(es)? you can make.*See dishes/ });
     await expect(card).toBeVisible();
     await card.click();
     const sheet = page.getByRole("dialog", { name: "Dishes you can make" });
     await expect(sheet.getByText("Dishes these groceries can make.", { exact: false })).toBeVisible();
     // No recipe text, no days, never "meal plan".
     await expect(sheet.getByText(/meal plan|monday|tuesday|breakfast|dinner/i)).toHaveCount(0);
+    // Dishes are ideas after the solve: nothing here adds foods to the list (SPEC §5.14).
+    await expect(sheet.getByRole("region", { name: "One food away" })).toHaveCount(0);
+    await expect(sheet.getByRole("button", { name: /^Add / })).toHaveCount(0);
     const dishes = sheet.getByRole("list", { name: "Complete dishes" }).getByRole("listitem");
-    const near = sheet.getByRole("region", { name: "One food away" });
-    expect((await dishes.count()) + (await near.count())).toBeGreaterThan(0);
+    expect(await dishes.count()).toBeGreaterThan(0);
     expect(await dishes.count()).toBeLessThanOrEqual(6);
-
-    if (await dishes.count()) {
-      // Hiding a dish takes it off the list (and re-solves).
-      const hide = dishes.first().getByRole("button", { name: /^Hide / });
-      const label = (await hide.getAttribute("aria-label"))!;
-      await hide.click();
-      await waitForPlan(page);
-      await expect(sheet.getByRole("button", { name: label, exact: true })).toHaveCount(0);
-    }
-
-    const add = sheet.getByRole("button", { name: /^Add .+ to your week$/ }).first();
-    if (await add.count()) {
-      const food = ((await add.getAttribute("aria-label")) ?? "").replace(/^Add (.+) to your week$/, "$1");
-      await add.click();
-      await waitForPlan(page);
-      await sheet.getByRole("button", { name: "Done" }).click();
-      await expect(sheet).toHaveCount(0);
-      // The food is locked into the week now.
-      await openTab(page, "List");
-      await expect(page.getByRole("region", { name: "Groceries" }).locator("[data-food-name]").filter({ hasText: new RegExp(`^${food}`) }).first()).toBeVisible();
-    } else {
-      await page.keyboard.press("Escape");
-      await expect(sheet).toHaveCount(0);
-    }
+    // Hiding a dish takes it off the list (and re-solves).
+    const hide = dishes.first().getByRole("button", { name: /^Hide / });
+    const label = (await hide.getAttribute("aria-label"))!;
+    await hide.click();
+    await waitForPlan(page);
+    await expect(sheet.getByRole("button", { name: label, exact: true })).toHaveCount(0);
   });
 
   test("the pantry kit is collapsed, one-time, and ticks stay without changing the week", async ({ page }) => {

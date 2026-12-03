@@ -93,29 +93,11 @@ export interface MatchedDish {
   eligible: EligibleDish;
 }
 
-export interface FillOption {
-  foodId: string;
-  /** Dollars per week for the role minimum of this food. */
-  costPerWeek: number;
-  /** Near-miss dishes (this one included) this food would complete. */
-  unlocks: number;
-}
-
-export interface NearMiss extends MatchedDish {
-  missingRole: string;
-  /** The cheapest food that fills the missing role. */
-  fillWith: FillOption;
-  /** Every allowed food that fills it, cheapest first. */
-  options: FillOption[];
-}
-
 export interface DishMatches {
   /** Complete dishes, sorted per §8.2. Sides and snacks are never here. The report shows the first MAX_DISHES_SHOWN. */
   complete: MatchedDish[];
   /** Complete sides and snacks (raita, miso soup, edamame), same order. */
   sides: MatchedDish[];
-  /** Dishes with exactly one required role unfilled, where one more food would complete them. */
-  nearMisses: NearMiss[];
 }
 
 export interface PlanItemGrams {
@@ -129,8 +111,6 @@ export interface DishContext {
   foods: Food[];
   /** Pantry items, for pattern alternatives and allergen drops. Without them pantry ids pass through unchanged. */
   pantry?: PantryItem[];
-  /** Price per gram by food id (priceTable output fits). Missing foods use the food's default price. */
-  prices?: ReadonlyMap<string, { perGram: number }>;
   /** Servings per dish per week for role minimums (default 2). */
   servingsPerWeek?: number;
   /** Owned pantry ids for sorting. Default: `profile.pantryOwned`. */
@@ -264,11 +244,6 @@ export function dishDisplayName(e: Pick<EligibleDish, "dish" | "roles">, filledB
 
 // ---------------------------------------------------------------- matching
 
-function defaultPerGram(f: Food): number {
-  const unit = f.purchaseUnits.find((u) => u.label === f.defaultPrice.unitLabel) ?? f.purchaseUnits[0]!;
-  return f.defaultPrice.amount / unit.grams / (1 - f.refusePct / 100);
-}
-
 function roleMinG(r: ResolvedRole, food: Food | undefined, servings: number): number {
   return r.minGPerWeek ?? (food ? food.caps.minServingG * servings : 0);
 }
@@ -305,8 +280,6 @@ function sortDishes<T extends MatchedDish>(list: T[], extra?: (a: T, b: T) => nu
  * full dish list (eligibility is applied here, over all cuisines; the user's cuisines sort first).
  * - complete: every required role has a food at or above its minimum (role `minGPerWeek`, default the food's
  *   `caps.minServingG` × servings per week). Sides and snacks go to `sides`, never `complete`.
- * - nearMisses: exactly one required role unfilled, and one more food would fill it; with the cheapest such food and
- *   how many near-miss dishes that food would complete.
  * A food can fill roles in several dishes: grams are not split between dishes. Never assigns days.
  */
 export function matchDishes(planItems: readonly PlanItemGrams[], dishes: readonly Dish[], ctx: DishContext): DishMatches {
@@ -331,31 +304,7 @@ export function matchDishes(planItems: readonly PlanItemGrams[], dishes: readonl
   const complete = sortDishes(matched.filter((m) => isComplete(m) && m.kind === "dish"));
   const sides = sortDishes(matched.filter((m) => isComplete(m) && m.kind !== "dish"));
 
-  // Near misses: one required role unfilled, with one slot missing, so a single food completes the dish.
-  const cost = (r: ResolvedRole, id: string) => {
-    const f = foodById.get(id);
-    const perGram = ctx.prices?.get(id)?.perGram ?? (f ? defaultPerGram(f) : Infinity);
-    // Already in the basket below the minimum: only the top-up costs money.
-    return Math.max(0, roleMinG(r, f, servings) - (weekly.get(id) ?? 0)) * perGram;
-  };
-  const candidates = matched.flatMap((m) => {
-    if (m.kind !== "dish") return [];
-    const missing = m.roles.filter((r) => !r.optional && !r.filled);
-    if (missing.length !== 1 || missing[0]!.missingSlots.length !== 1) return [];
-    const fill = missing[0]!;
-    const role = m.eligible.roles.find((r) => r.role === fill.role)!;
-    return [{ m, role, foods: role.slots[fill.missingSlots[0]!]! }];
-  });
-  const unlockCount = new Map<string, number>();
-  for (const c of candidates) for (const id of c.foods) unlockCount.set(id, (unlockCount.get(id) ?? 0) + 1);
-  const nearMisses = sortDishes(
-    candidates.map(({ m, role, foods }): NearMiss => {
-      const options = foods.map((id) => ({ foodId: id, costPerWeek: Math.round(cost(role, id) * 100) / 100, unlocks: unlockCount.get(id) ?? 1 })).sort((a, b) => a.costPerWeek - b.costPerWeek || b.unlocks - a.unlocks || a.foodId.localeCompare(b.foodId));
-      return { ...m, missingRole: role.role, fillWith: options[0]!, options };
-    }),
-    (a, b) => b.fillWith.unlocks - a.fillWith.unlocks || a.fillWith.costPerWeek - b.fillWith.costPerWeek,
-  );
-  return { complete, sides, nearMisses };
+  return { complete, sides };
 }
 
 /**

@@ -4,12 +4,9 @@
  * nothing when the dish data failed to load (`AppData.dishes = null`), so the features simply don't appear.
  */
 import type { DishesFile, Food } from "../data/schema";
-import { eligibleDishes, foodToDishes, matchDishes, MAX_DISHES_SHOWN, pantryKit, pantrySodiumReserve, type DishMatches, type MatchedDish, type NearMiss, type PantryKit, type PantryReserve } from "../engine/dishes";
+import { eligibleDishes, foodToDishes, matchDishes, MAX_DISHES_SHOWN, pantryKit, pantrySodiumReserve, type DishMatches, type MatchedDish, type PantryKit, type PantryReserve } from "../engine/dishes";
 import type { Profile } from "../engine/types";
 import { money, shortName } from "./format";
-
-/** How many "one food away" groups the dishes sheet lists. */
-export const MAX_NEAR_MISS_GROUPS = 3;
 
 export interface DishInputs {
   dishes: DishesFile | null;
@@ -17,13 +14,12 @@ export interface DishInputs {
   profile: Profile;
   /** Plan items: food id and edible grams per day. */
   items: ReadonlyArray<{ foodId: string; gramsPerDay: number }>;
-  prices?: ReadonlyMap<string, { perGram: number }>;
 }
 
 /** The week's dish matches, or null without dish data. */
-export function weekDishes({ dishes, foods, profile, items, prices }: DishInputs): DishMatches | null {
+export function weekDishes({ dishes, foods, profile, items }: DishInputs): DishMatches | null {
   if (!dishes || !dishes.dishes.length) return null;
-  return matchDishes(items, dishes.dishes, { profile, foods, pantry: dishes.pantry, ...(prices ? { prices } : {}) });
+  return matchDishes(items, dishes.dishes, { profile, foods, pantry: dishes.pantry });
 }
 
 /** "Chili, dal and 3 more" style summary for the Week card (first `n` names). */
@@ -34,38 +30,6 @@ export function dishNamesSummary(names: readonly string[], n = 3): string {
   if (rest > 0) return `${head.join(", ")} and ${rest} more`;
   if (head.length === 1) return head[0]!;
   return `${head.slice(0, -1).join(", ")} and ${head[head.length - 1]}`;
-}
-
-export interface NearMissGroup {
-  foodId: string;
-  /** Dollars per week for the role minimum (top-up only when the food is already in the basket below it). */
-  costPerWeek: number;
-  /** Display names of the dishes this one food would complete. */
-  dishes: string[];
-  dishIds: string[];
-}
-
-/**
- * Near misses grouped by the cheapest food that completes them: "Add onions (~$0.40) to also make: chili, dal".
- * Groups that unlock more dishes come first, then the cheaper ones. Foods the user banned never appear (they aren't
- * allowed foods, so `matchDishes` never offers them).
- */
-export function nearMissGroups(nearMisses: readonly NearMiss[], max = MAX_NEAR_MISS_GROUPS): NearMissGroup[] {
-  const byFood = new Map<string, NearMissGroup>();
-  for (const m of nearMisses) {
-    const g = byFood.get(m.fillWith.foodId) ?? { foodId: m.fillWith.foodId, costPerWeek: m.fillWith.costPerWeek, dishes: [], dishIds: [] };
-    if (!g.dishIds.includes(m.id)) {
-      g.dishIds.push(m.id);
-      g.dishes.push(m.displayName);
-    }
-    byFood.set(m.fillWith.foodId, g);
-  }
-  return [...byFood.values()].sort((a, b) => b.dishes.length - a.dishes.length || a.costPerWeek - b.costPerWeek || a.foodId.localeCompare(b.foodId)).slice(0, max);
-}
-
-/** "~$0.40/week", or "no extra cost" when the food is already bought in a big enough package. */
-export function addCostLabel(costPerWeek: number): string {
-  return costPerWeek < 0.005 ? "no extra cost" : `~${money(costPerWeek)}/week`;
 }
 
 /** A role name for display: "aromatics" → "Aromatics", "main-veg" → "Main veg". */

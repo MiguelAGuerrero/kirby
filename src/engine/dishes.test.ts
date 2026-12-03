@@ -13,8 +13,16 @@ const { dishes, pantry } = data;
 const food = (id: string) => foods.find((f) => f.id === id)!;
 const ids = (xs: Array<{ dish: Dish } | { id: string }>) => xs.map((x) => ("dish" in x ? x.dish.id : x.id));
 const P = (over: Partial<Profile> = {}) => defaultProfile(over);
-/** A plan item at `servings` × the food's minimum serving per week (2 = exactly the default role minimum). */
-const at = (id: string, servings = 2): PlanItemGrams => ({ foodId: id, gramsPerDay: (food(id).caps.minServingG * servings) / 7 });
+/**
+ * The food's largest role portion over every dish and swap (SPEC §5.14 "Portions"): a role is filled at 2 servings a
+ * week of that role's own portion, so 2 × this fills every role the food is in.
+ */
+const maxPortion = new Map<string, number>();
+for (const d of dishes)
+  for (const r of [...d.roles, ...Object.values(d.swaps ?? {}).flatMap((s) => s?.roles ?? [])])
+    for (const [id, g] of Object.entries(r.portionG ?? {})) maxPortion.set(id, Math.max(maxPortion.get(id) ?? 0, g));
+/** A plan item at `servings` × the food's largest role portion per week (2 = at least every role's minimum). */
+const at = (id: string, servings = 2): PlanItemGrams => ({ foodId: id, gramsPerDay: ((maxPortion.get(id) ?? food(id).caps.minServingG) * servings) / 7 });
 
 describe.runIf(hasData)("eligibleDishes", () => {
   it("covers every cuisine for Anything and only the picked ones otherwise", () => {
@@ -94,8 +102,8 @@ describe.runIf(hasData)("matchDishes", () => {
     // A token amount doesn't fill a role.
     const token = matchDishes([at("corn-tortillas"), at("black-beans-canned", 0.5), at("cabbage")], dishes, { profile: P(), foods });
     expect(ids(token.complete)).not.toContain("mx-tacos");
-    // A per-role minimum can be scaled by servings per week.
-    expect(ids(matchDishes(tacoBasket, dishes, { profile: P(), foods, servingsPerWeek: 4 }).complete)).not.toContain("mx-tacos");
+    // A per-role minimum can be scaled by servings per week (well past the amounts above).
+    expect(ids(matchDishes(tacoBasket, dishes, { profile: P(), foods, servingsPerWeek: 40 }).complete)).not.toContain("mx-tacos");
   });
 
   it("reports near misses with the cheapest food that completes them and how many dishes it unlocks", () => {

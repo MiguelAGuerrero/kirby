@@ -8,8 +8,8 @@ import type { DishesFile, Food, NutrientId } from "../data/schema";
 import { cuisineStaples, eligibleDishes, pantrySodiumReserve, type CuisineLean, type EligibleDish, type PantryReserve } from "./dishes";
 import type { Profile, Targets } from "./types";
 
-/** The dish data a solve needs: dishes and pantry items (AppData.dishes fits). */
-export type PlanDishes = Pick<DishesFile, "dishes" | "pantry">;
+/** The dish data a solve needs: dishes and pantry items, and the portion references when the data has them (AppData.dishes fits). */
+export type PlanDishes = Pick<DishesFile, "dishes" | "pantry"> & Partial<Pick<DishesFile, "portions">>;
 
 /**
  * Rewards in the "dishes" stage, light < moderate < strong, in dollars a week: the stage minimizes the week's cost minus
@@ -43,13 +43,28 @@ export interface CuisineModel {
 }
 
 /**
+ * The light completion term measured for "Anything" (SPEC §5.14 "Portions", scripts/portion-eval.ts): a small reward
+ * per complete dish over every cuisine, no food lean and no sodium reserve. Off by default: it kept every target with a
+ * median cost change of +$0.20 a week, but added 0.5–1.3 s to interactive solves (7.0 s for an allergy-heavy profile,
+ * over the ~6 s limit) and moved one profile by +$1.92. Kept behind `PlanRequest.anythingCompletion` for the measurement.
+ */
+export const ANYTHING_COMPLETION = { food: 0, dish: 0.5, minDishes: 0, minWeight: 0 } as const;
+
+/**
  * The cuisine part of the model, or null for "Anything" or without dish data. The reserve is estimated from the
  * eligible dishes (the saltiest six, `pantrySodiumReserve`), not from the plan's matched dishes, so it is known before
  * the solve and the same for the quick result and the refined one.
  */
-export function cuisineModel(profile: Profile, foods: Food[], t: Targets, data: PlanDishes | undefined): CuisineModel | null {
+export function cuisineModel(profile: Profile, foods: Food[], t: Targets, data: PlanDishes | undefined, opts: { anythingCompletion?: boolean } = {}): CuisineModel | null {
   const cuisines = profile.cuisines ?? [];
-  if (!cuisines.length || !data) return null;
+  if (!data) return null;
+  if (!cuisines.length) {
+    if (!opts.anythingCompletion) return null;
+    const all = eligibleDishes(data.dishes, profile, foods, { pantry: data.pantry, allCuisines: true }).filter((e) => e.dish.kind === "dish");
+    const required = (e: EligibleDish) => e.roles.filter((r) => !r.optional).reduce((a, r) => a + r.slots.length, 0);
+    const dishes = [...all].sort((a, b) => required(a) - required(b) || a.index - b.index).slice(0, MAX_DISH_BINARIES).sort((a, b) => a.index - b.index);
+    return { lean: "light", weights: { ...ANYTHING_COMPLETION }, dishes, leanFoods: new Set(), reserve: null };
+  }
   const lean = profile.cuisineLean ?? "moderate";
   const required = (e: EligibleDish) => e.roles.filter((r) => !r.optional).reduce((a, r) => a + r.slots.length, 0);
   const eligible = eligibleDishes(data.dishes, profile, foods, { pantry: data.pantry }).filter((e) => e.selected && e.dish.kind === "dish");

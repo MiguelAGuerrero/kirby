@@ -64,7 +64,7 @@ describe("plan cache key and the dish layer (SPEC §5.14)", () => {
     return p as unknown as ReturnType<typeof defaultProfile>;
   };
   it("keeps older saves' keys: default dish fields add nothing", () => {
-    expect(planKey(defaultProfile(), [], null, "h1", 7, "d1")).toBe(planKey(legacy(), [], null, "h1", 7, null));
+    expect(planKey(defaultProfile(), [], null, "h1", 7, "d1")).toBe(planKey(legacy(), [], null, "h1", 7, "d1"));
     expect(planKey(defaultProfile({ cuisineLean: "strong" }), [], null, "h1")).toBe(planKey(defaultProfile(), [], null, "h1")); // no lean for Anything
   });
   it("ignores pantry ownership, which never changes the solve", () => {
@@ -80,6 +80,7 @@ describe("plan cache key and the dish layer (SPEC §5.14)", () => {
     expect(planKey({ ...it2, cuisineLean: "strong" }, [], null, "h1", null, "d1")).not.toBe(planKey(it2, [], null, "h1", null, "d1"));
     expect(planKey(it2, [], null, "h1", null, "d2")).not.toBe(planKey(it2, [], null, "h1", null, "d1"));
     expect(planKey(defaultProfile({ hiddenDishIds: ["mx-tacos"] }), [], null, "h1", null, "d1")).not.toBe(base);
-    expect(planKey(defaultProfile(), [], null, "h1", null, "d2")).toBe(base); // Anything with nothing hidden doesn't use dish data
+    // Anything uses the dish data too: whole-portion shaping takes its real-world portions (SPEC §5.14 "Portions").
+    expect(planKey(defaultProfile(), [], null, "h1", null, "d2")).not.toBe(base);
   });
 });

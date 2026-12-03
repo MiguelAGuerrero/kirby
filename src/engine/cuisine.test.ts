@@ -76,7 +76,10 @@ describe("cuisineModel", () => {
 });
 
 describe("the dishes stage", () => {
-  it("leaves Anything plans exactly as they were, dish data or not", async () => {
+  // The cuisine layer adds nothing for Anything. (Whole-portion shaping does apply to Anything when the dish data has
+  // real-world portions, SPEC §5.14 "Portions"; these fixture dishes have none, so the plans stay byte-identical.
+  // portions.test.ts covers shaping.)
+  it("leaves Anything plans exactly as they were, dish data or not (no portions)", async () => {
     for (const p of [base, { ...base, eatingPattern: "vegan" as const }, { ...base, hiddenDishIds: ["t-salmon-potato"], cuisineLean: "strong" as const }]) {
       const withDishes = await run(p);
       const without = await plan({ ...opts, profile: p });

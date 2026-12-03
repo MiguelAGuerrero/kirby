@@ -93,11 +93,12 @@ export function planKeyProfile(profile: Profile): { profile: Record<string, unkn
 
 /**
  * FNV-1a over the plan inputs. Same profile, prices, variation and data → same key → show the saved plan.
- * `dishesHash` (dishes.v1.json) counts only for profiles that pick cuisines or hide dishes.
+ * `dishesHash` (dishes.v1.json) counts for every profile: whole-portion shaping (SPEC §5.14 "Portions") uses the dish
+ * data's real-world portions for "Anything" too.
  */
 export function planKey(profile: Profile, userPrices: UserPriceSource[], variation: Variation | null, foodsHash: string, seed: number | null = null, dishesHash: string | null = null): string {
   const p = planKeyProfile(profile);
-  const text = JSON.stringify({ profile: p.profile, userPrices, variation, seed, foodsHash, ...(p.usesDishes ? { dishesHash } : {}), v: STATE_VERSION });
+  const text = JSON.stringify({ profile: p.profile, userPrices, variation, seed, foodsHash, ...(dishesHash !== null || p.usesDishes ? { dishesHash } : {}), v: STATE_VERSION });
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return `${h.toString(16)}-${text.length}`;

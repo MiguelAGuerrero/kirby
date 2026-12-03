@@ -10,8 +10,10 @@ import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
 import { formPrefFor, formWeight, formOf } from "./forms";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
 import { cuisineModel, type CuisineModel, type PlanDishes } from "./cuisine";
-// The dish matcher's role minimum (servings a week); used at call time only (dishes.ts imports this module).
+// The dish matcher's role minimum (servings a week) and real-world portions; used at call time only (dishes.ts and
+// portions.ts import this module).
 import { DEFAULT_SERVINGS_PER_WEEK } from "./dishes";
+import { portionTable, portionsPerWeek, rolePortionG, roundPortionG, type FoodPortion } from "./portions";
 import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
 
 export type PlanMode = "default" | "balanced" | "stretch";
@@ -54,6 +56,25 @@ export interface PlanRequest {
    * complete dishes of those cuisines, and the pantry kit's sodium is reserved inside the sodium limit.
    */
   dishes?: PlanDishes;
+  /**
+   * Whole-portion shaping (SPEC §5.14 "Portions"): a last stage that moves each chosen food's weekly amount toward a
+   * whole number of its real-world portions, with the basket's foods fixed and every earlier stage locked. Default:
+   * `shapingApplies(profile)` (see PORTION_SHAPING), and only in the default mode of a full or neighbourhood solve.
+   */
+  portionShaping?: boolean;
+  /** Measurement only (scripts/portion-eval.ts): the light dish-completion term for "Anything" (ANYTHING_COMPLETION). */
+  anythingCompletion?: boolean;
+}
+
+/**
+ * Who gets whole-portion shaping (SPEC §5.14 "Portions"): "all" or "cuisines" (only profiles that pick cuisines). Needs
+ * dish data with portions (`PlanRequest.dishes`). "all", by measurement (scripts/portion-eval.ts, 8 profiles, 6 of them
+ * Anything): no profile lost a target, the median weekly cost changed by +$0.05 (max +$0.52, eaten share; spend is
+ * capped at +SHAPING_COST_SLACK), and the stage takes 0.3–0.7 s inside the interactive time limit.
+ */
+export const PORTION_SHAPING: "all" | "cuisines" = "all";
+export function shapingApplies(p: Profile): boolean {
+  return PORTION_SHAPING === "all" || (p.cuisines ?? []).length > 0;
 }
 
 /** mulberry32-style hash of (seed, id) → [0, 1). Per-food, so the draw doesn't depend on candidate order. */
@@ -191,6 +212,8 @@ interface Built {
   reserveTerms: Array<[number, number]>;
   /** One per dish binary: its column and, per required slot, the columns that can fill it (for the completion dive). */
   dishCols: Array<{ id: string; z: number; slots: number[][]; foods: number[] }>;
+  /** Whole-portion shaping (SPEC §5.14): grams per serving by food, for the "portions" stage. Empty when it doesn't apply. */
+  portionShape: Map<string, number>;
   /** Packages-per-trip columns for trip-bound packaged foods, one per package size (SPEC §5.9). */
   packs: Map<string, Array<{ col: number; opt: PackOption }>>;
   budgetDay: number;
@@ -200,7 +223,7 @@ interface Built {
 
 const PROTEINISH: TemplateGroupId[] = ["meat_poultry", "eggs", "seafood", "nuts_seeds", "soy", "legumes", "dairy"];
 
-function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>, cm: CuisineModel | null = null): Built {
+function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>, cm: CuisineModel | null = null, portions: Map<string, FoodPortion> | null = null): Built {
   const p = req.profile;
   const integer = !req.fixedSet;
   const mode = req.mode ?? "default";
@@ -516,15 +539,15 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   // Cuisine lean (SPEC §5.14; research §8.2), integer model only. Every stop: a bonus per food used in the selected
   // cuisines' dishes, at the form-preference scale. Moderately and Strongly: a binary per eligible dish that can be 1
   // only when every required slot has a food at the dish matcher's minimum (`matchDishes`: the role's minGPerWeek, else
-  // the food's minServingG × 2 servings a week). Strongly: at least 2 complete dishes, elastic.
+  // 2 servings a week of the role's real-world portion for that food). Strongly: at least 2 complete dishes, elastic.
   const dishTerms: Array<[number, number]> = [];
   const dishCols: Built["dishCols"] = [];
   if (integer && cm) {
     const w = cm.weights;
     for (const id of cm.leanFoods) if (y.has(id) && w.food > 0) dishTerms.push([y.get(id)!, -w.food]);
     if (w.dish > 0) {
-      // y_f = 1 already means x_f ≥ minServingG × 2 / 7 a day: exactly the matcher's default minimum. A role minimum
-      // above that gets its own indicator u ≤ y_f with x_f ≥ min/7 · u.
+      // y_f = 1 already means x_f ≥ minServingG × 2 / 7 a day, which covers a role minimum at or below it. A role
+      // minimum above that (2 × a portion bigger than minServingG) gets its own indicator u ≤ y_f with x_f ≥ min/7 · u.
       const fill = new Map<string, number>();
       const filler = (f: Food, minWeek: number): number | undefined => {
         const max = ub.get(f.id)!;
@@ -551,7 +574,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
           for (const slot of r.slots) {
             const cols = slot.flatMap((id) => {
               const f = byId.get(id);
-              const c = f && y.has(id) ? filler(f, r.minGPerWeek ?? f.caps.minServingG * DEFAULT_SERVINGS_PER_WEEK) : undefined;
+              const c = f && y.has(id) ? filler(f, r.minGPerWeek ?? DEFAULT_SERVINGS_PER_WEEK * rolePortionG(r, id, f)) : undefined;
               if (c !== undefined) slotFoods.add(y.get(id)!);
               return c === undefined ? [] : [c];
             });
@@ -578,7 +601,16 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
 
   const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
 
-  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, dishTerms, dishObjTerms, dishCols, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
+  const portionShape = new Map<string, number>();
+  if (integer && portions && shapes(req)) for (const f of foods) { const g = portions.get(f.id)?.g; if (g && g > 0) portionShape.set(f.id, g); }
+
+  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, dishTerms, dishObjTerms, dishCols, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, portionShape, packs, budgetDay, foods, integer };
+}
+
+/** Whether this request gets the whole-portion stage: default mode, integer model, dish data, and the policy or override. */
+function shapes(req: PlanRequest): boolean {
+  if ((req.mode ?? "default") !== "default" || req.fixedSet || !req.dishes?.portions) return false;
+  return req.portionShaping ?? shapingApplies(req.profile);
 }
 
 interface Stage {
@@ -660,7 +692,11 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   if (b.shuffleTerms.length) inserted.push({ name: "shuffle", terms: b.shuffleTerms, relTol: 0, absTol: 0.01 });
   stages.splice(at, 0, ...inserted);
   if (b.templateTerms.length) stages.push({ name: "template", terms: b.templateTerms, relTol: 0.02, absTol: 1e-3 });
-  stages.push({ name: "preferences", terms: b.prefTerms, relTol: 0, absTol: 0 });
+  // Locked only when the portions stage follows: with the basket fixed there, the slack lets it buy up to two more packages.
+  stages.push({ name: "preferences", terms: b.prefTerms, relTol: 0, absTol: b.portionShape.size ? 0.02 : 0 });
+  // Whole portions (SPEC §5.14): last, as a post-solve adjustment. The basket's foods are fixed and every stage above
+  // stays locked (nutrition, diversity, cost band, trip, forms, variation, dishes, template), so only amounts move.
+  if (b.portionShape.size) stages.push({ name: "portions", terms: [], relTol: 0, absTol: 0 });
   return stages;
 }
 
@@ -677,18 +713,21 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
   const prices = priceTable(foods, req.userPrices);
   if (!foods.length) return emptyBlueprint(req, t, t0);
   // From the whole food list, so the quick result and the refined one reserve the same pantry sodium.
-  const cm = cuisineModel(req.profile, req.foods, t, req.dishes);
+  const cm = cuisineModel(req.profile, req.foods, t, req.dishes, { anythingCompletion: req.anythingCompletion === true });
 
-  let result = runModel(highs, build(req, t, foods, prices, cm), t, req);
+  // Real-world portions (SPEC §5.14): from the whole food list, so the quick and refined results agree.
+  const portions = req.dishes?.portions ? portionTable(req.profile, req.foods, req.dishes) : null;
+
+  let result = runModel(highs, build(req, t, foods, prices, cm, portions), t, req);
   // Fixed-set LP: drop foods below their minimum serving and re-solve once (SPEC §5.8)
   if (req.fixedSet) {
     const small = result.amounts.filter(([id, g]) => g > 0 && g < foods.find((f) => f.id === id)!.caps.minServingG * MIN_SERVINGS_PER_WEEK / 7 * 0.5).map(([id]) => id);
     if (small.length && small.length < foods.length - 3) {
       foods = foods.filter((f) => !small.includes(f.id));
-      result = runModel(highs, build(req, t, foods, prices, cm), t, req);
+      result = runModel(highs, build(req, t, foods, prices, cm, portions), t, req);
     }
   }
-  return toBlueprint(req, t, foods, prices, result, t0, cm);
+  return toBlueprint(req, t, foods, prices, result, t0, cm, portions);
 }
 
 interface RunResult {
@@ -732,6 +771,14 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
     for (const st of stages) {
       const s0 = performance.now();
       let terms = st.terms;
+      let shaped: ShapeCols | null = null;
+      if (st.name === "portions") {
+        if (!last) continue;
+        shaped = addShapeCols(model, b, last, highs.infinity);
+        if (!shaped.terms.length) continue;
+        terms = shaped.terms;
+        last = shaped.start;
+      }
       if (st.name === "balanced") {
         // minimize the maximum normalized shortfall: m ≥ s_n for all n
         model.addCol(0, 0, 1, { indices: [], values: [] });
@@ -744,7 +791,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       for (const [c, w] of terms) cost[c] = (cost[c] ?? 0) + w;
       model.changeColsCost({ kind: "range", from: 0, to: cost.length - 1 }, cost);
       // Adequacy stages need a tight gap; cost and trip 3%; refinements 5%. The cost stage gets double time.
-      const gap = ["feasibility", "protein", "micros", "all_targets", "balanced"].includes(st.name) ? 0.01 : st.name === "cost" || st.name === "trip" ? 0.03 : 0.05;
+      const gap = ["feasibility", "protein", "micros", "all_targets", "balanced"].includes(st.name) ? 0.01 : st.name === "cost" || st.name === "trip" ? 0.03 : st.name === "portions" ? 0 : 0.05;
       // Work-limited mode (reproducible: same input, same plan on any machine) caps search nodes per stage, with time
       // only as a backstop. It's 4–6× slower than the interactive time limits, so builds and tests use it, not the UI.
       if (req.workLimit) model.options.set({ time_limit: req.workLimit.backstopSec ?? 120, mip_max_nodes: req.workLimit.nodes, mip_rel_gap: gap });
@@ -763,6 +810,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       }
       const hasSol = model.info.get("primal_solution_status") === 2;
       const sol = hasSol ? model.getSolution() : null;
+      if (shaped) shaped.restore();
       stagesOut.push({ name: st.name, objective: hasSol ? model.getObjectiveValue() : NaN, ms: Math.round(performance.now() - s0), status: statusName });
       if (!hasSol) {
         if (!last) break;
@@ -771,7 +819,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       ok = true;
       last = sol!.colValue;
       // Lock this stage: objective ≤ opt + tolerance
-      if (st.name !== "preferences") {
+      if (st.name !== "preferences" || stages[stages.length - 1]!.name === "portions") {
         const lock = st.lockTerms ?? terms;
         const opt = st.lockTerms ? lock.reduce((a, [c, w]) => a + w * (last![c] ?? 0), 0) : model.getObjectiveValue();
         const entries = new Map<number, number>();
@@ -786,6 +834,68 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
   } finally {
     model.dispose();
   }
+}
+
+/** Dollars a week whole-portion shaping may add to the week's cost (SPEC §5.14). */
+export const SHAPING_COST_SLACK = 0.25;
+
+interface ShapeCols {
+  /** Stage objective: Σ d_f / P_f (distance from a whole number of portions, in portions). */
+  terms: Array<[number, number]>;
+  /** The previous solution extended with k_f = round(week / P_f) and d_f, a feasible warm start. */
+  start: Float64Array;
+  /** Puts the basket's include binaries back to their original bounds (the stage fixes them). */
+  restore: () => void;
+}
+
+/**
+ * Whole-portion shaping (SPEC §5.14 "Portions"). For each food in the current basket with a real-world portion P_f
+ * (grams per serving), an integer k_f (servings a week) and a deviation d_f ≥ |7·x_f − P_f·k_f|; the stage minimizes
+ * Σ d_f / P_f. The include binaries are fixed at their current values, so foods are neither added nor dropped (a food
+ * leaving the basket would otherwise "round" to zero), and every earlier stage's lock row still holds. k_f stays
+ * within ±2 servings of the current amount, so it shapes rather than redesigns.
+ */
+function addShapeCols(model: ReturnType<LpBuilder["toModel"]>, b: Built, last: Float64Array, inf: number): ShapeCols {
+  const terms: Array<[number, number]> = [];
+  const extra: number[] = [];
+  const fixed: Array<[number, number, number]> = [];
+  for (const [c, v] of [...b.y.values()].map((c) => [c, last[c] ?? 0] as const)) {
+    const val = v > 0.5 ? 1 : 0;
+    fixed.push([c, b.lp.cols[c]!.lb, b.lp.cols[c]!.ub]);
+    model.changeColBounds(c, val, val);
+  }
+  for (const [id, P] of b.portionShape) {
+    const yi = b.y.get(id);
+    const xi = b.x.get(id)!;
+    if (yi === undefined || (last[yi] ?? 0) < 0.5) continue;
+    const week = 7 * Math.max(0, last[xi] ?? 0);
+    const k0 = Math.round(week / P);
+    const n = model.getDimensions().numCols;
+    model.addCol(0, Math.max(0, Math.floor(week / P) - 2), Math.ceil(week / P) + 2, { indices: [], values: [] });
+    model.changeColIntegrality(n, 1);
+    model.addCol(0, 0, inf, { indices: [], values: [] });
+    const k = n;
+    const d = n + 1;
+    // 7x − P k − d ≤ 0 and −7x + P k − d ≤ 0
+    const sorted = (e: Array<[number, number]>) => { const s = [...e].sort((a, c) => a[0] - c[0]); return { indices: s.map((x) => x[0]), values: s.map((x) => x[1]) }; };
+    model.addRow(-inf, 0, sorted([[xi, 7], [k, -P], [d, -1]]));
+    model.addRow(-inf, 0, sorted([[xi, -7], [k, P], [d, -1]]));
+    terms.push([d, 1 / P]);
+    extra.push(k0, Math.abs(week - k0 * P));
+  }
+  // Cost-neutral: the week may cost at most SHAPING_COST_SLACK more than before the stage (the cost band above still
+  // holds), so shaping can't spend the band's money on rounding up.
+  if (terms.length) {
+    const cost = new Map<number, number>();
+    for (const [c, v] of b.costTerms) cost.set(c, (cost.get(c) ?? 0) + v);
+    const now = [...cost].reduce((a, [c, v]) => a + v * (last[c] ?? 0), 0);
+    const e = [...cost].sort((a, c) => a[0] - c[0]);
+    model.addRow(-inf, now + SHAPING_COST_SLACK / 7, { indices: e.map((x) => x[0]), values: e.map((x) => x[1]) });
+  }
+  const start = new Float64Array(model.getDimensions().numCols);
+  start.set(last.subarray(0, Math.min(last.length, start.length)));
+  start.set(extra, start.length - extra.length);
+  return { terms, start, restore: () => { for (const [c, lb, ub] of fixed) model.changeColBounds(c, lb, ub); } };
 }
 
 /** Dishes tried by the completion dive, at most. */
@@ -872,7 +982,7 @@ export function coverageFor(t: Targets, foods: Food[], gramsPerDay: Map<string, 
   });
 }
 
-function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>, r: RunResult, t0: number, cm: CuisineModel | null = null): Blueprint {
+function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>, r: RunResult, t0: number, cm: CuisineModel | null = null, portions: Map<string, FoodPortion> | null = null): Blueprint {
   if (!r.ok) return emptyBlueprint(req, t, t0);
   const days = t.weeks * 7;
   const shop = shoppingOf(req.profile);
@@ -896,6 +1006,15 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       ...eatFirst(f, shop),
       ...(formPrefFor(f, req.profile.formPrefs) === "avoid" ? { avoidedForm: formOf(f)! } : {}),
     };
+    const portion = portions?.get(f.id);
+    if (portion) {
+      // Shown per week whatever the planning period; counted on the unrounded portion, displayed rounded.
+      item.portionG = roundPortionG(portion.g);
+      item.portionsPerWeek = portionsPerWeek(g * 7, portion.g);
+      item.portionSource = portion.source;
+      item.portionFrom = portion.from;
+      if (portion.refLabel) item.portionRef = portion.refLabel;
+    }
     const bought = (r.packs.get(f.id) ?? []).filter((c) => c.n > 0);
     let tripSpend: number | undefined;
     if (r.packs.has(f.id)) {

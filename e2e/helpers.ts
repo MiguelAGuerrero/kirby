@@ -48,6 +48,7 @@ export async function onboard(page: Page, o: Onboard = {}, planTimeout?: number)
   if (o.pattern) await page.getByRole("group", { name: "Eating pattern" }).getByRole("button", { name: o.pattern }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   for (const a of o.allergies ?? []) await page.getByRole("group", { name: "Allergies" }).getByRole("button", { name: a }).click();
+  await page.getByRole("button", { name: "Skip the food tour" }).click();
   for (const s of o.supplements ?? []) await page.getByRole("group", { name: "Supplements" }).getByRole("button", { name: s }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   if (o.budget) await page.getByLabel("Or an exact amount").fill(String(o.budget));

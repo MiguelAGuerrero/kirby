@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kirby food tour mock</title>
+<style>
+  :root { --ink:#1b1f24; --muted:#59606b; --line:#e3e6ea; --border:#cfd4da; --accent:#1e6b45; --accent-ink:#14482f; --accent-soft:#eef5f0; --bg:#f3f4f2; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:32px 20px 60px; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  h1.page { font-size:22px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 28px; max-width:760px; }
+  .row { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  figure { margin:0; width:320px; }
+  figcaption { margin:10px 2px 0; font-size:13px; color:var(--muted); }
+  figcaption b { color:var(--ink); display:block; font-size:14px; margin-bottom:2px; }
+  .phone { width:320px; height:640px; background:#fff; border:1px solid var(--border); border-radius:28px; box-shadow:0 8px 24px rgba(0,0,0,.08); padding:14px 18px 18px; display:flex; flex-direction:column; gap:16px; overflow:hidden; }
+  .top { display:flex; flex-direction:column; gap:6px; }
+  .back { color:var(--accent); font-weight:600; font-size:14px; }
+  .progress { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; } .progress span { height:4px; border-radius:2px; background:var(--line); } .progress .on { background:var(--accent); }
+  h2 { font-size:21px; line-height:1.2; margin:0; } .kicker { font-size:12px; color:var(--muted); }
+  .lede { color:var(--muted); font-size:14px; margin:0; }
+  .opt { text-align:left; border:1px solid var(--border); border-radius:16px; background:#fff; padding:14px 16px; cursor:pointer; font:inherit; color:var(--ink); display:flex; flex-direction:column; gap:4px; width:100%; }
+  .opt .t { font-weight:700; font-size:16px; display:flex; justify-content:space-between; align-items:center; }
+  .opt .d { font-size:13px; color:var(--muted); }
+  .opt .tag { font-size:11px; font-weight:700; color:var(--accent-ink); background:var(--accent-soft); border-radius:999px; padding:2px 8px; }
+  .opt.sel { border:2px solid var(--accent); background:var(--accent-soft); padding:13px 15px; }
+  .choice { text-align:left; min-height:48px; padding:0 16px; border:1px solid var(--border); border-radius:14px; background:#fff; font:inherit; font-weight:600; cursor:pointer; color:var(--ink); }
+  .choice.sel { border:2px solid var(--accent); background:var(--accent-soft); padding:0 15px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .card { position:relative; text-align:left; min-height:60px; padding:9px 30px 9px 13px; border:1px solid var(--border); border-radius:14px; background:#fff; font:inherit; color:var(--ink); cursor:pointer; display:flex; flex-direction:column; justify-content:center; }
+  .card .l { font-weight:600; font-size:14px; } .card .n { font-size:12px; color:var(--muted); }
+  .card.sel { border:2px solid var(--accent); background:var(--accent-soft); padding:8px 29px 8px 12px; }
+  .card.sel::after { content:"✓"; position:absolute; top:7px; right:11px; color:var(--accent); font-weight:700; }
+  .cta { margin-top:auto; display:flex; flex-direction:column; gap:4px; }
+  .primary { height:50px; border:0; border-radius:14px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:16px; }
+  .ghost { height:40px; border:0; background:none; color:var(--accent); font:inherit; font-weight:600; }
+  .muted { color:var(--muted); font-size:13px; }
+  .chip { display:inline-flex; align-items:center; min-height:36px; padding:0 12px; border:1px solid var(--border); border-radius:999px; font-size:13px; margin:0 4px 6px 0; background:#fff; }
+  .chip.sel { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .recap { border:1px solid var(--line); border-radius:14px; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+  .recap .r { display:flex; justify-content:space-between; font-size:14px; } .recap .r span:last-child { color:var(--muted); }
+  .flow { margin-top:36px; max-width:760px; background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px 20px; }
+  .flow h3 { margin:0 0 8px; font-size:15px; } .flow li { margin:4px 0; }
+</style>
+</head>
+<body>
+<h1 class="page">Onboarding step 4: choose how to build your foods</h1>
+<p class="sub">Mock only, not wired up. Click the options and cards to feel it out. Allergies are asked first for both paths, since they are a safety filter and not a preference.</p>
+
+<div class="row">
+
+  <figure>
+    <div class="phone" id="s1">
+      <div class="top"><span class="back">Back</span><div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div></div>
+      <div><h2>How should we pick your foods?</h2><p class="lede" style="margin-top:6px">You can change any food later.</p></div>
+      <button class="opt sel" data-group="path"><span class="t">Walk me through it <span class="tag">About 2 min</span></span><span class="d">A few quick questions by category: bread, beans, vegetables… You tap the foods you actually eat.</span></button>
+      <button class="opt" data-group="path"><span class="t">Surprise me</span><span class="d">Kirby picks a varied, budget-friendly mix from foods that fit your eating pattern and allergies. Swap anything later.</span></button>
+      <p class="muted">Prefer to search? You can add or block specific foods at the end of either path.</p>
+      <div class="cta"><button class="primary">Continue</button></div>
+    </div>
+    <figcaption><b>1 · The fork</b>Appears right after allergies. "Surprise me" skips straight to the wrap-up (screen 4) with nothing pre-liked, so the planner uses the whole pool and the seeded variety.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone" id="s2">
+      <div class="top"><span class="back">Back</span><div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div></div>
+      <div><span class="kicker">Bread &amp; tortillas · 5 of 16</span><h2>Do you eat bread or tortillas?</h2></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><button class="choice sel" data-group="gate2">Yes</button><button class="choice" data-group="gate2">No, I don't</button></div>
+      <p class="lede">White or whole grain? Tap every kind you buy.</p>
+      <div class="grid">
+        <button class="card sel" data-toggle><span class="l">Whole-wheat bread</span><span class="n">whole grain</span></button>
+        <button class="card" data-toggle><span class="l">White bread</span></button>
+        <button class="card sel" data-toggle><span class="l">Corn tortillas</span></button>
+      </div>
+      <span class="muted">2 picked</span>
+      <div class="cta"><button class="primary">Continue</button><button class="ghost">Skip the food tour</button></div>
+    </div>
+    <figcaption><b>2 · A "yes" card</b>Gate, then the well-known foods in that category as big tappable cards. Picked = liked (soft nudge to the planner).</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone" id="s3">
+      <div class="top"><span class="back">Back</span><div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div></div>
+      <div><span class="kicker">Beans &amp; lentils · 7 of 16</span><h2>Do you eat beans or lentils?</h2></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><button class="choice" data-group="gate3">Yes</button><button class="choice sel" data-group="gate3">No, I don't</button></div>
+      <p class="muted">Got it. Kirby won't use any beans &amp; lentils.</p>
+      <div class="cta"><button class="primary">Continue</button><button class="ghost">Skip the food tour</button></div>
+    </div>
+    <figcaption><b>3 · A "no" card</b>Keeps the whole category out. Changing your mind to "Yes" brings the foods back.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone" id="s4">
+      <div class="top"><span class="back">Back</span><div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div></div>
+      <div><h2>Here's what Kirby will lean on</h2><p class="lede" style="margin-top:6px">Based on your answers. Add anything we missed, or keep something out.</p></div>
+      <div class="recap">
+        <div class="r"><span>Liked foods</span><span>14 picked</span></div>
+        <div class="r"><span>Left to Kirby</span><span>everything else that fits</span></div>
+        <div class="r"><span>Kept out</span><span>Beans &amp; lentils</span></div>
+      </div>
+      <div><div class="muted" style="margin-bottom:6px">Always include (lock a favorite)</div><span class="chip sel">🔒 Eggs</span><span class="chip">Oats</span><span class="chip">Bananas</span><span class="chip">+ 11 more</span></div>
+      <div class="cta"><button class="ghost" style="height:36px">Search to add or block a food</button><button class="primary">Continue</button></div>
+    </div>
+    <figcaption><b>4 · Wrap-up</b>Same screen for both paths. Under "Surprise me" it reads "Kirby will choose for you" with nothing liked. Supplements and fresh/frozen/canned prefs live here too.</figcaption>
+  </figure>
+
+</div>
+
+<div class="flow">
+  <h3>Flow</h3>
+  <ol>
+    <li>Allergies (always shown).</li>
+    <li>The fork: <b>Walk me through it</b> or <b>Surprise me</b>.</li>
+    <li>Tour: 16 category questions, only those with foods your pattern and allergies allow. "Skip the food tour" jumps to the wrap-up at any point.</li>
+    <li>Wrap-up: recap, lock favorites, search fallback, supplements, then Budget.</li>
+  </ol>
+  <p class="muted" style="margin:8px 0 0">Open question for you: should "Surprise me" also appear later as a "Shuffle my foods" action on the Week tab?</p>
+</div>
+
+<script>
+  document.querySelectorAll("[data-group]").forEach(b => b.addEventListener("click", () => {
+    const sel = b.classList.contains("opt") ? "opt" : "choice";
+    document.querySelectorAll(`[data-group="${b.dataset.group}"]`).forEach(x => x.classList.remove("sel"));
+    b.classList.add("sel");
+  }));
+  document.querySelectorAll("[data-toggle]").forEach(b => b.addEventListener("click", () => b.classList.toggle("sel")));
+</script>
+</body>
+</html>

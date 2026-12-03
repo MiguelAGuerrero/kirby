@@ -211,6 +211,13 @@ The app is a shell with four tabs in the order a week happens. The tabs stay mou
 
 Kitchen shows keeping times from the food data (USDA FoodKeeper, shortest time) and nothing it can't source: there are no preservation tips beyond freezing.
 
+**Dish screens [v0.7]** (`src/app/Dishes.tsx`, view helpers in `src/app/dishes.ts`; all hidden when `dishes.v1.json` didn't load):
+- **Week:** a "Dishes" card ("5 dishes you can make" and the first three names) opens the **Dishes you can make** sheet: up to `MAX_DISHES_SHOWN` complete dishes, each with its cuisine, its roles mapped to the basket's foods, and the pantry items it needs (owned ones ticked); **Hide** writes `hiddenDishIds` and re-solves. **One food away** groups near misses by the food that completes them ("Add onions (~$0.17/week) to also make: …", at most 3); **Add** locks the food, exactly like Lock in Food detail, and re-solves (Undo takes it back). Sides and snacks are listed on one line and never counted. Anything users see every cuisine. Copy: "Dishes these groceries can make"; no recipe text, no days.
+- **Food detail:** "Goes into: …" (up to 5), the week's complete dishes first.
+- **Kitchen:** under each eat-first row, "Use in: …" (up to 2 dishes). No day is given to a dish.
+- **List:** a **Pantry kit · one-time** section after the groceries, collapsed by default: each item with package, price range marked "est.", a "High sodium" marker, optional and label-check notes, and an "I have this" checkbox writing `pantryOwned` (no re-solve, no undo step). It shows the one-time cost of what isn't owned and is never in the weekly total or cart progress. The shared list carries the unowned items under "PANTRY KIT (ONE-TIME, NOT IN THE WEEKLY TOTAL)".
+- **Nutrients sheet:** with the sodium row, "≈ X mg/day from your pantry kit (estimated)" when a reserve applies: only when cuisines are picked, over the picked cuisines' eligible dishes, capped at half the limit (`pantryReserveFor`, mirroring the optimizer).
+
 ### 2.5 Scanning a package **[v0.6]**
 Scanning records a real package for reference; it doesn't add foods to the solver's set.
 1. **Read the barcode** with the browser's `BarcodeDetector` where it exists, otherwise a self-hosted ZXing build loaded on demand (`src/scan/`). Typing the number is always offered, and is the fallback when there's no camera or permission.
@@ -936,7 +943,9 @@ Default values add nothing to the key (`planKeyProfile` in `src/store/store.ts`)
 
 **UI built:** the Step 4 chip group (§2.1), Settings → Your answers → "What you like to cook" (§2.3), and the Adjust sheet's **"Lean toward my dishes: Lightly · Moderately · Strongly"** (shown only when cuisines are picked; sets `cuisineLean` and re-solves like the other Adjust controls; no per-stop cost yet). Code: `src/app/Cuisines.tsx`; chip labels and hints come from `dishes.v1.json`, so with no dish data the question is hidden.
 
-**Not built here:** the dish card and kit checklist, and the optimizer terms (food lean, dish-completion binaries, the elastic "at least 2 dishes" for Strongly, the reservation row). Those follow research doc §4 and §8.2.
+**Screens:** the dish card and sheet, "Goes into", Kitchen "use in", the List's pantry kit and the Nutrients sodium line are in §2.4.
+
+**Not built here:** the optimizer terms (food lean, dish-completion binaries, the elastic "at least 2 dishes" for Strongly, the reservation row). Those follow research doc §4 and §8.2.
 
 ## 6. Alerts: built-in nutrition knowledge
 

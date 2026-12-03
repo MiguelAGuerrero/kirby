@@ -10,6 +10,8 @@ import { displayGroup, GROUP_LABEL, GROUP_ORDER } from "./groups";
 import { packFor, type PackInfo } from "./pack";
 import { ScanIcon, ScanLink, TabHeader } from "./Shell";
 import { go } from "./router";
+import { PantryKitSection } from "./Dishes";
+import { kitFor, kitShareText } from "./dishes";
 
 /** The List tab: what to put in the cart, checked off as you go, then "Done shopping". */
 export function ShoppingList() {
@@ -41,7 +43,8 @@ export function ShoppingList() {
   const shareText = groups.map(({ g, items }) => `${GROUP_LABEL[g].toUpperCase()}\n${items.map((i) => `- ${foods.get(i.foodId)!.name}: ${buyFor(i)}`).join("\n")}`).join("\n\n")
     + (midweek.length ? `\n\nMID-WEEK TOP-UP\n${midweek.map((i) => `- ${foods.get(i.foodId)!.name}: ${i.trips![1]!.displayQty}`).join("\n")}` : "")
     + (eatFirst.length ? `\n\nEAT FIRST: ${eatFirst.map((i) => `${shortName(foods.get(i.foodId)!.name)} (${i.useWithinDays} days)`).join(", ")}` : "")
-    + (profile.allergens.length ? "\n\nCheck labels for 'may contain' warnings." : "");
+    + (profile.allergens.length ? "\n\nCheck labels for 'may contain' warnings." : "")
+    + kitBlock(data!.dishes, profile);
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ title: "Kirby shopping list", text: shareText });
@@ -123,6 +126,7 @@ export function ShoppingList() {
               })}
             </section>
           ))}
+          <PantryKitSection />
           <span className="row xsmall muted" style={{ gap: 14 }}>
             <span className="row" style={{ gap: 5 }}><span className="pdot mine" />your price</span>
             <span className="row" style={{ gap: 5 }}><span className="pdot avg" />national avg</span>
@@ -136,4 +140,14 @@ export function ShoppingList() {
       </div>
     </>
   );
+}
+
+/** The pantry kit under its own heading in the shared list (one-time, not part of the week). */
+function kitBlock(dishes: Parameters<typeof kitFor>[0], profile: Parameters<typeof kitFor>[1]): string {
+  try {
+    const text = kitShareText(kitFor(dishes, profile));
+    return text ? `\n\n${text}` : "";
+  } catch {
+    return "";
+  }
 }

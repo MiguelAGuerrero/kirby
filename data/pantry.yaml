@@ -1,0 +1,95 @@
+# Pantry kit items: seasonings and sauces (docs/research/cuisine-preferences.md §5; SPEC §5.14).
+# Built into public/data/dishes.v1.json by `npm run data` (scripts/lib/dishes.ts).
+#
+# Rules (§5.1):
+# - Kirby foods are never pantry items (salt, oils, butter, garlic, onions, tahini, peanut butter are optimized foods).
+#   The build fails if a pantry id is also a food id.
+# - Kits are a one-time checklist: never optimized, never added to the weekly cost or checked against the budget.
+#
+# Fields:
+#   price [lo, hi]   US dollars per package. ESTIMATES from general knowledge, not observed data (§5.4); the build marks
+#                    them `source: estimate`. Route them through the price pipeline (SPEC §3.2) before relying on them.
+#   sodium           tier for a typical use (1 tsp of a spice, 1 Tbsp of a sauce): high ≥ 300 mg, moderate 100–300 mg,
+#                    low < 100 mg (ignored). "Low–moderate" in the doc is stored as moderate, so it is reserved.
+#   sodiumPerUse     approximate mg per stated use, where §5.3 gives a figure (basis fdc-recalled = SR Legacy per-100 g
+#                    values as remembered for the draft, NOT verified; label-typical = typical label range). Items in the
+#                    high/moderate tiers without a figure get the tier floor (300 / 100 mg per `use`) at build time.
+#   use              the typical use the tier refers to (tsp or tbsp; cup for prepared bouillon).
+#   patterns         all | veg (O, P, V) | pesc (O, P) | omni | explicit list.
+#   alternatives     per eating pattern: the pantry id offered instead when this item doesn't fit (§5.1). No entry = dropped.
+#   nameByPattern    the same item under another name for a pattern (vegetable bouillon for V/Ve).
+#   mayContain       "check label" allergens: some brands contain them. Shown as a label check, not a hard filter.
+
+pantry:
+  # ---------------------------------------------------------------- spices and dried herbs
+  - { id: black-pepper, name: "Black pepper, ground", package: "3 oz", price: [2, 4], sodium: low, allergens: [], patterns: all }
+  - { id: garlic-powder, name: Garlic powder, package: "3–3.5 oz", price: [1.25, 3], sodium: low, allergens: [], patterns: all }
+  - { id: onion-powder, name: Onion powder, package: "2.5–3 oz", price: [1.25, 3], sodium: low, allergens: [], patterns: all }
+  - { id: paprika, name: "Paprika (sweet)", package: "2.5 oz", price: [1.25, 3], sodium: low, allergens: [], patterns: all }
+  - { id: smoked-paprika, name: Smoked paprika, package: "2 oz", price: [2, 4], sodium: low, allergens: [], patterns: all }
+  - { id: chili-powder, name: "Chili powder blend (unsalted)", package: "2.5–3 oz", price: [1.25, 3], sodium: low, sodiumNote: "check the label: some blends contain salt", allergens: [], patterns: all }
+  - { id: chili-powder-kashmiri, name: Kashmiri chili powder, package: "3.5 oz", price: [3, 5], priceNote: "Indian grocer or online", specialty: true, sodium: low, allergens: [], patterns: all, note: "Cayenne is the supermarket swap" }
+  - { id: cayenne, name: Cayenne pepper, package: "1.5–2 oz", price: [1.25, 3], sodium: low, allergens: [], patterns: all }
+  - { id: cumin-ground, name: "Cumin, ground", package: "1.5–2 oz", price: [1.5, 4], sodium: low, allergens: [], patterns: all }
+  - { id: coriander-ground, name: "Coriander, ground", package: "1–1.5 oz", price: [2, 4], sodium: low, allergens: [], patterns: all }
+  - { id: turmeric-ground, name: "Turmeric, ground", package: "1.5–2 oz", price: [1.5, 4], sodium: low, allergens: [], patterns: all }
+  - { id: garam-masala, name: Garam masala, package: "1.5–3.5 oz", price: [3, 6], sodium: low, allergens: [], patterns: all }
+  - { id: curry-powder, name: Curry powder, package: "1.5–2 oz", price: [2, 4.5], sodium: low, allergens: [], patterns: all }
+  - { id: ginger-ground, name: "Ginger, ground", package: "1.5 oz", price: [1.5, 4], sodium: low, allergens: [], patterns: all }
+  - { id: cinnamon-ground, name: "Cinnamon, ground", package: "2.4 oz", price: [1, 3], sodium: low, allergens: [], patterns: all }
+  - { id: mustard-seed, name: "Mustard seed, brown or black", package: "2–3.5 oz", price: [2, 5], sodium: low, allergens: [], patterns: all, note: "Mustard is not one of the 9 major US allergens" }
+  - { id: oregano-dried, name: "Oregano, dried", package: "0.75–1 oz", price: [1, 3], sodium: low, allergens: [], patterns: all }
+  - { id: italian-seasoning, name: Italian seasoning, package: "0.75–1 oz", price: [1, 3], sodium: low, allergens: [], patterns: all }
+  - { id: thyme-dried, name: "Thyme, dried", package: "0.6–1 oz", price: [1.25, 3.5], sodium: low, allergens: [], patterns: all }
+  - { id: bay-leaves, name: Bay leaves, package: "0.1–0.2 oz", price: [1.5, 4], sodium: low, allergens: [], patterns: all }
+  - { id: red-pepper-flakes, name: Crushed red pepper, package: "1.5 oz", price: [1.25, 3], sodium: low, allergens: [], patterns: all }
+  - { id: dried-red-chilies, name: "Dried red chilies, whole", package: "2–3 oz", price: [2, 5], sodium: low, allergens: [], patterns: all }
+  - { id: sichuan-peppercorns, name: Sichuan peppercorns, package: "1–2 oz", price: [4, 8], priceNote: specialty, specialty: true, sodium: low, allergens: [], patterns: all }
+  - { id: gochugaru, name: Korean chili flakes (gochugaru), package: "3.5–8 oz", price: [4, 8], priceNote: "Korean grocer or online", specialty: true, sodium: low, allergens: [], patterns: all }
+  - { id: berbere, name: Berbere spice blend, package: "1.5–2 oz", price: [5, 9], priceNote: "specialty or online", specialty: true, sodium: moderate, sodiumNote: "low–moderate: some blends are salted", use: tsp, allergens: [], patterns: all }
+  - { id: shawarma-spice, name: Shawarma spice blend, package: "1.5–2 oz", price: [3, 6], sodium: moderate, sodiumNote: "low–moderate: check the label for salt", use: tsp, allergens: [], patterns: all }
+
+  # ---------------------------------------------------------------- seasoned salts (high sodium)
+  - { id: cajun-seasoning, name: "Cajun or Creole seasoning (salted)", package: "2.5–8 oz", price: [1.5, 4], sodium: high, sodiumPerUse: { mg: 300, amount: 0.25, unit: tsp, basis: label-typical, locator: "research doc §5.3: seasoned salts, several hundred mg per ¼ tsp; varies 3–5× between brands (lower bound used)" }, allergens: [], patterns: all }
+  - { id: jerk-seasoning, name: "Jerk seasoning, dry or wet", package: "2–6 oz", price: [2, 5], sodium: high, sodiumNote: "most contain salt", sodiumPerUse: { mg: 300, amount: 0.25, unit: tsp, basis: label-typical, locator: "research doc §5.3: seasoned salts, several hundred mg per ¼ tsp; varies 3–5× between brands (lower bound used)" }, allergens: [], patterns: all }
+  - { id: adobo-seasoning, name: All-purpose adobo seasoning, package: "8 oz", price: [2, 4], sodium: high, sodiumPerUse: { mg: 300, amount: 0.25, unit: tsp, basis: label-typical, locator: "research doc §5.3: seasoned salts, several hundred mg per ¼ tsp; varies 3–5× between brands (lower bound used)" }, allergens: [], patterns: all }
+  - { id: sazon, name: Sazón seasoning packets, package: "8 packets (about 1.4 oz)", price: [1.5, 3], sodium: high, sodiumPerUse: { mg: 300, amount: 0.25, unit: tsp, basis: label-typical, locator: "research doc §5.3: seasoned salts, several hundred mg per ¼ tsp; varies 3–5× between brands (lower bound used)" }, allergens: [], patterns: all, note: "Check that the sazón has no chicken bouillon for vegetarian cooking" }
+  - { id: taco-seasoning, name: Taco seasoning packet, package: "1 oz", price: [0.5, 1.5], sodium: high, sodiumPerUse: { mg: 300, amount: 0.25, unit: tsp, basis: label-typical, locator: "research doc §5.3: seasoned salts, several hundred mg per ¼ tsp; varies 3–5× between brands (lower bound used)" }, allergens: [], mayContain: [wheat, milk], patterns: all }
+
+  # ---------------------------------------------------------------- sauces, pastes and bases (high sodium)
+  - { id: bouillon, name: "Bouillon base (chicken, or vegetable)", nameByPattern: { vegetarian: Vegetable bouillon base, vegan: Vegetable bouillon base }, package: "3.75–8 oz jar (about 38 cups)", price: [2, 6], sodium: high, sodiumNote: "low-sodium versions are much lower", sodiumPerUse: { mg: 850, amount: 1, unit: cup, basis: label-typical, locator: "research doc §5.3: about 700–1,000 mg per cup prepared, typical label range (midpoint used)" }, allergens: [], mayContain: [wheat, soy, milk], patterns: all }
+  - { id: soy-sauce, name: "Soy sauce (reduced-sodium preferred)", package: "10–15 oz", price: [1.5, 4], sodium: high, sodiumNote: "reduced-sodium is about 40% lower (label); the reserve uses regular", sodiumPerUse: { mg: 880, amount: 1, unit: tbsp, basis: fdc-recalled, locator: "research doc §5.3: FDC SR Legacy 'soy sauce made from soy and wheat (shoyu)' ≈ 5,490 mg/100 g × 16 g per Tbsp, as remembered; verify the fdcId" }, allergens: [soy, wheat], patterns: all, note: "Tamari is soy-only (no wheat)" }
+  - { id: fish-sauce, name: Fish sauce, package: "6.8–24 oz", price: [3, 6], sodium: high, sodiumPerUse: { mg: 1400, amount: 1, unit: tbsp, basis: fdc-recalled, locator: "research doc §5.3: FDC SR Legacy 'fish sauce' ≈ 7,850 mg/100 g × 18 g per Tbsp, as remembered; verify the fdcId" }, allergens: [fish], patterns: pesc, alternatives: { vegetarian: soy-sauce, vegan: soy-sauce } }
+  - { id: oyster-sauce, name: Oyster sauce, package: "9–18 oz", price: [3, 5], sodium: high, sodiumPerUse: { mg: 490, amount: 1, unit: tbsp, basis: fdc-recalled, locator: "research doc §5.3: FDC SR Legacy 'oyster sauce' ≈ 2,730 mg/100 g × 18 g per Tbsp, as remembered; verify the fdcId" }, allergens: [shellfish], mayContain: [wheat], patterns: pesc, alternatives: { vegetarian: soy-sauce, vegan: soy-sauce }, note: "A mushroom 'vegetarian oyster sauce' also works for vegetarian and vegan cooking" }
+  - { id: miso, name: Miso paste, package: "14–17.6 oz", price: [4, 8], sodium: high, sodiumPerUse: { mg: 630, amount: 1, unit: tbsp, basis: fdc-recalled, locator: "research doc §5.3: FDC SR Legacy 'miso' ≈ 3,730 mg/100 g × 17 g per Tbsp, as remembered; verify the fdcId" }, allergens: [soy], patterns: all }
+  - { id: dashi-granules, name: "Dashi granules (bonito)", package: "1.7–4 oz", price: [3, 7], sodium: high, use: tsp, allergens: [fish], patterns: pesc }
+  - { id: gochujang, name: Gochujang, package: "17.6 oz", price: [4, 8], sodium: high, use: tbsp, allergens: [soy, wheat], patterns: all, note: "Most contain wheat" }
+  - { id: doubanjiang, name: "Chili bean paste (doubanjiang)", package: "8–13 oz", price: [3, 6], sodium: high, use: tbsp, allergens: [soy, wheat], patterns: all, note: "Most contain wheat" }
+  - { id: japanese-curry-roux, name: Japanese curry roux blocks, package: "3.5–7.8 oz", price: [3, 6], sodium: high, use: tbsp, allergens: [wheat], mayContain: [soy, milk], patterns: omni, alternatives: { pescatarian: curry-powder, vegetarian: curry-powder, vegan: curry-powder }, note: "Check the label: some brands contain meat extracts or milk. Curry powder plus flour is the lower-sodium route" }
+  - { id: kecap-manis, name: Sweet soy sauce (kecap manis), package: "10–12 oz", price: [3, 6], sodium: high, use: tbsp, addedSugar: true, allergens: [soy, wheat], patterns: all }
+  - { id: olives-green, name: "Green olives, jarred", package: "5–10 oz", price: [2, 4], sodium: high, use: tbsp, allergens: [], patterns: all }
+  - { id: olives-kalamata, name: Kalamata olives, package: "6–10 oz", price: [3, 5], sodium: high, use: tbsp, allergens: [], patterns: all }
+
+  # ---------------------------------------------------------------- condiments (moderate sodium)
+  - { id: hot-sauce, name: Louisiana-style hot sauce, package: "6–12 oz", price: [1.25, 4], sodium: moderate, sodiumNote: "per tsp", use: tsp, allergens: [], patterns: all }
+  - { id: sriracha, name: Sriracha, package: "17 oz", price: [3, 6], sodium: moderate, use: tsp, addedSugar: true, allergens: [], patterns: all }
+  - { id: sambal-oelek, name: Sambal oelek, package: "8 oz", price: [3, 5], sodium: moderate, use: tsp, allergens: [], patterns: all }
+  - { id: salsa-jarred, name: "Salsa, jarred", package: "16 oz", price: [1.75, 4], sodium: moderate, use: tbsp, allergens: [], patterns: all }
+  - { id: enchilada-sauce, name: "Enchilada sauce, canned", package: "10 oz", price: [1.25, 3], sodium: moderate, use: tbsp, allergens: [], mayContain: [wheat], patterns: all }
+  - { id: chipotle-in-adobo, name: Chipotles in adobo, package: "7 oz can", price: [1.5, 3], sodium: moderate, use: tbsp, allergens: [], patterns: all }
+  - { id: ketchup, name: Ketchup, package: "20–32 oz", price: [1.5, 4], sodium: moderate, use: tbsp, addedSugar: true, allergens: [], patterns: all }
+  - { id: mustard-yellow, name: Yellow mustard, package: "14–20 oz", price: [1, 2.5], sodium: moderate, use: tsp, allergens: [], patterns: all }
+  - { id: worcestershire, name: Worcestershire sauce, package: "10 oz", price: [1.5, 4], sodium: low, sodiumNote: "low per tsp", allergens: [fish], patterns: pesc, alternatives: { vegetarian: soy-sauce, vegan: soy-sauce }, note: "Contains anchovy" }
+
+  # ---------------------------------------------------------------- low-sodium basics
+  - { id: tomato-paste, name: Tomato paste, package: "6 oz can", price: [0.6, 1.5], sodium: low, sodiumNote: "no-salt-added", allergens: [], patterns: all, note: "Nutritionally a vegetable: a candidate for promotion to a food (§7.3)" }
+  - { id: mirin, name: "Mirin (or rice vinegar plus sugar)", package: "10 oz", price: [3, 6], sodium: low, addedSugar: true, allergens: [], patterns: all }
+  - { id: sesame-oil, name: Toasted sesame oil, package: "5–8 oz", price: [3, 6], sodium: low, allergens: [sesame], patterns: all }
+  - { id: rice-vinegar, name: "Rice vinegar, unseasoned", package: "10–12 oz", price: [2, 4], sodium: low, sodiumNote: "seasoned versions: moderate, plus sugar", allergens: [], patterns: all }
+  - { id: vinegar-white, name: Distilled white or cider vinegar, package: "32 oz", price: [1, 2.5], sodium: low, allergens: [], patterns: all }
+  - { id: lime-juice, name: "Lime juice, bottled", package: "15 oz", price: [2, 4], sodium: low, allergens: [], patterns: all }
+  - { id: lemon-juice, name: "Lemon juice, bottled", package: "15 oz", price: [2, 4], sodium: low, allergens: [], patterns: all }
+  - { id: cornstarch, name: Cornstarch, package: "16 oz", price: [1.5, 3], sodium: low, allergens: [], patterns: all, note: "Carries real calories; negligible at thickening amounts (§5.4)" }
+  - { id: all-purpose-flour, name: All-purpose flour, package: "2–5 lb", price: [2, 4.5], priceNote: "a BLS average-price series exists for flour", sodium: low, allergens: [wheat], patterns: all, note: "For thickening and breading. Carries real calories; negligible at thickening amounts (§5.4)" }
+  - { id: breadcrumbs, name: Breadcrumbs, package: "15 oz", price: [1.5, 3], sodium: moderate, use: tbsp, allergens: [wheat], mayContain: [milk, soy], patterns: veg, note: "Or crumb some bread. Check the label: often contains milk" }
+  - { id: mayonnaise, name: Mayonnaise, package: "30 oz", price: [3, 6], sodium: moderate, sodiumNote: "low–moderate", use: tbsp, allergens: [egg], patterns: veg, note: "Carries real calories (§5.4)" }

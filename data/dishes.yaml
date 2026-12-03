@@ -1,0 +1,991 @@
+# Everyday dishes the week's groceries can make (docs/research/cuisine-preferences.md §6, §8; SPEC §5.14).
+# Built into public/data/dishes.v1.json by `npm run data` (scripts/lib/dishes.ts).
+#
+# A dish is a NAME plus ingredient ROLES. No recipe text, no quantities shown, no days (Kirby is not a meal planner).
+#
+# roles        `name: expression`, 2–5 per dish, in order. `name?` marks an optional role (ignored for completeness,
+#              rewarded when present). Expression: `a / b / c` = any one of them; `a + b` = both (each side may be an
+#              any-of: `onions + @bell-pepper`). `@alias` expands from `aliases` below. Every id must be a food in
+#              public/data/foods.v1.json, or the build fails.
+# pantry       pantry ids (data/pantry.yaml) the dish uses; `pantryOpt` = offered, not required ("(opt)" in the doc).
+# patterns     the doc's column, with default roles: O omnivore, P pescatarian, V vegetarian, Ve vegan; `*` = through a
+#              swap or a pantry alternative. A pattern implies every less strict one (V → P → O). The build checks that
+#              the roles (after swaps) really are fillable for exactly these patterns.
+# swaps        per pattern: `roles` replaced (`name: expression`) or dropped (`name: null`), and pantry added/removed.
+#              A swap for a stricter pattern is also used by less strict ones, and for allergies, when the default
+#              roles can't be filled (engine: src/engine/dishes.ts).
+# standIn      per role: foods that only stand in for the real ingredient (§8.3). When every food filling such a role
+#              is a stand-in, the display name becomes `styleName` (default "<name>-style").
+# alwaysStyle  the signature ingredient is missing whatever the basket (herbs), so the name always reads "-style".
+# kind         dish (default) | side | snack. Sides and snacks never count as complete dishes.
+# origin       subtags so a chip can be split later without changing dish ids (§3.2).
+
+aliases:
+  "@poultry": [chicken-breast, chicken-thigh]
+  "@ground-meat": [ground-beef-90, ground-turkey-93]
+  "@whitefish": [tilapia-frozen, cod-frozen]
+  "@canned-tuna": [tuna-light-canned, tuna-albacore-canned]
+  "@soy-protein": [tofu-firm, tempeh]
+  "@black-beans": [black-beans-dry, black-beans-canned]
+  "@chickpeas": [chickpeas-dry, chickpeas-canned]
+  "@rice": [white-rice-enriched, brown-rice]
+  "@pasta": [pasta-enriched, whole-wheat-pasta]
+  "@bread": [whole-wheat-bread, white-bread-enriched]
+  "@tomato": [tomatoes-canned, tomatoes-fresh]
+  "@bell-pepper": [bell-pepper-red, bell-pepper-green]
+  "@mushrooms": [mushrooms-white, mushrooms-white-uv, mushrooms-crimini-uv]
+  "@spinach": [spinach-fresh, spinach-frozen]
+  "@greens": [collards-frozen, kale, spinach-fresh, spinach-frozen]
+  "@yogurt": [greek-yogurt-nonfat, yogurt-plain-lowfat]
+  "@oil": [olive-oil, canola-oil]
+  "@milk": [milk-1pct, soy-milk-fortified]
+
+dishes:
+  # ================================================================ American classics (§6.2): 11
+  - id: am-chili
+    name: Chili
+    cuisine: american-classics
+    patterns: "O, V, Ve"
+    roles: { "meat?": "@ground-meat / tempeh", beans: "kidney-beans-canned / pinto-beans-dry / @black-beans", tomato: tomatoes-canned, aromatics: "onions + @bell-pepper" }
+    pantry: [chili-powder, cumin-ground]
+    note: Bean-only or tempeh chili is a natural vegan form
+
+  - id: am-chicken-noodle-soup
+    name: Chicken noodle soup
+    cuisine: american-classics
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / @chickpeas", noodles: "@pasta", veg: "carrots + onions" }
+    pantry: [bouillon, thyme-dried, bay-leaves, black-pepper]
+    styleName: Chickpea noodle soup
+    standIn: { protein: "@chickpeas" }
+    note: "Vegan: chickpeas and vegetable bouillon. Celery is missing (optional)"
+
+  - id: am-meatloaf
+    name: Meatloaf with mashed potatoes
+    cuisine: american-classics
+    patterns: "O"
+    roles: { meat: "@ground-meat", binder: "oats-rolled + eggs", side: potatoes, veg: "green-beans-frozen / broccoli-frozen" }
+    pantry: [ketchup, garlic-powder, worcestershire]
+    note: Lentil loaf is possible, but less "classic"
+
+  - id: am-burger-plate
+    name: Burger plate with oven fries
+    cuisine: american-classics
+    patterns: "O, V; Ve*"
+    roles: { patty: "@ground-meat / @black-beans", bun: "@bread", topping: "romaine / tomatoes-fresh / onions", fries: "potatoes / sweet-potatoes" }
+    pantry: [ketchup, mustard-yellow]
+    note: "Bean burger binder: eggs (V) or ground flaxseed (Ve). Buns are missing, so it's on toast"
+
+  - id: am-mac-cheese-broccoli
+    name: Mac and cheese with broccoli
+    cuisine: american-classics
+    patterns: "V"
+    roles: { pasta: "@pasta", cheese: cheddar, milk: milk-1pct, veg: "broccoli-frozen / peas-frozen" }
+    pantry: [all-purpose-flour, mustard-yellow]
+    note: Butter is a basket food
+
+  - id: am-roast-chicken-veg
+    name: Sheet-pan chicken and vegetables
+    cuisine: american-classics
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / @chickpeas", starch: "potatoes / sweet-potatoes", veg: "carrots / broccoli-frozen / green-beans-frozen", fat: "@oil" }
+    pantry: [italian-seasoning, garlic-powder, black-pepper]
+    standIn: { protein: "@chickpeas" }
+    styleName: Sheet-pan chickpeas and vegetables
+    note: "Vegan: roasted chickpeas"
+
+  - id: am-tuna-sandwich
+    name: Tuna or salmon salad sandwich
+    cuisine: american-classics
+    patterns: "P; Ve*"
+    roles: { fish: "@canned-tuna / salmon-canned / @chickpeas", binder: "@yogurt", bread: "@bread", "crunch?": "cucumber / romaine" }
+    pantry: [mustard-yellow]
+    pantryOpt: [mayonnaise]
+    swaps: { vegan: { roles: { binder: null } } }
+    styleName: Chickpea salad sandwich
+    standIn: { fish: "@chickpeas" }
+    note: "Vegan: smashed chickpea salad, with mustard as the binder"
+
+  - id: am-oatmeal
+    name: Oatmeal with fruit and nut butter
+    cuisine: american-classics
+    patterns: "V; Ve*"
+    roles: { oats: oats-rolled, milk: "@milk", fruit: "bananas / apples / blueberries-frozen / raisins", "topping?": "peanut-butter / walnuts / almonds" }
+    pantry: [cinnamon-ground]
+    note: "Vegan: fortified soy milk"
+
+  # Correction: the doc's patterns column says V, and its note names tofu scramble as the vegan swap; the swap is encoded.
+  - id: am-eggs-toast
+    name: Scrambled eggs and toast with greens
+    cuisine: american-classics
+    patterns: "V; Ve*"
+    roles: { eggs: eggs, bread: "@bread", veg: "@spinach / @mushrooms / @bell-pepper", "cheese?": cheddar }
+    pantry: [black-pepper]
+    swaps: { vegan: { roles: { eggs: tofu-firm }, addPantry: [turmeric-ground] } }
+    standIn: { eggs: tofu-firm }
+    styleName: Tofu scramble and toast with greens
+    note: Tofu scramble (with turmeric) is the vegan swap
+
+  - id: am-split-pea-soup
+    name: Split pea soup
+    cuisine: american-classics
+    patterns: "O; Ve*"
+    roles: { peas: split-peas-dry, veg: "carrots + onions", "ham?": ham-deli }
+    pantry: [bay-leaves, thyme-dried, bouillon]
+    swaps: { vegetarian: { addPantry: [smoked-paprika] } }
+    note: "Vegan: leave out the ham and add smoked paprika"
+
+  - id: am-pork-chops-sweet-potato
+    name: Pork chops with sweet potatoes and green beans
+    cuisine: american-classics
+    patterns: "O"
+    roles: { meat: pork-loin-chops, starch: "sweet-potatoes / potatoes", veg: "green-beans-frozen / cabbage", "fruit?": apples }
+    pantry: [thyme-dried, garlic-powder]
+
+  # ================================================================ Southern & soul food (§6.3): 9
+  - id: so-red-beans-rice
+    name: Red beans and rice
+    cuisine: southern-soul
+    patterns: "O; Ve*"
+    roles: { beans: kidney-beans-canned, rice: "@rice", trinity: "onions + bell-pepper-green", "meat?": ham-deli }
+    pantry: [cajun-seasoning, bay-leaves, hot-sauce]
+    note: Andouille and celery are missing; ham stands in
+
+  - id: so-collard-greens
+    name: Collard greens
+    cuisine: southern-soul
+    patterns: "O; Ve*"
+    roles: { greens: "collards-frozen / kale", aromatics: "onions + garlic", "meat?": ham-deli }
+    pantry: [vinegar-white, red-pepper-flakes, hot-sauce, smoked-paprika]
+    note: "Smoked turkey is missing. Vegan: smoked paprika"
+
+  - id: so-jambalaya
+    name: Jambalaya
+    cuisine: southern-soul
+    patterns: "O, P"
+    roles: { protein: "@poultry / shrimp-frozen", rice: white-rice-enriched, tomato: tomatoes-canned, trinity: "onions + @bell-pepper" }
+    pantry: [cajun-seasoning, bay-leaves, thyme-dried]
+    note: "Pescatarian: shrimp only"
+
+  - id: so-blackened-fish
+    name: Blackened fish with rice and greens
+    cuisine: southern-soul
+    patterns: "P"
+    roles: { fish: "@whitefish", rice: "@rice", veg: "collards-frozen / green-beans-frozen" }
+    pantry: [cajun-seasoning]
+    standIn: { fish: "@whitefish" }
+    styleName: Blackened fish (tilapia or cod for catfish) with rice and greens
+    note: Catfish is missing; tilapia is the usual budget stand-in
+
+  - id: so-salmon-croquettes
+    name: Salmon croquettes
+    cuisine: southern-soul
+    patterns: "P"
+    roles: { fish: salmon-canned, binder: "eggs + oats-rolled", aromatic: onions, "side?": "green-beans-frozen / cabbage" }
+    pantry: [black-pepper, hot-sauce]
+    note: Classic soul-food use of canned salmon, which also brings its calcium-rich bones
+
+  - id: so-smothered-chicken
+    name: Smothered chicken or pork chops
+    cuisine: southern-soul
+    patterns: "O"
+    roles: { meat: "@poultry / pork-loin-chops", gravy: "onions + @mushrooms", base: "@rice / potatoes" }
+    pantry: [all-purpose-flour, bouillon, black-pepper]
+
+  - id: so-fried-cabbage
+    name: Fried cabbage
+    cuisine: southern-soul
+    patterns: "O; Ve*"
+    roles: { cabbage: cabbage, aromatic: onions, "meat?": ham-deli }
+    pantry: [black-pepper, red-pepper-flakes]
+    swaps: { vegetarian: { addPantry: [smoked-paprika] } }
+    note: "Vegan: no ham, with smoked paprika"
+
+  - id: so-pinto-beans-greens
+    name: Pinto beans and greens
+    cuisine: southern-soul
+    patterns: "O; Ve*"
+    roles: { beans: pinto-beans-dry, greens: "@greens", aromatic: onions, "meat?": ham-deli }
+    pantry: [bay-leaves, hot-sauce]
+    note: Usually served with cornbread, which needs cornmeal (missing)
+
+  - id: so-liver-onions
+    name: Liver and onions
+    cuisine: southern-soul
+    patterns: "O"
+    roles: { meat: beef-liver, aromatic: onions, side: potatoes }
+    pantry: [all-purpose-flour, black-pepper]
+    note: Liver is left out by the existing pregnancy and child filters
+
+  # ================================================================ Mexican & Tex-Mex (§6.4): 11
+  - id: mx-tacos
+    name: Tacos
+    cuisine: mexican-tex-mex
+    patterns: "O, P, V, Ve"
+    roles: { tortilla: corn-tortillas, filling: "@ground-meat / @poultry / @whitefish / @black-beans / pinto-beans-dry", crunch: "cabbage / romaine", "topping?": "tomatoes-fresh / onions / avocado" }
+    pantry: [cumin-ground, chili-powder, salsa-jarred, lime-juice]
+
+  - id: mx-burrito-bowl
+    name: Burrito bowl
+    cuisine: mexican-tex-mex
+    patterns: "O, V, Ve"
+    roles: { rice: "@rice / quinoa", beans: "@black-beans / pinto-beans-dry", "protein?": "@poultry / tofu-firm", veg: "corn-frozen / @bell-pepper / romaine", "topping?": "avocado / cheddar / @yogurt" }
+    pantry: [cumin-ground, salsa-jarred, lime-juice]
+
+  - id: mx-enchiladas
+    name: Enchiladas
+    cuisine: mexican-tex-mex
+    patterns: "O, V; Ve*"
+    roles: { tortilla: corn-tortillas, filling: "@poultry / @black-beans / pinto-beans-dry", sauce: tomatoes-canned, "cheese?": "cheddar / mozzarella-part-skim" }
+    pantry: [chili-powder, cumin-ground]
+    pantryOpt: [enchilada-sauce]
+    note: "Vegan: no cheese"
+
+  - id: mx-huevos-rancheros
+    name: Huevos rancheros
+    cuisine: mexican-tex-mex
+    patterns: "V"
+    roles: { eggs: eggs, tortilla: corn-tortillas, beans: "@black-beans / pinto-beans-dry", sauce: "tomatoes-canned + onions" }
+    pantry: [salsa-jarred, chili-powder]
+
+  - id: mx-tortilla-soup
+    name: Chicken tortilla soup
+    cuisine: mexican-tex-mex
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / @black-beans", broth-veg: "tomatoes-canned + onions", corn: corn-frozen, tortilla: corn-tortillas, "topping?": avocado }
+    pantry: [bouillon, cumin-ground, chipotle-in-adobo]
+    styleName: Black bean tortilla soup
+    standIn: { protein: "@black-beans" }
+    note: "Vegan: beans and vegetable bouillon"
+
+  - id: mx-arroz-frijoles
+    name: Mexican rice and beans
+    cuisine: mexican-tex-mex
+    patterns: "Ve"
+    roles: { rice: white-rice-enriched, beans: "pinto-beans-dry / @black-beans", tomato: tomatoes-canned, aromatics: "onions + garlic" }
+    pantry: [cumin-ground, bouillon]
+    note: Vegan with vegetable bouillon
+
+  - id: mx-fajitas
+    name: Fajitas
+    cuisine: mexican-tex-mex
+    patterns: "O, P, Ve"
+    roles: { protein: "@poultry / shrimp-frozen / @mushrooms", veg: "@bell-pepper + onions", tortilla: corn-tortillas, "topping?": "avocado / @yogurt" }
+    pantry: [chili-powder, cumin-ground, lime-juice]
+    note: Flour tortillas are missing; corn works
+
+  - id: mx-calabacitas
+    name: Calabacitas
+    cuisine: mexican-tex-mex
+    patterns: "V, Ve"
+    roles: { squash: zucchini, corn: corn-frozen, tomato: "@tomato", "cheese?": "cheddar / mozzarella-part-skim" }
+    pantry: [cumin-ground, oregano-dried]
+    note: Poblano is missing; green bell pepper is acceptable
+
+  - id: mx-tinga
+    name: Chicken tinga tostadas
+    cuisine: mexican-tex-mex
+    patterns: "O"
+    roles: { meat: "@poultry", sauce: "tomatoes-canned + onions", tortilla: corn-tortillas, "crunch?": "cabbage / romaine" }
+    pantry: [chipotle-in-adobo, oregano-dried]
+
+  # Correction: the doc says V only, but both the egg and the cheese roles are optional, so it is vegan as written.
+  - id: mx-chilaquiles
+    name: Chilaquiles
+    cuisine: mexican-tex-mex
+    patterns: "V, Ve"
+    roles: { tortilla: corn-tortillas, sauce: tomatoes-canned, "egg?": eggs, "cheese?": cheddar }
+    pantry: [salsa-jarred]
+
+  - id: mx-picadillo
+    name: Picadillo
+    cuisine: mexican-tex-mex
+    patterns: "O; Ve*"
+    roles: { meat: "@ground-meat", veg: "potatoes + carrots", "peas?": peas-frozen, tomato: tomatoes-canned }
+    pantry: [cumin-ground, oregano-dried]
+    swaps: { vegan: { roles: { meat: lentils-dry } } }
+    standIn: { meat: lentils-dry }
+    styleName: Lentil picadillo
+    note: "Vegan: lentil picadillo"
+
+  # ================================================================ Caribbean & Latin American (§6.5): 9
+  - id: cl-arroz-con-pollo
+    name: Arroz con pollo
+    cuisine: caribbean-latin
+    origin: [puerto-rican, cuban, dominican]
+    patterns: "O"
+    roles: { meat: "@poultry", rice: white-rice-enriched, veg: "peas-frozen / @bell-pepper", sofrito: "onions + garlic", "tomato?": tomatoes-canned }
+    pantry: [sazon, adobo-seasoning, bouillon, olives-green]
+
+  - id: cl-black-beans-rice
+    name: Cuban black beans and rice (moros)
+    cuisine: caribbean-latin
+    origin: [cuban]
+    patterns: "Ve"
+    roles: { beans: "@black-beans", rice: white-rice-enriched, sofrito: "onions + bell-pepper-green" }
+    pantry: [cumin-ground, oregano-dried, bay-leaves, vinegar-white]
+
+  - id: cl-picadillo-cubano
+    name: Cuban picadillo
+    cuisine: caribbean-latin
+    origin: [cuban]
+    patterns: "O; Ve*"
+    roles: { meat: "@ground-meat", tomato: tomatoes-canned, "potato?": potatoes, sweet: raisins, "rice?": "@rice" }
+    pantry: [olives-green, cumin-ground, oregano-dried]
+    swaps: { vegan: { roles: { meat: "lentils-dry / tempeh" } } }
+    standIn: { meat: "lentils-dry / tempeh" }
+    styleName: Cuban picadillo with lentils or tempeh
+    note: "Vegan: lentils or crumbled tempeh"
+
+  - id: cl-jerk-chicken
+    name: Jerk chicken with slaw and rice
+    cuisine: caribbean-latin
+    origin: [jamaican]
+    patterns: "O; Ve*"
+    roles: { meat: "@poultry / tofu-firm", rice: "@rice", "beans?": kidney-beans-canned, slaw: "cabbage + carrots" }
+    pantry: [jerk-seasoning, vinegar-white]
+    styleName: Jerk tofu with slaw and rice
+    standIn: { meat: tofu-firm }
+    note: "Rice and peas proper needs coconut milk (§6.13). Vegan: jerk tofu"
+
+  - id: cl-chuletas
+    name: Pork chops with stewed beans
+    cuisine: caribbean-latin
+    origin: [puerto-rican]
+    patterns: "O"
+    roles: { meat: pork-loin-chops, beans: "pinto-beans-dry / kidney-beans-canned", rice: "@rice" }
+    pantry: [adobo-seasoning, oregano-dried, vinegar-white]
+    note: Puerto Rican chuletas
+
+  - id: cl-habichuelas-guisadas
+    name: Stewed beans (habichuelas guisadas)
+    cuisine: caribbean-latin
+    origin: [puerto-rican, dominican]
+    patterns: "Ve"
+    roles: { beans: "pinto-beans-dry / kidney-beans-canned", squash: "pumpkin-canned / potatoes", sauce: "tomatoes-canned + onions", pepper: "@bell-pepper" }
+    pantry: [sazon, adobo-seasoning, tomato-paste]
+    standIn: { squash: pumpkin-canned }
+    note: Canned pumpkin stands in for calabaza. Check that the sazón has no chicken
+
+  - id: cl-pollo-guisado
+    name: Stewed chicken (pollo guisado)
+    cuisine: caribbean-latin
+    origin: [dominican, puerto-rican]
+    patterns: "O"
+    roles: { meat: "@poultry", veg: "potatoes + carrots", sauce: "tomatoes-canned + onions", pepper: "@bell-pepper" }
+    pantry: [adobo-seasoning, oregano-dried, bouillon, olives-green]
+
+  - id: cl-pescado-criolla
+    name: Fish in creole sauce
+    cuisine: caribbean-latin
+    patterns: "P"
+    roles: { fish: "@whitefish / shrimp-frozen", sauce: "tomatoes-canned + onions", pepper: "@bell-pepper", rice: "@rice" }
+    pantry: [adobo-seasoning, bay-leaves]
+
+  - id: cl-pollo-saltado
+    name: Pollo saltado
+    cuisine: caribbean-latin
+    origin: [peruvian]
+    patterns: "O"
+    roles: { meat: "@poultry", potato: potatoes, veg: "tomatoes-fresh + onions", rice: "@rice" }
+    pantry: [soy-sauce, vinegar-white, cumin-ground]
+    note: Peruvian. The beef version (lomo) needs a steak cut
+
+  # ================================================================ Italian (§6.6): 11
+  - id: it-pasta-marinara
+    name: Pasta marinara
+    cuisine: italian
+    patterns: "Ve"
+    roles: { pasta: "@pasta", sauce: tomatoes-canned, aromatics: "garlic + onions", fat: olive-oil, "cheese?": mozzarella-part-skim }
+    pantry: [italian-seasoning, red-pepper-flakes]
+    note: Parmesan is missing
+
+  - id: it-bolognese
+    name: Pasta bolognese
+    cuisine: italian
+    patterns: "O; Ve*"
+    roles: { pasta: "@pasta", meat: "@ground-meat / lentils-dry", sauce: tomatoes-canned, soffritto: "carrots + onions" }
+    pantry: [italian-seasoning, tomato-paste]
+    styleName: Lentil bolognese
+    standIn: { meat: lentils-dry }
+    note: "Vegan: lentil bolognese"
+
+  - id: it-minestrone
+    name: Minestrone
+    cuisine: italian
+    patterns: "Ve"
+    roles: { beans: "kidney-beans-canned / @chickpeas", pasta: "@pasta", tomato: tomatoes-canned, veg: "zucchini / carrots / cabbage / @spinach" }
+    pantry: [italian-seasoning, bouillon]
+    note: Vegan with vegetable bouillon
+
+  - id: it-frittata
+    name: Frittata
+    cuisine: italian
+    patterns: "V"
+    roles: { eggs: eggs, veg: "@spinach / zucchini / @bell-pepper / potatoes", "cheese?": "mozzarella-part-skim / cheddar" }
+    pantry: [italian-seasoning, black-pepper]
+
+  - id: it-pasta-e-ceci
+    name: Pasta e ceci or pasta e fagioli
+    cuisine: italian
+    patterns: "Ve"
+    roles: { pasta: "@pasta", beans: "@chickpeas / kidney-beans-canned", tomato: tomatoes-canned, aromatics: "garlic + onions" }
+    pantry: [red-pepper-flakes, bouillon]
+
+  - id: it-cacciatore
+    name: Chicken cacciatore
+    cuisine: italian
+    patterns: "O"
+    roles: { meat: "@poultry", sauce: tomatoes-canned, veg: "@bell-pepper + @mushrooms", "side?": "@pasta / potatoes" }
+    pantry: [oregano-dried, italian-seasoning]
+
+  - id: it-baked-ziti
+    name: Baked ziti with spinach
+    cuisine: italian
+    patterns: "V"
+    roles: { pasta: "@pasta", ricotta: cottage-cheese-1pct, cheese: mozzarella-part-skim, sauce: tomatoes-canned, "veg?": "@spinach" }
+    pantry: [italian-seasoning]
+    standIn: { ricotta: cottage-cheese-1pct }
+    styleName: Baked ziti-style pasta (cottage cheese for ricotta)
+    note: Ricotta is missing; cottage cheese is the common budget stand-in
+
+  - id: it-tuna-pasta
+    name: Pasta with tuna
+    cuisine: italian
+    patterns: "P"
+    roles: { pasta: "@pasta", fish: "@canned-tuna", sauce: "tomatoes-canned / olive-oil", "veg?": "peas-frozen / @spinach" }
+    pantry: [red-pepper-flakes, lemon-juice]
+
+  - id: it-chicken-parm
+    name: Chicken parmesan
+    cuisine: italian
+    patterns: "O"
+    roles: { meat: "@poultry", cheese: mozzarella-part-skim, sauce: tomatoes-canned, pasta: "@pasta" }
+    pantry: [italian-seasoning]
+    pantryOpt: [breadcrumbs]
+    note: Parmesan is missing. Breadcrumbs, or crumb some bread
+
+  - id: it-pasta-broccoli
+    name: Pasta with broccoli and garlic
+    cuisine: italian
+    patterns: "Ve"
+    roles: { pasta: "@pasta", veg: broccoli-frozen, aromatic: garlic, fat: olive-oil }
+    pantry: [red-pepper-flakes]
+
+  - id: it-pasta-sardines
+    name: Pasta with sardines
+    cuisine: italian
+    origin: [sicilian]
+    patterns: "P"
+    roles: { pasta: "@pasta", fish: sardines-canned, aromatic: "garlic + onions", "sweet?": raisins }
+    pantry: [red-pepper-flakes]
+    pantryOpt: [breadcrumbs]
+    note: Sicilian. Fennel and pine nuts are missing (optional)
+
+  # ================================================================ Mediterranean & Middle Eastern (§6.7): 9
+  - id: me-hummus-plate
+    name: Hummus plate
+    cuisine: mediterranean-middle-eastern
+    patterns: "Ve"
+    roles: { chickpeas: "@chickpeas", tahini: tahini, fat: olive-oil, veg: "cucumber / tomatoes-fresh / @bell-pepper / carrots", "bread?": "@bread" }
+    pantry: [lemon-juice, cumin-ground, paprika]
+    note: Pita is missing; bread stands in
+
+  - id: me-shakshuka
+    name: Shakshuka
+    cuisine: mediterranean-middle-eastern
+    patterns: "V; Ve*"
+    roles: { eggs: eggs, sauce: tomatoes-canned, veg: "@bell-pepper + onions", "bread?": "@bread" }
+    pantry: [cumin-ground, paprika]
+    swaps: { vegan: { roles: { eggs: tofu-firm } } }
+    standIn: { eggs: tofu-firm }
+    styleName: Tofu shakshuka
+    note: Tofu shakshuka is a known vegan variant
+
+  - id: me-mujadara
+    name: Mujadara
+    cuisine: mediterranean-middle-eastern
+    patterns: "Ve"
+    roles: { lentils: lentils-dry, grain: "@rice / bulgur", onions: onions, fat: olive-oil, "side?": "@yogurt / cucumber" }
+    pantry: [cumin-ground]
+
+  # Note: "shawarma-spice (or cumin + paprika + coriander)" is encoded as the three spices required and the blend
+  # optional, matching the Mediterranean kit, which marks the blend (opt).
+  - id: me-shawarma-bowl
+    name: Chicken shawarma bowl
+    cuisine: mediterranean-middle-eastern
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / @chickpeas", grain: "@rice / bulgur / quinoa", sauce: "@yogurt / tahini", veg: "cucumber / tomatoes-fresh / romaine" }
+    pantry: [cumin-ground, paprika, coriander-ground, lemon-juice]
+    pantryOpt: [shawarma-spice]
+    styleName: Chickpea shawarma bowl
+    standIn: { protein: "@chickpeas" }
+    note: "Vegan: chickpeas with tahini sauce"
+
+  - id: me-shepherds-salad
+    name: Shepherd's salad with chickpeas
+    cuisine: mediterranean-middle-eastern
+    origin: [turkish]
+    patterns: "Ve"
+    roles: { veg: "tomatoes-fresh + cucumber", extra-veg: "onions / @bell-pepper", "protein?": "@chickpeas", fat: olive-oil }
+    pantry: [lemon-juice, oregano-dried]
+    note: A Turkish salad (çoban salatası), with no cheese
+
+  - id: me-lentil-soup
+    name: Red lentil soup
+    cuisine: mediterranean-middle-eastern
+    patterns: "Ve"
+    roles: { lentils: lentils-dry, veg: "carrots + onions", fat: olive-oil }
+    pantry: [cumin-ground, lemon-juice, bouillon]
+    note: Red lentils give the classic result; Kirby's lentils are generic
+
+  - id: me-fish-plaki
+    name: Baked fish with tomatoes
+    cuisine: mediterranean-middle-eastern
+    origin: [greek]
+    patterns: "P"
+    roles: { fish: "@whitefish", sauce: "@tomato + onions", "potato?": potatoes, fat: olive-oil }
+    pantry: [oregano-dried, lemon-juice]
+
+  - id: me-fasolakia
+    name: Green beans braised in tomato
+    cuisine: mediterranean-middle-eastern
+    origin: [greek]
+    patterns: "Ve"
+    roles: { beans: green-beans-frozen, sauce: "tomatoes-canned + onions", "potato?": potatoes, fat: olive-oil }
+    pantry: [oregano-dried]
+
+  - id: me-bulgur-pilaf
+    name: Bulgur pilaf
+    cuisine: mediterranean-middle-eastern
+    origin: [turkish]
+    patterns: "V, Ve"
+    roles: { grain: bulgur, tomato: "@tomato", aromatic: onions, "pepper?": "@bell-pepper", fat: "olive-oil / butter" }
+    pantry: [paprika, bouillon]
+    note: Turkish bulgur pilavı. Vegan with oil
+
+  # ================================================================ West African & Ethiopian (§6.8): 7
+  - id: af-groundnut-stew
+    name: Peanut stew (maafe / groundnut stew)
+    cuisine: west-african-ethiopian
+    origin: [senegalese, malian, ghanaian]
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / @chickpeas", peanut: peanut-butter, tomato: tomatoes-canned, veg: "sweet-potatoes / @greens", "rice?": "@rice" }
+    pantry: [bouillon, cayenne, ginger-ground]
+    note: "Vegan: chickpeas"
+
+  - id: af-jollof-rice
+    name: Jollof rice
+    cuisine: west-african-ethiopian
+    origin: [nigerian, ghanaian]
+    patterns: "O; Ve*"
+    roles: { rice: white-rice-enriched, base: "tomatoes-canned + bell-pepper-red + onions", "protein?": "@poultry / eggs", "veg?": mixed-vegetables-frozen }
+    pantry: [tomato-paste, curry-powder, thyme-dried, bay-leaves, bouillon]
+    note: Scotch bonnet is missing; cayenne stands in
+
+  - id: af-fish-stew
+    name: Tomato and pepper fish stew
+    cuisine: west-african-ethiopian
+    patterns: "P"
+    roles: { fish: "@whitefish / sardines-canned", base: "tomatoes-canned + bell-pepper-red + onions", rice: "@rice" }
+    pantry: [curry-powder, thyme-dried, cayenne]
+
+  - id: af-misir-wot
+    name: Misir wot (spiced lentils)
+    cuisine: west-african-ethiopian
+    origin: [ethiopian]
+    patterns: "Ve"
+    roles: { lentils: lentils-dry, aromatics: "onions + garlic", "tomato?": tomatoes-canned, base: "@rice / @bread" }
+    pantry: [berbere, ginger-ground]
+    standIn: { base: "@bread" }
+    styleName: Misir wot (with bread for injera)
+    note: Injera (teff) is missing; rice or bread stands in
+
+  - id: af-gomen
+    name: Gomen (braised collards)
+    cuisine: west-african-ethiopian
+    origin: [ethiopian]
+    patterns: "V, Ve"
+    roles: { greens: "collards-frozen / kale", aromatics: "onions + garlic", fat: "butter / @oil" }
+    pantry: [ginger-ground, turmeric-ground]
+    note: Vegan with oil
+
+  - id: af-atakilt-wat
+    name: Atakilt wat (cabbage, carrot and potato)
+    cuisine: west-african-ethiopian
+    origin: [ethiopian]
+    patterns: "Ve"
+    roles: { veg: "cabbage + carrots", potato: potatoes, aromatic: onions, fat: "@oil" }
+    pantry: [turmeric-ground, cumin-ground]
+
+  - id: af-doro-wat
+    name: Doro wat (chicken stew)
+    cuisine: west-african-ethiopian
+    origin: [ethiopian]
+    patterns: "O"
+    roles: { meat: "@poultry", eggs: eggs, onions: onions, fat: butter }
+    pantry: [berbere, ginger-ground]
+
+  # ================================================================ Indian & South Asian (§6.9): 11
+  - id: sa-dal-tadka
+    name: Dal tadka
+    cuisine: south-asian
+    patterns: "Ve"
+    roles: { lentils: "lentils-dry / split-peas-dry", aromatics: "onions + garlic", tomato: "@tomato", rice: "@rice" }
+    pantry: [turmeric-ground, cumin-ground, garam-masala, chili-powder-kashmiri]
+    note: "Vegan with oil; butter as ghee for vegetarians. Toor and moong dal are missing; brown lentils and split peas work"
+
+  - id: sa-chana-masala
+    name: Chana masala
+    cuisine: south-asian
+    patterns: "Ve"
+    roles: { chickpeas: "@chickpeas", sauce: "tomatoes-canned + onions", base: "@rice / @bread" }
+    pantry: [garam-masala, cumin-ground, coriander-ground, ginger-ground]
+    standIn: { base: "@bread" }
+    styleName: Chana masala (with bread for roti)
+
+  - id: sa-rajma
+    name: Rajma chawal
+    cuisine: south-asian
+    patterns: "Ve"
+    roles: { beans: kidney-beans-canned, sauce: "tomatoes-canned + onions", rice: "@rice" }
+    pantry: [garam-masala, cumin-ground, ginger-ground]
+
+  - id: sa-chicken-curry
+    name: Chicken curry
+    cuisine: south-asian
+    patterns: "O"
+    roles: { meat: "@poultry", sauce: "tomatoes-canned + onions", "yogurt?": "@yogurt", rice: "@rice" }
+    pantry: [garam-masala, turmeric-ground, coriander-ground, ginger-ground]
+
+  - id: sa-aloo-matar
+    name: Aloo matar
+    cuisine: south-asian
+    patterns: "Ve"
+    roles: { potato: potatoes, peas: peas-frozen, sauce: "@tomato + onions" }
+    pantry: [turmeric-ground, cumin-ground, garam-masala]
+
+  - id: sa-palak-tofu
+    name: Palak with tofu or chickpeas
+    cuisine: south-asian
+    patterns: "Ve"
+    roles: { greens: "spinach-frozen / spinach-fresh", protein: "tofu-firm / @chickpeas", aromatics: "onions + garlic", "tomato?": "@tomato" }
+    pantry: [garam-masala, cumin-ground, ginger-ground]
+    note: Paneer is missing; tofu is a common swap. Named "palak tofu", never "palak paneer"
+
+  - id: sa-khichdi
+    name: Khichdi
+    cuisine: south-asian
+    patterns: "Ve"
+    roles: { rice: white-rice-enriched, lentils: "lentils-dry / split-peas-dry", "veg?": "mixed-vegetables-frozen / peas-frozen" }
+    pantry: [turmeric-ground, cumin-ground]
+    note: Vegan with oil; butter for vegetarians
+
+  - id: sa-egg-curry
+    name: Egg curry
+    cuisine: south-asian
+    patterns: "V"
+    roles: { eggs: eggs, sauce: "tomatoes-canned + onions", rice: "@rice" }
+    pantry: [garam-masala, turmeric-ground, chili-powder-kashmiri]
+
+  - id: sa-keema-matar
+    name: Keema matar
+    cuisine: south-asian
+    patterns: "O; Ve*"
+    roles: { meat: "@ground-meat / tempeh", peas: peas-frozen, sauce: "@tomato + onions", base: "@rice / @bread" }
+    pantry: [garam-masala, cumin-ground, ginger-ground]
+    standIn: { base: "@bread" }
+    styleName: Keema matar (with bread for roti)
+    note: "Ground lamb or goat is missing; beef or turkey work. Vegan: crumbled tempeh"
+
+  - id: sa-cabbage-sabzi
+    name: Cabbage and peas sabzi
+    cuisine: south-asian
+    patterns: "Ve"
+    roles: { cabbage: cabbage, "peas?": peas-frozen, "carrot?": carrots, fat: canola-oil }
+    pantry: [mustard-seed, turmeric-ground, cumin-ground]
+    note: The South Indian thoran also needs coconut and curry leaves (missing)
+
+  - id: sa-raita
+    name: Cucumber raita
+    cuisine: south-asian
+    kind: side
+    patterns: "V"
+    roles: { yogurt: "@yogurt", veg: "cucumber / tomatoes-fresh / onions" }
+    pantry: [cumin-ground]
+    note: Side dish only. It never counts as a complete dish
+
+  # ================================================================ Chinese (§6.10): 10
+  - id: cn-stir-fry
+    name: Stir-fry with rice
+    cuisine: chinese
+    patterns: "O, P, Ve"
+    roles: { protein: "@poultry / @soy-protein / shrimp-frozen / pork-loin-chops", veg: "broccoli-frozen / @bell-pepper / cabbage / carrots / @mushrooms", aromatics: "garlic + onions", rice: "@rice" }
+    pantry: [soy-sauce, cornstarch, ginger-ground, sesame-oil]
+    note: Fresh ginger and scallions are missing
+
+  - id: cn-fried-rice
+    name: Egg fried rice
+    cuisine: chinese
+    patterns: "V; Ve*"
+    roles: { rice: white-rice-enriched, egg: eggs, veg: "peas-frozen / mixed-vegetables-frozen / carrots", "protein?": "ham-deli / @poultry / shrimp-frozen / tofu-firm" }
+    pantry: [soy-sauce, sesame-oil]
+    swaps: { vegan: { roles: { egg: null, protein: tofu-firm } } }
+    note: "Vegan: tofu, no egg"
+
+  - id: cn-tomato-egg
+    name: Tomato and egg stir-fry
+    cuisine: chinese
+    patterns: "V"
+    roles: { eggs: eggs, tomato: tomatoes-fresh, rice: "@rice" }
+    pantry: [soy-sauce, cornstarch]
+    note: A staple of Chinese home cooking
+
+  - id: cn-egg-drop-soup
+    name: Egg drop soup
+    cuisine: chinese
+    patterns: "V"
+    roles: { egg: eggs, "corn?": corn-frozen, "tofu?": tofu-firm }
+    pantry: [bouillon, cornstarch, sesame-oil]
+    note: Side or light meal. Vegetarian with vegetable bouillon
+
+  - id: cn-mapo-tofu
+    name: Mapo tofu
+    cuisine: chinese
+    origin: [sichuan]
+    patterns: "O; Ve*"
+    roles: { tofu: tofu-firm, "meat?": "@ground-meat / @mushrooms", aromatic: garlic, rice: "@rice" }
+    pantry: [doubanjiang, sichuan-peppercorns, cornstarch]
+    note: "Ground pork is missing; beef or turkey work. Vegan: mushrooms"
+
+  - id: cn-kung-pao
+    name: Kung pao chicken or tofu
+    cuisine: chinese
+    origin: [sichuan]
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / tofu-firm", nuts: peanuts-dry-roasted, veg: "@bell-pepper / zucchini", rice: "@rice" }
+    pantry: [soy-sauce, rice-vinegar, dried-red-chilies, sichuan-peppercorns, cornstarch]
+
+  - id: cn-garlic-greens
+    name: Garlic stir-fried greens
+    cuisine: chinese
+    patterns: "Ve"
+    roles: { greens: "cabbage / @spinach / kale", aromatic: garlic, fat: canola-oil }
+    pantry: []
+    pantryOpt: [soy-sauce]
+    note: Bok choy and gai lan are missing
+
+  - id: cn-lo-mein
+    name: Lo mein noodles
+    cuisine: chinese
+    patterns: "O, P, Ve"
+    roles: { noodles: pasta-enriched, protein: "@poultry / tofu-firm / shrimp-frozen", veg: "cabbage / carrots / @mushrooms / @bell-pepper" }
+    pantry: [soy-sauce, oyster-sauce, sesame-oil]
+    standIn: { noodles: pasta-enriched }
+    styleName: Lo mein-style noodles (with spaghetti)
+    note: Spaghetti stands in for egg noodles
+
+  - id: cn-congee
+    name: Congee
+    cuisine: chinese
+    patterns: "O, V"
+    roles: { rice: white-rice-enriched, topping: "eggs / @poultry", "greens?": "@spinach" }
+    pantry: [ginger-ground, soy-sauce, sesame-oil]
+
+  - id: cn-steamed-fish
+    name: Steamed fish with soy
+    cuisine: chinese
+    patterns: "P"
+    roles: { fish: "@whitefish", aromatic: garlic, rice: "@rice", "greens?": "@spinach / cabbage" }
+    pantry: [soy-sauce, ginger-ground, sesame-oil]
+    note: The classic version uses fresh ginger and scallion (missing), so it's weaker today
+
+  # ================================================================ Japanese & Korean (§6.11): 10
+  - id: jk-teriyaki-bowl
+    name: Teriyaki bowl
+    cuisine: japanese-korean
+    origin: [japanese]
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / tofu-firm", rice: "@rice", veg: "broccoli-frozen / carrots / edamame-frozen" }
+    pantry: [soy-sauce, mirin, ginger-ground]
+    note: Salmon fillet is missing
+
+  - id: jk-oyakodon
+    name: Oyakodon
+    cuisine: japanese-korean
+    origin: [japanese]
+    patterns: "O"
+    roles: { meat: "@poultry", egg: eggs, onion: onions, rice: white-rice-enriched }
+    pantry: [soy-sauce, mirin]
+    pantryOpt: [dashi-granules]
+
+  - id: jk-miso-soup
+    name: Miso soup with tofu
+    cuisine: japanese-korean
+    origin: [japanese]
+    kind: side
+    patterns: "Ve"
+    roles: { tofu: tofu-firm, "greens?": "@spinach / @mushrooms" }
+    pantry: [miso]
+    pantryOpt: [dashi-granules]
+    note: Vegan without dashi. Wakame and scallion are missing. Side dish
+
+  - id: jk-curry-rice
+    name: Japanese curry rice
+    cuisine: japanese-korean
+    origin: [japanese]
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / @ground-meat / tofu-firm", veg: "potatoes + carrots + onions", rice: "@rice" }
+    pantry: [curry-powder, all-purpose-flour]
+    pantryOpt: [japanese-curry-roux]
+    note: "The doc lists roux (or curry powder plus flour). The scratch route is required here because it is lower in sodium and has no hidden milk or meat; roux blocks are optional"
+
+  - id: jk-edamame
+    name: Edamame
+    cuisine: japanese-korean
+    origin: [japanese]
+    kind: snack
+    patterns: "Ve"
+    roles: { beans: edamame-frozen, salt: salt-iodized }
+    pantry: []
+    note: Snack only. It never counts as a complete dish
+
+  - id: jk-tamagoyaki
+    name: Rolled omelet (tamagoyaki / gyeran-mari)
+    cuisine: japanese-korean
+    origin: [japanese, korean]
+    patterns: "V"
+    roles: { egg: eggs, "veg?": "carrots / onions / @spinach" }
+    pantry: [soy-sauce, mirin]
+
+  # Correction: the doc writes the veg role as "@spinach + carrots / @mushrooms / zucchini", which mixes both
+  # operators; it is split into spinach plus one other vegetable.
+  - id: jk-bibimbap
+    name: Bibimbap
+    cuisine: japanese-korean
+    origin: [korean]
+    patterns: "O, V; Ve*"
+    roles: { rice: "@rice", protein: "@ground-meat / tofu-firm", greens: "@spinach", veg: "carrots / @mushrooms / zucchini", "egg?": eggs }
+    pantry: [gochujang, sesame-oil, soy-sauce]
+    note: Bean sprouts are missing
+
+  - id: jk-bulgogi-bowl
+    name: Bulgogi bowl
+    cuisine: japanese-korean
+    origin: [korean]
+    patterns: "O; Ve*"
+    roles: { meat: "ground-beef-90 / tempeh", rice: "@rice", veg: "onions / carrots", "wrap?": romaine }
+    pantry: [soy-sauce, sesame-oil, gochugaru]
+    standIn: { meat: "ground-beef-90 / tempeh" }
+    styleName: Bulgogi-style bowl
+    note: Thin-sliced beef is missing; the ground-beef version is a common US home adaptation
+
+  - id: jk-dubu-jorim
+    name: Braised tofu (dubu jorim)
+    cuisine: japanese-korean
+    origin: [korean]
+    patterns: "Ve"
+    roles: { tofu: tofu-firm, aromatic: "garlic + onions", rice: "@rice" }
+    pantry: [soy-sauce, gochugaru, sesame-oil]
+
+  # Correction: "cabbage + carrots / onions" is split into cabbage plus carrots or onions.
+  - id: jk-yakisoba
+    name: Yakisoba noodles
+    cuisine: japanese-korean
+    origin: [japanese]
+    patterns: "O; Ve*"
+    roles: { noodles: pasta-enriched, protein: "pork-loin-chops / @poultry / tofu-firm", cabbage: cabbage, veg: "carrots / onions" }
+    pantry: [worcestershire, soy-sauce, ketchup]
+    standIn: { noodles: pasta-enriched }
+    styleName: Yakisoba-style noodles (with spaghetti)
+    note: Spaghetti stands in for yakisoba noodles. Worcestershire contains anchovy, so vegetarian and vegan cooking uses soy sauce only
+
+  # ================================================================ Southeast Asian (§6.12): 9
+  - id: sea-chicken-adobo
+    name: Chicken adobo
+    cuisine: southeast-asian
+    origin: [filipino]
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / tofu-firm", aromatic: "garlic + onions", rice: "@rice" }
+    pantry: [soy-sauce, vinegar-white, bay-leaves, black-pepper]
+    styleName: Tofu adobo (adobong tokwa)
+    standIn: { protein: tofu-firm }
+
+  - id: sea-pad-kra-pao
+    name: Thai basil stir-fry (pad kra pao)
+    cuisine: southeast-asian
+    origin: [thai]
+    patterns: "O; Ve*"
+    roles: { protein: "@ground-meat / @poultry / tofu-firm", veg: "green-beans-frozen / @bell-pepper", rice: "@rice", "egg?": eggs }
+    pantry: [fish-sauce, oyster-sauce, soy-sauce]
+    alwaysStyle: true
+    styleName: Thai basil-style stir-fry (pad kra pao, no basil)
+    note: Holy or Thai basil is missing. Vegan through tofu and soy sauce instead of fish sauce
+
+  - id: sea-gado-gado
+    name: Gado-gado
+    cuisine: southeast-asian
+    origin: [indonesian]
+    patterns: "V; Ve"
+    roles: { veg: "potatoes / cabbage / green-beans-frozen / cucumber", protein: "@soy-protein / eggs", sauce: peanut-butter }
+    pantry: [kecap-manis, sambal-oelek, lime-juice]
+    note: An unusually good fit for Kirby's foods. Vegan without egg
+
+  - id: sea-tempe-orek
+    name: Sweet-soy tempeh (tempe orek)
+    cuisine: southeast-asian
+    origin: [indonesian]
+    patterns: "Ve"
+    roles: { tempeh: tempeh, "veg?": green-beans-frozen, rice: "@rice" }
+    pantry: [kecap-manis, sambal-oelek]
+
+  - id: sea-peanut-noodles
+    name: Peanut noodles
+    cuisine: southeast-asian
+    origin: [thai-american]
+    patterns: "O; Ve"
+    roles: { noodles: "@pasta", sauce: peanut-butter, "protein?": "@poultry / tofu-firm", veg: "cabbage / carrots / cucumber" }
+    pantry: [soy-sauce, rice-vinegar, sriracha]
+    note: An American-Thai dish; honest with pasta
+
+  - id: sea-khao-pad
+    name: Thai fried rice (khao pad)
+    cuisine: southeast-asian
+    origin: [thai]
+    patterns: "O, P; V*"
+    roles: { rice: white-rice-enriched, egg: eggs, "protein?": "@poultry / shrimp-frozen / tofu-firm", veg: "onions / tomatoes-fresh / cucumber" }
+    pantry: [fish-sauce, soy-sauce, lime-juice]
+    note: "Vegetarian: soy sauce instead of fish sauce"
+
+  - id: sea-larb
+    name: Larb lettuce cups
+    cuisine: southeast-asian
+    origin: [lao, thai]
+    patterns: "O; Ve*"
+    roles: { meat: "@ground-meat / tofu-firm", wrap: romaine, veg: "onions / cucumber", rice: white-rice-enriched }
+    pantry: [fish-sauce, lime-juice, red-pepper-flakes]
+    alwaysStyle: true
+    styleName: Larb-style lettuce cups
+    note: Mint and cilantro are missing. Rice is toasted and ground, and served on the side
+
+  - id: sea-com-ga
+    name: Vietnamese-style chicken and rice
+    cuisine: southeast-asian
+    origin: [vietnamese]
+    patterns: "O; Ve*"
+    roles: { protein: "@poultry / @soy-protein", rice: "@rice", pickle: "carrots + cucumber", "greens?": romaine }
+    pantry: [fish-sauce, rice-vinegar, lime-juice]
+    standIn: { protein: "@soy-protein" }
+    styleName: Vietnamese-style tofu or tempeh and rice
+    note: Herbs and rice noodles (for bún) are missing
+
+  - id: sea-pancit-canton
+    name: Pancit canton noodles
+    cuisine: southeast-asian
+    origin: [filipino]
+    patterns: "O, P; Ve*"
+    roles: { noodles: pasta-enriched, protein: "@poultry / shrimp-frozen / tofu-firm", veg: "cabbage + carrots" }
+    pantry: [soy-sauce, oyster-sauce, bouillon]
+    standIn: { noodles: pasta-enriched }
+    styleName: Pancit canton-style noodles (with spaghetti)
+    note: Canton (wheat) noodles are missing; spaghetti is the closest match

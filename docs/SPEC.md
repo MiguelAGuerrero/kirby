@@ -40,7 +40,7 @@ Release plan: a personal tool first, then released free to the public once it's 
 **What changed in v0.6: My foods and sale checks** (2026-12-03). Each item is marked **[v0.6]** in its section.
 - **My foods (§5.14):** the user adds their own real products (packaging, package size, serving size, nutrition, price). Kirby works out the per-100 g values, cost per serving and nutrient per dollar, and shows how the food fits the current week. The optimizer can pick a custom food like any built-in food. Custom foods never map onto built-in foods: the built-in set is the starting point that removes the cold start, and over time the user curates their own list.
 - **Capture without typing (§5.14):** scan the barcode and look it up in Open Food Facts; if that fails, photograph the Nutrition Facts panel and read it on the device. A review screen always comes before saving. The price is typed.
-- **Label nutrients only (§5.14):** a nutrient the label doesn't list counts as zero, and the food is flagged.
+- **Label nutrients only (§5.14):** a nutrient the label doesn't list counts as zero. The flag is on the food's detail screen, one tap from its grocery row, and never on the report itself.
 - **Sale checks (§5.15):** at the start of each shopping trip, Kirby asks "Still on sale?" about sales it can't be sure of (end date still ahead, or none given). A sale whose end date has passed is still dropped without asking. The end date becomes optional.
 - **Reverses two "Not in v1" items (§1.4):** barcode scanning, and photo recognition limited to nutrition labels. Reason: typing about 15 label values by hand is what keeps real shelf foods (especially bargain-market close-outs, which no default price or generic food covers) out of the plan, and both routes run in the browser with no server.
 - **Phone first:** capture is built and tested for iPhone Safari first, the most restrictive camera browser.
@@ -191,7 +191,7 @@ The report shows information as visuals first, with text second. It uses the vis
   - one-line safety notes with an expandable source;
   - Lock / Ban;
   - ranked swaps showing the change in cost;
-  - **[v0.6]** for a custom food: **"How it fits"** (§5.14), the label nutrients with unlisted ones shown as "Not on the label, counted as 0", and each value Kirby assumed, marked "Kirby assumed" with Edit.
+  - **[v0.6]** for a custom food: **"How it fits"** (§5.14), the label nutrients, a "Not on the label" section for unlisted ones (§5.14), and each value Kirby assumed, marked "Kirby assumed" with Edit.
 - **Food library:** browse the food set; see each food's nutrient profile, ranges and caps; set it to prefer, exclude or always include. **[v0.6]** My foods appear here too, with a "Mine" badge.
   - **"Why isn't this in my week?"** names the binding reason, e.g. "Kept under 25% of your cost for variety", "Not allowed by your eating pattern", or "Cheaper foods cover the same nutrients". It offers an action where one exists ("Allow more · +$0.00").
 - **Settings:** export/import (JSON file), units (imperial by default, metric optional), reset, about and disclaimer.
@@ -929,9 +929,11 @@ Kirby used to mark a supplemented nutrient "covered" and stop counting it, becau
 #### Missing nutrients: counted as zero, and flagged
 A US label must list calories, fats, cholesterol, sodium, carbs, fiber, sugars, protein, vitamin D, calcium, iron and potassium. Other vitamins and minerals appear only when the food is a notable source, is fortified, or makes a claim. So a nutrient that isn't listed is taken to contribute nothing.
 - `listedNutrients` records what was given. Every other value in `per100g` is 0.
-- The food carries a **"Label nutrients only"** badge.
-- Report coverage: when a food in the plan doesn't list a nutrient, that row says "2 of your foods don't list magnesium; the real amount may be higher."
-- **Known limit:** for nutrients with an upper limit (vitamin A, iron, zinc and others), counting zero can understate intake. The same "may be higher" note shows on those rows. Kirby doesn't estimate. Sodium and saturated fat are mandatory on labels, so those limits are fully counted.
+- **The flag lives on the food, one tap away, never on the report.** The report (rings, coverage rows, alerts, grocery list) shows no "may be higher" notes or badges for unlisted nutrients. Tapping the food's grocery row opens Food detail (§2.3), which holds the flag:
+  - a **"Not on the label"** section listing each nutrient Kirby tracks that this food's label doesn't give, with "counted as 0; the real amount may be higher";
+  - nutrients with an upper limit (vitamin A, iron, zinc and others) are marked in that list, because counting zero can understate intake there.
+- Outside the report, the My foods list (§2.3) shows a **"Label nutrients only"** badge so the user knows which of their foods have gaps.
+- **Known limit:** Kirby doesn't estimate unlisted values. Sodium and saturated fat are mandatory on labels, so those limits are always fully counted.
 - Nutrient-per-dollar rankings: see §2.3.
 
 #### Defaults for what the label doesn't give
@@ -1147,7 +1149,7 @@ docs/SPEC.md
 | 7 | Prices | User price sources change the plan; nutrient-per-dollar rankings are correct; the matrix is rebuilt and diffed after price-set changes |
 | 8 | Alerts + explanations + compromises | §6 catalog fires correctly for golden profiles; severity and aggregation rules hold (§6.1); diagnosing the cause and "why isn't this in my week?" are tested |
 | 9 | Full food set (~250), range bands, export/import, polish | Production build passes the citation and provenance checks (§7.3) |
-| 10 **[v0.6]** | My foods + sale checks (§5.14–5.15) | On iPhone Safari (then Android Chrome): scan → Open Food Facts → Review → save works, and a not-found barcode falls through to the label photo; the label fixture meets the accuracy and speed targets; per-100 g, %DV and unit conversions are unit-tested; unlisted nutrients count as 0 and the coverage note appears; a custom food enters the plan when it's cheaper for the same nutrients, and the matrix stays valid with custom foods present; "How it fits" replacements match a full re-solve's cost within 2%; the allergen exception excludes on "Not sure"; sale checks fire once per trip window, expired sales drop silently, unanswered sales use the normal price; export/import round-trips custom foods |
+| 10 **[v0.6]** | My foods + sale checks (§5.14–5.15) | On iPhone Safari (then Android Chrome): scan → Open Food Facts → Review → save works, and a not-found barcode falls through to the label photo; the label fixture meets the accuracy and speed targets; per-100 g, %DV and unit conversions are unit-tested; unlisted nutrients count as 0, are listed under "Not on the label" on Food detail, and no such note appears anywhere on the report; a custom food enters the plan when it's cheaper for the same nutrients, and the matrix stays valid with custom foods present; "How it fits" replacements match a full re-solve's cost within 2%; the allergen exception excludes on "Not sure"; sale checks fire once per trip window, expired sales drop silently, unanswered sales use the normal price; export/import round-trips custom foods |
 
 ---
 

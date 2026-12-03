@@ -130,6 +130,47 @@ The cheapest week keeps every T and R item, so its cost will rise somewhat once 
 
 What the cheapest week actually leaves out is the round-out list, and each item should be priced the same way. The seasoning kit costs about $2–4 in the first week and about nothing after that. The whole-grain share matters most for vegetarian and vegan profiles, whose lean baskets lack whole grain about half the time. Then come fuller fruit and vegetable amounts, a handful of nuts, and unsalted forms once they exist. The vitamin C guard costs nothing, because every basket already has a vitamin C food. The existing line "The cheapest week with the same targets is about $X" should gain a collapsed companion in "About your list": "It skips seasonings (≈ $A), whole-grain swaps (≈ $B) and fuller vegetable amounts (≈ $C)". Kirby should list only round-outs that the current Balanced plan actually bought, so that each fact appears once.
 
+## What the rules cost: measured on the cheapest week
+
+Each proposed rule was run through Kirby's optimizer (`scripts/experiments/wisdom-costs.ts`) for six profiles in Cheapest week mode, with a budget high enough not to constrain it. The run used the app's own path: start from the precomputed basket, then refine, with its reproducible work limit. Rules were applied by changing inputs (food values, weekly caps, targets), not engine code. Rules that can't affect a profile still moved its cost by up to about $0.35 because of solver noise, so changes under about ±$0.40 should be read as zero.
+
+| Profile | Cheapest week today | Meat, fish and poultry (raw g/day) | All rules | Change |
+|---|---|---|---|---|
+| Omnivore woman 30, could become pregnant | $28.29 | 46 | $29.94 | +$1.65 |
+| Lifter man 30, 1.8 g/kg | $41.30 | 142 | $41.66 | +$0.36 |
+| Vegan woman 26 | $28.33 | 0 | $28.94 | +$0.61 |
+| Vegetarian man 40 | $31.66 | 0 | $32.50 | +$0.84 |
+| Pregnant pescatarian 32, 2nd trimester | $34.86 | 46 | $43.41 | **+$8.55** |
+| Retiree woman 68 | $30.18 | 48 | $30.57 | +$0.39 |
+
+Every profile met all its targets both before and after the rules.
+
+**Most rules are nearly free on their own.** Each of the following added no more than about $0.60 a week in any profile, which is within or close to the noise:
+- absorbable calcium;
+- the phytate zinc increase;
+- the B12-from-fortified-foods rule at 51+;
+- the 400 µg folic acid minimum;
+- the rice arsenic caps;
+- the cadmium caps;
+- the light tuna cap;
+- deli ham off by default.
+
+The arsenic cap swaps rice for pasta, bread or oats. The calcium rule swaps beans or spinach for kale, cabbage or chickpeas. The folic acid rule adds oranges or fortified orange juice.
+
+**Iron is the rule that matters, and its threshold decides the cost.**
+- **Worst case:** at the full 1.8× factor, as if the basket had no meat at all, the omnivore woman's week rose $7.27 and the pregnant pescatarian's $20.56. For the pregnant pescatarian, 27 × 1.8 is above the 45 mg upper limit, so her target was held at the limit itself.
+- **Today's baskets already contain meat or fish.** The cheapest omnivore and pescatarian baskets hold 46–48 g/day of meat, fish or poultry as bought, about 35 g cooked.
+- **Proposed ramp:** with full credit at 50 g cooked and fish counting, those baskets get a factor of about 1.22–1.25×. That costs +$0.36 for the omnivore woman, +$0.03 for the retiree and +$2.03 in pregnancy.
+
+**Pregnancy combines rules at a higher cost.** Each rule alone added at most $2.03 for the pregnant pescatarian, but all of them together added $8.55, about 25% of her week. That combination needs a closer look before it ships, as does whether the iron ramp should apply in pregnancy at all. Pregnancy's 27 mg RDA already assumes higher absorption, and the ramp pushes the target toward the upper limit.
+
+Not priced here:
+- the amino acid floors and the ALA target, because Kirby doesn't hold those nutrients yet;
+- the seasoning kit, which is a fixed amount of about $0.25–0.50 a week once owned, or $15–20 for a first stock;
+- Balanced-mode round-outs, which spend headroom the user has already allowed.
+
+The rice cap was tested as two separate per-food caps, not the shared arsenic budget. The cadmium caps covered fresh spinach only.
+
 ## Decisions the owner must make
 
 **Iron threshold.** The open question is how much meat, fish and poultry restores the mixed-diet RDA. No source sets this number ([Hurrell & Egli 2010](https://europepmc.org/article/MED/20200263) give only the diet-level ranges). The recommendation is a linear ramp reaching 1.0× at about **50 g cooked meat, fish or poultry per day (about 350 g a week)**, with fish counting fully. That anchors to the "about 50 g" enhancer amount in `boost-02` and keeps the LP linear. Lean omnivore baskets get their meat, fish or poultry almost entirely from canned fish, possibly at the engine's minimum of two servings a week per food, so this threshold will often apply a higher target. Measure the cost before choosing.

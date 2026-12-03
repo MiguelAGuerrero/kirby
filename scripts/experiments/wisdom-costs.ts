@@ -19,6 +19,7 @@ import type { Profile, Targets } from "../../src/engine/types";
 
 const args = process.argv.slice(2);
 const NODES = Number(args[args.indexOf("--nodes") + 1]) || 2; // the app's reproducible setting (src/engine/worker.ts)
+const ONLY_RULE = args.includes("--rule") ? args[args.indexOf("--rule") + 1] : undefined;
 const ONLY = args.includes("--only") ? Number(args[args.indexOf("--only") + 1]) : undefined;
 const JSON_OUT = args.includes("--json") ? args[args.indexOf("--json") + 1] : undefined;
 
@@ -42,7 +43,8 @@ const PROFILES: Record<string, Profile> = {
 type Ctx = { foods: Food[]; targets: Targets; profile: Profile };
 type Rule = { id: string; label: string; applies: (p: Profile) => boolean; apply: (c: Ctx) => void };
 
-const scaleNutrient = (f: Food, n: NutrientId, k: number) => {
+let ironRampFactor = 1.8; // set per profile from its baseline basket
+const scaleNutrient =(f: Food, n: NutrientId, k: number) => {
   f.per100g[n] = (f.per100g[n] ?? 0) * k;
   const b = f.bands?.[n];
   if (b) f.bands![n] = { ...b, p10: b.p10 * k, p50: b.p50 * k, p90: b.p90 * k };
@@ -74,6 +76,15 @@ const RULES: Rule[] = [
     apply: (c) => {
       const t = target(c, "iron_mg");
       if (t?.min) t.min = Math.min(t.min * 1.8, t.max ?? Infinity);
+    },
+  },
+  {
+    // The proposed ramp at today's basket: factor 1 + 0.8 × (1 − cooked MFP / 50 g), cooked = raw × 0.75.
+    // An upper bound for the ramp itself, which could also earn credit by buying a little more meat or fish.
+    id: "ironramp", get label() { return `Iron ramp at today's meat/fish (×${ironRampFactor.toFixed(2)})`; }, applies: (p) => !plantBased(p),
+    apply: (c) => {
+      const t = target(c, "iron_mg");
+      if (t?.min) t.min = Math.min(t.min * ironRampFactor, t.max ?? Infinity);
     },
   },
   {
@@ -129,6 +140,8 @@ async function solve(profile: Profile, rules: Rule[]) {
     met: `${bp.targetsMet}/${bp.targetsCounted}`,
     short,
     foods: bp.items.map((i) => i.foodId).sort(),
+    // Meat, fish and poultry as bought (raw), g/day: what the proposed iron ramp would read (eggs and whey don't count).
+    mfpGPerDay: Math.round(bp.items.filter((i) => ctx.foods.find((f) => f.id === i.foodId)?.group === "protein" && i.foodId !== "eggs" && i.foodId !== "whey-protein").reduce((s, i) => s + i.gramsPerDay, 0)),
   };
 }
 
@@ -136,9 +149,10 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 const out: Array<Record<string, unknown>> = [];
 for (const [i, [name, profile]] of Object.entries(PROFILES).entries()) {
   if (ONLY !== undefined && i !== ONLY) continue;
-  const applicable = RULES.filter((r) => r.applies(profile));
+  const applicable = RULES.filter((r) => r.applies(profile) && (!ONLY_RULE || r.id === ONLY_RULE));
   const today = await solve(profile, []);
-  console.log(`\n## ${name}\nToday: ${money(today.weekly)}/wk, targets ${today.met}${today.short.length ? `, short: ${today.short.join(", ")}` : ""}`);
+  ironRampFactor = 1 + 0.8 * Math.max(0, 1 - (today.mfpGPerDay * 0.75) / 50);
+  console.log(`\n## ${name}\nToday: ${money(today.weekly)}/wk, meat/fish/poultry ${today.mfpGPerDay} g/day raw, targets ${today.met}${today.short.length ? `, short: ${today.short.join(", ")}` : ""}`);
   const row: Record<string, unknown> = { profile: name, today };
   for (const r of applicable) {
     const s = await solve(profile, [r]);
@@ -147,7 +161,8 @@ for (const [i, [name, profile]] of Object.entries(PROFILES).entries()) {
     console.log(`  ${r.label}: ${money(s.weekly)} (${s.weekly - today.weekly >= 0 ? "+" : ""}${money(s.weekly - today.weekly)}), ${s.met}${s.short.length ? ` short ${s.short.join(",")}` : ""}${added.length ? ` | +${added.join(" +")}` : ""}${dropped.length ? ` | -${dropped.join(" -")}` : ""}`);
     row[r.id] = s;
   }
-  const all = await solve(profile, applicable);
+  // All rules, with the realistic iron ramp in place of its 1.8x upper bound.
+  const all = await solve(profile, applicable.filter((r) => r.id !== "iron"));
   console.log(`  ALL RULES: ${money(all.weekly)} (+${money(all.weekly - today.weekly)}), ${all.met}${all.short.length ? ` short ${all.short.join(",")}` : ""}`);
   row.all = all;
   out.push(row);

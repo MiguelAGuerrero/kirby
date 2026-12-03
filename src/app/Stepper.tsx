@@ -514,11 +514,11 @@ function StepFoods({ d, set, card, setCard, onDone }: StepProps & { card: number
   const footer = (
     <div className="stack" style={{ marginTop: "auto", gap: 4 }}>
       <button type="button" className="btn btn-primary" onClick={i === last ? onDone : i === 1 ? fromFork : () => setCard(i + 1)}>{inScene && !touched ? "Nothing here, next" : inScene ? "Next" : "Continue"}</button>
-      {inScene && <button type="button" className="btn btn-ghost" onClick={toLast}>Skip the food tour</button>}
+      {inScene && <button type="button" className="btn btn-ghost" onClick={toLast}>Let Kirby pick the rest</button>}
     </div>
   );
   if (i === 0) return <><StepAllergies d={d} set={set} />{footer}</>;
-  if (i === 1) return <><StepFork d={d} set={set} />{footer}</>;
+  if (i === 1) return <><StepFork d={d} set={set} scenes={tour.length} />{footer}</>;
   if (i === last) return <><StepFoodsExtras d={d} set={set} allowedIds={allowedIds} surprise={surprise} />{footer}</>;
   const before = i > 2 ? sceneFoodIds(tour[i - 3]!) : null;
   const ack = before ? acknowledge(before.filter((id) => d.likedFoods.some((l) => l.foodId === id)).length, i) : null;
@@ -539,7 +539,7 @@ function StepAllergies({ d, set }: StepProps) {
 }
 
 /** The fork after allergies: be walked through the foods by category, or let Kirby choose. */
-function StepFork({ d, set }: StepProps) {
+function StepFork({ d, set, scenes }: StepProps & { scenes: number }) {
   const path = d.foodPath ?? "tour";
   const opt = (id: "tour" | "surprise", title: string, tag: string | null, text: string) => (
     <button type="button" className="choice" style={{ flexDirection: "column", alignItems: "flex-start", gap: 4, padding: "14px 16px", height: "auto" }} aria-pressed={path === id} onClick={() => set({ foodPath: id })}>
@@ -554,7 +554,7 @@ function StepFork({ d, set }: StepProps) {
         <p className="lede">You can change any food later.</p>
       </div>
       <div className="stack" role="group" aria-label="How to pick foods">
-        {opt("tour", "Walk me through it", "About 2 min", "A few quick questions by category: bread, beans, vegetables… You tap the foods you actually eat.")}
+        {opt("tour", "Walk me through it", `${scenes} quick question${scenes === 1 ? "" : "s"}`, "Kirby walks through your day, from breakfast to snacks. You tap the foods you actually eat.")}
         {opt("surprise", "Surprise me", null, "Kirby picks a varied, budget-friendly mix from foods that fit your eating pattern and allergies. Swap anything later.")}
       </div>
       <p className="small muted">Prefer to search? You can add or block specific foods at the end of either path.</p>
@@ -594,6 +594,7 @@ function TourStep({ scene, n, of, ack, d, set }: { scene: TourScene; n: number; 
           <button type="button" className="chip" aria-pressed={never} onClick={() => setNever(true)}>I never eat these</button>
         </div>
         <p className="small muted">{never ? "Tap anything you'd never want in your week." : "Tap everything that's a regular. Skip anything you don't eat."}</p>
+        {never && d.excludeFoodIds.length >= 3 && <p className="small muted" role="status">Heads up: the more foods you rule out, the fewer ways Kirby has to hit your targets, so your week can cost more.</p>}
         {scene.sections.map((sec) => (
           <div key={sec.title ?? "all"} className="stack">
             {sec.title && <span className="field">{sec.title}</span>}

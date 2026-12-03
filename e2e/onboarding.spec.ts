@@ -131,10 +131,15 @@ test.describe("food tour", () => {
     await page.getByRole("button", { name: "I never eat these" }).click();
     await page.getByRole("button", { name: "Deli ham" }).click();
     await expect(page.getByRole("button", { name: "Deli ham, never" })).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Skip the food tour" }).click();
+    // Ruling out several foods says what it can cost.
+    await page.getByRole("button", { name: "Cheddar" }).click();
+    await expect(page.getByText(/your week can cost more/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Mozzarella" }).click();
+    await expect(page.getByText(/your week can cost more/)).toBeVisible();
+    await page.getByRole("button", { name: "Let Kirby pick the rest" }).click();
     await expect(page.getByRole("heading", { name: "Anything we missed?" })).toBeVisible();
     const recap = page.getByRole("region", { name: "Your foods so far" });
     await expect(recap.getByText("1 picked")).toBeVisible();
-    await expect(recap.getByText("Deli ham")).toBeVisible();
+    await expect(recap.getByText(/Deli ham/)).toBeVisible();
   });
 });

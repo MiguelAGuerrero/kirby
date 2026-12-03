@@ -256,3 +256,13 @@ fieldset.card { margin: 0; min-width: 0; border: 1px solid var(--line, rgba(0,0,
 .tour-card[aria-pressed="true"]::after { content: "✓"; position: absolute; top: 8px; right: 12px; color: var(--accent); font-weight: 700; }
 .tour-label { font-size: 15px; font-weight: 600; }
 .tour-note { font-size: 12px; color: var(--muted); }
+.tour-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.tour-bar span { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+.recap { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.recap-row { justify-content: space-between; gap: 12px; font-size: 14px; }
+.recap-row span:last-child { text-align: right; }
+.kirby-say { margin: 0; align-self: flex-start; max-width: 92%; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: var(--accent-soft); color: var(--accent-ink); font-size: 15px; line-height: 1.4; }
+.seg-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.tour-card.out { border: 2px solid #b4432f; background: #fbeeea; padding: 9px 35px 9px 13px; }
+.tour-card.out::after { content: "✕"; position: absolute; top: 8px; right: 12px; color: #b4432f; font-weight: 700; }
+.tour-card.out .tour-label { text-decoration: line-through; }

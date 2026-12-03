@@ -31,6 +31,10 @@
   .card .l { font-weight:600; font-size:14px; } .card .n { font-size:12px; color:var(--muted); }
   .card.sel { border:2px solid var(--accent); background:var(--accent-soft); padding:8px 29px 8px 12px; }
   .card.sel::after { content:"✓"; position:absolute; top:7px; right:11px; color:var(--accent); font-weight:700; }
+  .say { margin:0; align-self:flex-start; max-width:92%; padding:10px 14px; border-radius:16px 16px 16px 4px; background:var(--accent-soft); color:var(--accent-ink); font-size:15px; }
+  .bar { height:4px; border-radius:2px; background:var(--line); overflow:hidden; } .bar i { display:block; height:100%; background:var(--accent); }
+  .segs { display:flex; gap:6px; } .sec { font-weight:600; font-size:13px; margin-bottom:-6px; }
+  .card.out { border:2px solid #b4432f; background:#fbeeea; padding:8px 29px 8px 12px; } .card.out::after { content:"✕"; position:absolute; top:7px; right:11px; color:#b4432f; font-weight:700; } .card.out .l { text-decoration:line-through; }
   .cta { margin-top:auto; display:flex; flex-direction:column; gap:4px; }
   .primary { height:50px; border:0; border-radius:14px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:16px; }
   .ghost { height:40px; border:0; background:none; color:var(--accent); font:inherit; font-weight:600; }
@@ -44,7 +48,7 @@
 </style>
 </head>
 <body>
-<h1 class="page">Onboarding step 4: choose how to build your foods</h1>
+<h1 class="page">Onboarding step 4: the food conversation</h1>
 <p class="sub">Mock only, not wired up. Click the options and cards to feel it out. Allergies are asked first for both paths, since they are a safety filter and not a preference.</p>
 
 <div class="row">
@@ -53,7 +57,7 @@
     <div class="phone" id="s1">
       <div class="top"><span class="back">Back</span><div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div></div>
       <div><h2>How should we pick your foods?</h2><p class="lede" style="margin-top:6px">You can change any food later.</p></div>
-      <button class="opt sel" data-group="path"><span class="t">Walk me through it <span class="tag">About 2 min</span></span><span class="d">A few quick questions by category: bread, beans, vegetables… You tap the foods you actually eat.</span></button>
+      <button class="opt sel" data-group="path"><span class="t">Walk me through it <span class="tag">About 2 min</span></span><span class="d">Kirby walks through your day, from breakfast to snacks. You tap the foods you actually eat.</span></button>
       <button class="opt" data-group="path"><span class="t">Surprise me</span><span class="d">Kirby picks a varied, budget-friendly mix from foods that fit your eating pattern and allergies. Swap anything later.</span></button>
       <p class="muted">Prefer to search? You can add or block specific foods at the end of either path.</p>
       <div class="cta"><button class="primary">Continue</button></div>
@@ -63,30 +67,44 @@
 
   <figure>
     <div class="phone" id="s2">
-      <div class="top"><span class="back">Back</span><div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div></div>
-      <div><span class="kicker">Bread &amp; tortillas · 5 of 16</span><h2>Do you eat bread or tortillas?</h2></div>
-      <div style="display:flex;flex-direction:column;gap:8px"><button class="choice sel" data-group="gate2">Yes</button><button class="choice" data-group="gate2">No, I don't</button></div>
-      <p class="lede">White or whole grain? Tap every kind you buy.</p>
+      <div class="top"><span class="back">Back</span><div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div><div class="bar"><i style="width:9%"></i></div><span class="kicker">Breakfast · 1 of 11</span></div>
+      <div><p class="say">Let's start with the morning.</p><h2 style="margin-top:10px">What does breakfast usually look like?</h2></div>
+      <div class="segs"><button class="chip sel" data-group="m2">I eat these</button><button class="chip" data-group="m2">I never eat these</button></div>
+      <p class="muted" style="margin:-6px 0 0">Tap everything that's a regular. Skip anything you don't eat.</p>
       <div class="grid">
-        <button class="card sel" data-toggle><span class="l">Whole-wheat bread</span><span class="n">whole grain</span></button>
-        <button class="card" data-toggle><span class="l">White bread</span></button>
-        <button class="card sel" data-toggle><span class="l">Corn tortillas</span></button>
+        <button class="card sel" data-toggle><span class="l">Oats</span></button>
+        <button class="card sel" data-toggle><span class="l">Eggs</span></button>
+        <button class="card" data-toggle><span class="l">Cereal</span><span class="n">whole-grain O's</span></button>
+        <button class="card sel" data-toggle><span class="l">Greek yogurt</span></button>
+        <button class="card" data-toggle><span class="l">Plain yogurt</span></button>
+        <button class="card" data-toggle><span class="l">Whole-wheat toast</span><span class="n">whole grain</span></button>
+        <button class="card" data-toggle><span class="l">White toast</span></button>
       </div>
-      <span class="muted">2 picked</span>
-      <div class="cta"><button class="primary">Continue</button><button class="ghost">Skip the food tour</button></div>
+      <div class="cta"><button class="primary">Next</button><button class="ghost">Skip the food tour</button></div>
     </div>
-    <figcaption><b>2 · A "yes" card</b>Gate, then the well-known foods in that category as big tappable cards. Picked = liked (soft nudge to the planner).</figcaption>
+    <figcaption><b>2 · A scene</b>Kirby says a line, asks a question, you tap what you eat. With nothing picked the button reads "Nothing here, next". Scenes: breakfast, fruit, lunch, dinner, beans, sides, greens, veggie drawer, cooking basics, snacks, drinks.</figcaption>
   </figure>
 
   <figure>
     <div class="phone" id="s3">
-      <div class="top"><span class="back">Back</span><div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div></div>
-      <div><span class="kicker">Beans &amp; lentils · 7 of 16</span><h2>Do you eat beans or lentils?</h2></div>
-      <div style="display:flex;flex-direction:column;gap:8px"><button class="choice" data-group="gate3">Yes</button><button class="choice sel" data-group="gate3">No, I don't</button></div>
-      <p class="muted">Got it. Kirby won't use any beans &amp; lentils.</p>
-      <div class="cta"><button class="primary">Continue</button><button class="ghost">Skip the food tour</button></div>
+      <div class="top"><span class="back">Back</span><div class="progress"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div><div class="bar"><i style="width:36%"></i></div><span class="kicker">Dinner · 4 of 11</span></div>
+      <div><p class="say">Nice. Dinner is where most people have strong opinions.</p><h2 style="margin-top:10px">What's usually the star of the plate?</h2></div>
+      <div class="segs"><button class="chip" data-group="m3">I eat these</button><button class="chip sel" data-group="m3">I never eat these</button></div>
+      <div class="sec">Meat &amp; poultry</div>
+      <div class="grid">
+        <button class="card sel" data-toggle><span class="l">Chicken breast</span></button>
+        <button class="card out" data-toggle><span class="l">Beef liver</span></button>
+        <button class="card" data-toggle><span class="l">Ground turkey</span></button>
+        <button class="card" data-toggle><span class="l">Pork chops</span></button>
+      </div>
+      <div class="sec">Plant-based</div>
+      <div class="grid">
+        <button class="card" data-toggle><span class="l">Tofu</span><span class="n">firm</span></button>
+        <button class="card" data-toggle><span class="l">Tempeh</span></button>
+      </div>
+      <div class="cta"><button class="primary">Next</button></div>
     </div>
-    <figcaption><b>3 · A "no" card</b>Keeps the whole category out. Changing your mind to "Yes" brings the foods back.</figcaption>
+    <figcaption><b>3 · "Never" mode</b>One toggle per scene replaces a yes/no gate: switch to "I never eat these" and tapped foods are kept out of every plan. Sections split a big scene (meat, fish, plant-based).</figcaption>
   </figure>
 
   <figure>
@@ -111,7 +129,7 @@
   <ol>
     <li>Allergies (always shown).</li>
     <li>The fork: <b>Walk me through it</b> or <b>Surprise me</b>.</li>
-    <li>Tour: 16 category questions, only those with foods your pattern and allergies allow. "Skip the food tour" jumps to the wrap-up at any point.</li>
+    <li>Conversation: up to 11 scenes through your day, only those with foods your pattern and allergies allow. "Skip the food tour" jumps to the wrap-up at any point.</li>
     <li>Wrap-up: recap, lock favorites, search fallback, supplements, then Budget.</li>
   </ol>
   <p class="muted" style="margin:8px 0 0">Open question for you: should "Surprise me" also appear later as a "Shuffle my foods" action on the Week tab?</p>

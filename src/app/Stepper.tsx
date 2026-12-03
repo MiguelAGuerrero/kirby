@@ -14,13 +14,13 @@ import { FEATURES } from "../features";
 import { FormPrefsEditor } from "./FormPrefs";
 import { allowedFoods } from "../engine/optimize";
 import { SupplementDoses } from "./SupplementDoses";
-import { gateOf, visibleTourCards, type TourCard } from "./foodTour";
+import { acknowledge, sceneFoodIds, tourLabel, visibleTourScenes, type TourScene } from "./foodTour";
 
 /**
  * Draft profile while onboarding. Age, sex, height, weight and activity start empty: they're required entries, never
  * a stand-in person (journey audit P1). The draft survives a reload (sessionStorage).
  */
-type Draft = Profile & { activitySet: boolean; sexSet: boolean; units: "us" | "metric"; heightFt: number; heightIn: number; weightLb: number; tourYes: string[]; foodPath?: "tour" | "surprise" };
+type Draft = Profile & { activitySet: boolean; sexSet: boolean; units: "us" | "metric"; heightFt: number; heightIn: number; weightLb: number; foodPath?: "tour" | "surprise" };
 
 const DRAFT_KEY = "kirby.draft.v1";
 const blankDraft = (): Draft => ({
@@ -31,7 +31,6 @@ const blankDraft = (): Draft => ({
   heightFt: 0,
   heightIn: 0,
   weightLb: 0,
-  tourYes: [],
 });
 const initial = (): Draft => {
   try {
@@ -87,7 +86,7 @@ function Progress({ step }: { step: number }) {
 }
 
 function toProfile(d: Draft): Profile {
-  const { activitySet: _a, sexSet: _s, tourYes: _t, foodPath: _f, heightFt, heightIn, weightLb, ...p } = d;
+  const { activitySet: _a, sexSet: _s, foodPath: _f, heightFt, heightIn, weightLb, ...p } = d;
   return { ...p, heightCm: Math.round((heightFt * 12 + heightIn) * 2.54), weightKg: Math.round(lb2kg(weightLb) * 10) / 10, goal: p.lifeStage !== "none" && p.goal === "lose" ? "maintain" : p.goal };
 }
 
@@ -105,7 +104,7 @@ function fromProfile(p: Profile): Draft {
   const size = units === "metric"
     ? { heightFt: Math.floor(inches / 12), heightIn: inches % 12, weightLb: kg2lb(p.weightKg) }
     : { ...usHeight(inches), weightLb: Math.round(kg2lb(p.weightKg)) };
-  return { ...p, activitySet: true, sexSet: true, units, ...size, tourYes: [] };
+  return { ...p, activitySet: true, sexSet: true, units, ...size };
 }
 
 export function Stepper({ step }: { step: number }) {
@@ -499,7 +498,7 @@ function StepFoods({ d, set, card, setCard, onDone }: StepProps & { card: number
   const allowedIds = new Set(allowedFoods(toProfile(d), foods).map((f) => f.id));
   // A food kept out by a "No" is still shown on its own card, so the person can change their mind.
   const offered = new Set(allowedFoods(toProfile({ ...d, excludeFoodIds: [] }), foods).map((f) => f.id));
-  const tour = useMemo(() => visibleTourCards(offered), [d.eatingPattern, d.allergens, d.excludeGroups, d.bannedFoodIds, foods]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tour = useMemo(() => visibleTourScenes(offered), [d.eatingPattern, d.allergens, d.excludeGroups, d.bannedFoodIds, foods]); // eslint-disable-line react-hooks/exhaustive-deps
   const last = tour.length + 2; // 0 = allergies, 1 = the fork, 2…n + 1 = the tour, n + 2 = wrap-up
   const surprise = d.foodPath === "surprise";
   const i = Math.min(card, last);
@@ -507,18 +506,23 @@ function StepFoods({ d, set, card, setCard, onDone }: StepProps & { card: number
   const toLast = () => setCard(last);
   // "Surprise me" starts from a clean slate: nothing liked, so Kirby chooses from everything that fits.
   const fromFork = () => {
-    if (surprise) { set({ likedFoods: [], tourYes: [] }); toLast(); } else setCard(2);
+    if (surprise) { set({ likedFoods: [] }); toLast(); } else setCard(2);
   };
+  const inScene = i >= 2 && i < last;
+  const sceneIds = inScene ? sceneFoodIds(tour[i - 2]!) : [];
+  const touched = sceneIds.some((id) => d.likedFoods.some((l) => l.foodId === id) || d.excludeFoodIds.includes(id));
   const footer = (
     <div className="stack" style={{ marginTop: "auto", gap: 4 }}>
-      <button type="button" className="btn btn-primary" onClick={i === last ? onDone : i === 1 ? fromFork : () => setCard(i + 1)}>Continue</button>
-      {i >= 2 && i < last && <button type="button" className="btn btn-ghost" onClick={toLast}>Skip the food tour</button>}
+      <button type="button" className="btn btn-primary" onClick={i === last ? onDone : i === 1 ? fromFork : () => setCard(i + 1)}>{inScene && !touched ? "Nothing here, next" : inScene ? "Next" : "Continue"}</button>
+      {inScene && <button type="button" className="btn btn-ghost" onClick={toLast}>Skip the food tour</button>}
     </div>
   );
   if (i === 0) return <><StepAllergies d={d} set={set} />{footer}</>;
   if (i === 1) return <><StepFork d={d} set={set} />{footer}</>;
   if (i === last) return <><StepFoodsExtras d={d} set={set} allowedIds={allowedIds} surprise={surprise} />{footer}</>;
-  return <><TourStep key={tour[i - 2]!.id} card={tour[i - 2]!} n={i - 1} of={tour.length} d={d} set={set} />{footer}</>;
+  const before = i > 2 ? sceneFoodIds(tour[i - 3]!) : null;
+  const ack = before ? acknowledge(before.filter((id) => d.likedFoods.some((l) => l.foodId === id)).length, i) : null;
+  return <><TourStep key={tour[i - 2]!.id} scene={tour[i - 2]!} n={i - 1} of={tour.length} ack={ack} d={d} set={set} />{footer}</>;
 }
 
 function StepAllergies({ d, set }: StepProps) {
@@ -558,44 +562,72 @@ function StepFork({ d, set }: StepProps) {
   );
 }
 
-/** One question of the food tour: a yes/no gate, then the foods in that category as cards to tap. */
-function TourStep({ card, n, of, d, set }: { card: TourCard; n: number; of: number; d: Draft; set: (p: Partial<Draft>) => void }) {
-  const ids = card.foods.map((f) => f.id);
+/** One scene of the food conversation: Kirby says a line, asks a question, and the person taps the foods that fit. */
+function TourStep({ scene, n, of, ack, d, set }: { scene: TourScene; n: number; of: number; ack: string | null; d: Draft; set: (p: Partial<Draft>) => void }) {
+  const [never, setNever] = useState(false);
   const liked = d.likedFoods.map((l) => l.foodId);
-  const gate = gateOf(card, d.excludeFoodIds, liked, d.tourYes);
-  const answer = (g: "yes" | "no") => {
-    if (g === gate) return;
-    if (g === "no") set({ excludeFoodIds: [...new Set([...d.excludeFoodIds, ...ids])], likedFoods: d.likedFoods.filter((l) => !ids.includes(l.foodId)), tourYes: d.tourYes.filter((x) => x !== card.id) });
-    else set({ excludeFoodIds: d.excludeFoodIds.filter((x) => !ids.includes(x)), tourYes: [...new Set([...d.tourYes, card.id])] });
+  const tap = (id: string) => {
+    if (never) {
+      const out = d.excludeFoodIds.includes(id);
+      set({ excludeFoodIds: out ? d.excludeFoodIds.filter((x) => x !== id) : [...d.excludeFoodIds, id], likedFoods: d.likedFoods.filter((l) => l.foodId !== id) });
+    } else {
+      // Tapping a food that was ruled out brings it back as liked.
+      set({ excludeFoodIds: d.excludeFoodIds.filter((x) => x !== id), likedFoods: liked.includes(id) ? d.likedFoods.filter((l) => l.foodId !== id) : [...d.likedFoods, { foodId: id, locked: false }] });
+    }
   };
-  const toggle = (id: string) => set({ likedFoods: liked.includes(id) ? d.likedFoods.filter((l) => l.foodId !== id) : [...d.likedFoods, { foodId: id, locked: false }] });
+  const ids = sceneFoodIds(scene);
   const picked = ids.filter((id) => liked.includes(id)).length;
+  const blocked = ids.filter((id) => d.excludeFoodIds.includes(id)).length;
   return (
     <>
       <div className="stack" style={{ gap: 6 }}>
-        <span className="small muted">{card.topic} · {n} of {of}</span>
-        <h1 id="step-title" tabIndex={-1}>{card.question}</h1>
+        <div className="tour-bar" role="progressbar" aria-label="Food conversation progress" aria-valuemin={0} aria-valuemax={of} aria-valuenow={n} aria-valuetext={`Question ${n} of ${of}`}><span style={{ width: `${(n / of) * 100}%` }} /></div>
+        <span className="small muted">{scene.topic} · {n} of {of}</span>
       </div>
-      <div className="stack" role="group" aria-label="Your answer">
-        <button type="button" className="choice" aria-pressed={gate === "yes"} onClick={() => answer("yes")}>{card.yes}</button>
-        <button type="button" className="choice" aria-pressed={gate === "no"} onClick={() => answer("no")}>{card.no}</button>
+      <div className="stack">
+        <p className="kirby-say">{ack ? `${ack} ` : ""}{scene.say}</p>
+        <h1 id="step-title" tabIndex={-1}>{scene.question}</h1>
       </div>
-      {gate === "yes" && (
-        <div className="stack-lg">
-          <p className="lede">{card.hint}</p>
-          <div className="tour-grid" role="group" aria-label={card.topic}>
-            {card.foods.map((f) => (
-              <button key={f.id} type="button" className="tour-card" aria-pressed={liked.includes(f.id)} onClick={() => toggle(f.id)}>
-                <span className="tour-label">{f.label}</span>
-                {f.note && <span className="tour-note">{f.note}</span>}
-              </button>
-            ))}
-          </div>
-          <span className="small muted" aria-live="polite">{picked === 0 ? "Pick any, or none to leave it to Kirby." : `${picked} picked`}</span>
+      <div className="stack-lg">
+        <div className="seg-row" role="group" aria-label="What are you tapping?">
+          <button type="button" className="chip" aria-pressed={!never} onClick={() => setNever(false)}>I eat these</button>
+          <button type="button" className="chip" aria-pressed={never} onClick={() => setNever(true)}>I never eat these</button>
         </div>
-      )}
-      {gate === "no" && <p className="small muted" aria-live="polite">Got it. Kirby won't use any {card.topic.toLowerCase()}.</p>}
+        <p className="small muted">{never ? "Tap anything you'd never want in your week." : "Tap everything that's a regular. Skip anything you don't eat."}</p>
+        {scene.sections.map((sec) => (
+          <div key={sec.title ?? "all"} className="stack">
+            {sec.title && <span className="field">{sec.title}</span>}
+            <div className="tour-grid" role="group" aria-label={sec.title ?? scene.topic}>
+              {sec.foods.map((f) => {
+                const out = d.excludeFoodIds.includes(f.id);
+                return (
+                  <button key={f.id} type="button" className={`tour-card${out ? " out" : ""}`} aria-pressed={out || liked.includes(f.id)} aria-label={`${f.label}${f.note ? `, ${f.note}` : ""}${out ? ", never" : ""}`} onClick={() => tap(f.id)}>
+                    <span className="tour-label">{f.label}</span>
+                    {f.note && <span className="tour-note">{f.note}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        <span className="small muted" aria-live="polite">{picked + blocked === 0 ? "Nothing picked yet. That's fine, Kirby will fill in." : [picked ? `${picked} picked` : "", blocked ? `${blocked} ruled out` : ""].filter(Boolean).join(" · ")}</span>
+      </div>
     </>
+  );
+}
+
+/** What the conversation added up to: liked foods, what's left to Kirby, and what's kept out. */
+function TourRecap({ d, allowedIds, surprise }: { d: Draft; allowedIds: ReadonlySet<string>; surprise: boolean }) {
+  const foods = useKirby((s) => s.data!.foods);
+  const liked = d.likedFoods.filter((l) => allowedIds.has(l.foodId)).length;
+  const names = d.excludeFoodIds.map((id) => tourLabel(id) ?? foods.find((f) => f.id === id)?.name.split(",")[0] ?? id);
+  const out = names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+  return (
+    <section className="recap" aria-label="Your foods so far">
+      <div className="row recap-row"><span>Liked foods</span><span className="muted">{surprise || liked === 0 ? "None picked" : `${liked} picked`}</span></div>
+      <div className="row recap-row"><span>Left to Kirby</span><span className="muted">everything else that fits</span></div>
+      <div className="row recap-row"><span>Kept out</span><span className="muted">{names.length ? out : "Nothing"}</span></div>
+    </section>
   );
 }
 
@@ -613,7 +645,8 @@ function StepFoodsExtras({ d, set, allowedIds, surprise }: StepProps & { allowed
   return (
     <>
       <h1 id="step-title" tabIndex={-1}>{surprise ? "Anything to add or keep out?" : "Anything we missed?"}</h1>
-      <p className="lede">{surprise ? "Kirby will choose for you. Add a food you love, or keep one out." : `${d.likedFoods.filter((l) => allowedIds.has(l.foodId)).length} foods picked so far. Add another, keep something out, or lock a favorite so it's always in your week.`}</p>
+      <p className="lede">{surprise ? "Kirby will choose for you. Add a food you love, or keep one out." : "Here's what Kirby will lean on. Add another food, keep something out, or lock a favorite so it's always in your week."}</p>
+      <TourRecap d={d} allowedIds={allowedIds} surprise={surprise} />
       <div className="stack">
         <label className="field" htmlFor="exclude">Never include</label>
         <input id="exclude" className="input" type="search" placeholder="Search foods" value={q} onChange={(e) => setQ(e.target.value)} />

@@ -94,6 +94,8 @@ test.describe("onboarding", () => {
   });
 });
 
+const nothingNext = "Nothing here, next";
+
 test.describe("food tour", () => {
   async function toFork(page: import("@playwright/test").Page) {
     await page.goto("/#/start/4");
@@ -113,18 +115,26 @@ test.describe("food tour", () => {
     await expect(page.getByRole("heading", { name: "How should we pick your foods?" })).toBeVisible();
   });
 
-  test("the tour asks per category and a 'No' keeps it out", async ({ page }) => {
+  test("Kirby walks through the day and you tap what you eat or never eat", async ({ page }) => {
     await toFork(page);
     await page.getByRole("button", { name: /Walk me through it/ }).click();
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Do you eat meat or poultry?" })).toBeVisible();
-    await page.getByRole("button", { name: "Yes", exact: true }).click();
-    await page.getByRole("button", { name: "Chicken breast" }).click();
-    await expect(page.getByRole("button", { name: "Chicken breast" })).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("button", { name: "No, I don't" }).click();
-    await expect(page.getByText(/Kirby won't use any fish/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What does breakfast usually look like?" })).toBeVisible();
+    await expect(page.getByRole("progressbar", { name: "Food conversation progress" })).toBeVisible();
+    await page.getByRole("button", { name: "Eggs" }).click();
+    await expect(page.getByRole("button", { name: "Eggs" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    // Kirby reacts to the last answer, then asks the next question.
+    await expect(page.getByText(/Got it\. On to fruit\./)).toBeVisible();
+    await page.getByRole("button", { name: nothingNext }).click();
+    await expect(page.getByRole("heading", { name: /sandwich, wrap or lunch bowl/ })).toBeVisible();
+    await page.getByRole("button", { name: "I never eat these" }).click();
+    await page.getByRole("button", { name: "Deli ham" }).click();
+    await expect(page.getByRole("button", { name: "Deli ham, never" })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Skip the food tour" }).click();
     await expect(page.getByRole("heading", { name: "Anything we missed?" })).toBeVisible();
+    const recap = page.getByRole("region", { name: "Your foods so far" });
+    await expect(recap.getByText("1 picked")).toBeVisible();
+    await expect(recap.getByText("Deli ham")).toBeVisible();
   });
 });

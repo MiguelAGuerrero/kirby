@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CUISINE_IDS, FoodsFileZ } from "../src/data/schema";
+import { loadPortions } from "./build-data";
 import { buildDishes, parsePatterns, parseRoleExpr, strictDishProblems } from "./lib/dishes";
 
 const hasFoods = existsSync("public/data/foods.v1.json");
@@ -54,10 +55,14 @@ describe.runIf(hasFoods)("buildDishes on the real data", () => {
     expect(strictDishProblems(file).map((s) => s.split(":")[0])).toEqual(["pantry soy-sauce", "pantry fish-sauce", "pantry oyster-sauce", "pantry miso"]);
   });
 
-  it("matches the committed public/data/dishes.v1.json", () => {
+  it("matches the committed public/data/dishes.v1.json (with the real-world portions, SPEC §5.14)", () => {
     const committed = JSON.parse(readFileSync("public/data/dishes.v1.json", "utf8"));
-    const strip = (f: object) => JSON.parse(JSON.stringify({ ...f, generatedAt: "", pantry: (f as typeof file).pantry.map((p) => (p.sodiumMgPerUse ? { ...p, sodiumMgPerUse: { ...p.sodiumMgPerUse, provenance: { ...p.sodiumMgPerUse.provenance, rawChecksum: "" } } } : p)) }));
-    expect(strip(committed)).toEqual(strip(file));
+    const portions = loadPortions(".", file.dishes, foods, "2026-12-03T00:00:00Z");
+    const built = { ...file, dishes: portions.dishes, portions: portions.portions };
+    // Estimates are dated by the build that wrote them.
+    const refs = (r: Record<string, { provenance: { sourceId: string } }>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.provenance.sourceId === "kirby.portion-estimate" ? { ...v, provenance: { ...v.provenance, retrievedAt: "" } } : v]));
+    const strip = (f: typeof built) => JSON.parse(JSON.stringify({ ...f, generatedAt: "", portions: { ...f.portions, refs: refs(f.portions.refs) }, pantry: f.pantry.map((p) => (p.sodiumMgPerUse ? { ...p, sodiumMgPerUse: { ...p.sodiumMgPerUse, provenance: { ...p.sodiumMgPerUse.provenance, rawChecksum: "" } } } : p)) }));
+    expect(strip(committed)).toEqual(strip(built));
   });
 });
 

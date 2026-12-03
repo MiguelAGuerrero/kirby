@@ -1,0 +1,22 @@
+{
+  "edition": "eCFR as of 2026-11-01 (versioner API)",
+  "retrievedAt": "2026-12-03",
+  "note": "Reference Amounts Customarily Consumed: FDA 21 CFR 101.12 Table 2; USDA FSIS 9 CFR 317.312 (meat) and 381.412 (poultry). Opened and read in the build session; the figures in data/portions.yaml refs were transcribed from these files.",
+  "files": [
+    {
+      "name": "section-101.12.xml",
+      "url": "https://www.ecfr.gov/api/versioner/v1/full/2026-11-01/title-21.xml?part=101&section=101.12",
+      "sha256": "sha256:77f372a05fb5685fc9c9c1616c8864b814f3ac4dc5350c84899f3bead7152086"
+    },
+    {
+      "name": "9cfr-317.312.xml",
+      "url": "https://www.ecfr.gov/api/versioner/v1/full/2026-11-01/title-9.xml?part=317&section=317.312",
+      "sha256": "sha256:778144eb80327f34271070484d97192f0688db61379994a4aab9a32f0aa2ac2e"
+    },
+    {
+      "name": "9cfr-381.412.xml",
+      "url": "https://www.ecfr.gov/api/versioner/v1/full/2026-11-01/title-9.xml?part=381&section=381.412",
+      "sha256": "sha256:e1a3f1892946fb304b9654c4e62f25155681199d4c6f9e06cd312acbd1e248b0"
+    }
+  ]
+}

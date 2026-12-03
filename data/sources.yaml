@@ -24,6 +24,8 @@ active:
     # ever supplies iodine_ug, its value wins and the map entry must be removed (build-data refuses both).
     adapters: [usda.iodine]
   # portions: carried inside the nutrients records (FDC food_portion), no separate adapter yet
+  # dish portions (SPEC §5.14): data/portions.yaml reads committed snapshots directly (no adapter): FNDDS 2021-2023
+  # recipes in data/raw/fdc-fndds/2021-2023 (scripts/fndds-snapshot.ts) and the eCFR RACC sections in data/raw/fda-racc.
   # food-equivalents: derived in data/foods.curated.yaml from DGA definitions (FPED adapter: future)
   prices:
     # USDA ERS Fruit and Vegetable Prices (2023 data). Mapped to foods by data/price-map.yaml and brought to current
@@ -55,4 +57,8 @@ sourceCitations:
   kirby.equivalents: null # DGA quantity-equivalent definitions × FDC portion weights (derived) or curated factors (estimate)
   kirby.curation: null # curated estimates (refuse, caps, added sugar, purchase units); not a citation
   kirby.price-estimate: null
+  usda.fdc.fndds: fdc-fndds-2021-2023
+  fda.racc: fda-racc-101-12
+  usda.fsis.racc: fsis-racc
+  kirby.portion-estimate: null # curated per-serving grams with a one-line rationale in data/portions.yaml; not a citation
   kirby.pantry-estimate: null # pantry kit sodium figures from label ranges or tier floors (docs/research/cuisine-preferences.md §5.3–5.4); not a citation

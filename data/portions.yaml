@@ -1,0 +1,243 @@
+# Real-world portions: how much of each food goes into one serving of a dish (SPEC §5.14 "Portions").
+# Built into public/data/dishes.v1.json by `npm run data` (scripts/lib/portions.ts), together with data/dishes.yaml.
+#
+# Every figure is grams per serving, AS PURCHASED on the Kirby food's own nutrient basis: raw meat and fish, dry
+# grains and legumes, drained canned beans and fish, raw vegetables. It is never shown per dish: Kirby uses it for
+#   - the food's "real-world portion" (the median over the dishes it goes into), shown as "a serving is about 70 g";
+#   - role minimums (a food fills a dish role at 2 servings a week: 2 × that role's portion);
+#   - shaping each food's weekly amount toward whole portions.
+#
+# Source priority for each dish role (per food), recorded as provenance on every figure:
+#   1. fndds    USDA FNDDS 2021-2023 (FoodData Central "Survey (FNDDS)", 2024-10-31 release): the dish's own recipe.
+#               grams = the ingredient's share of the recipe's input weight × the dish's serving weight (below),
+#               converted from the ingredient's form (cooked, canned, raw) to the Kirby food's basis with `ready`
+#               factors. Nested recipes ("Mirepoix, cooked, as ingredient") are expanded to their leaves.
+#               Snapshot: data/raw/fdc-fndds/2021-2023 (filtered; see its source.json).
+#   2. racc     FDA/USDA Reference Amounts Customarily Consumed (21 CFR 101.12 Table 2; 9 CFR 317.312, 381.412),
+#               per food category. Snapshot: data/raw/fda-racc/2026-12.
+#   3. estimate a curated figure with a one-line rationale.
+#
+# An FNDDS figure below the food group's plausible range (a cup of minestrone holds 12 g of cooked pasta) is not a
+# serving of that food: the role falls back to the RACC or estimate figure, and the build lists it.
+#
+# A dish's serving weight follows the RACC for mixed dishes: "1 cup" when measurable with a cup (the FNDDS 1-cup
+# weight of that dish), else 140 g (burritos, enchiladas, sandwiches; +55 g with a sauce topping), unless noted.
+
+# ---------------------------------------------------------------- references (racc and estimate figures)
+# `g` is grams per serving as stated by the source (or by the rationale); foods below say how it maps to their basis.
+refs:
+  racc-poultry-raw: { source: racc, g: 114, cite: "9 CFR 381.412(b): Entrees without sauce, poultry cuts: 85 g cooked; 114 g uncooked" }
+  racc-meat-raw: { source: racc, g: 114, cite: "9 CFR 317.312(b): Entrees without sauce, cuts of meat: 85 g cooked; 114 g uncooked" }
+  racc-luncheon: { source: racc, g: 55, cite: "9 CFR 317.312(b): Luncheon meat … ham: 55 g" }
+  racc-fish-raw: { source: racc, g: 110, cite: "21 CFR 101.12(b) Table 2: Fish, shellfish … entrees without sauce: 85 g cooked; 110 g uncooked" }
+  racc-fish-canned: { source: racc, g: 85, cite: "21 CFR 101.12(b) Table 2: Fish, shellfish, or game meat, canned: 85 g" }
+  racc-egg: { source: racc, g: 50, cite: "21 CFR 101.12(b) Table 2: Eggs (all sizes): 50 g" }
+  racc-egg-mixture: { source: racc, g: 110, cite: "21 CFR 101.12(b) Table 2: Egg mixtures, e.g., scrambled eggs, omelets: 110 g (about 2 eggs)" }
+  racc-milk: { source: racc, g: 245, cite: "21 CFR 101.12(b) Table 2: Milk, milk-substitute beverages … soy beverage: 240 mL (≈ 245 g)" }
+  racc-yogurt: { source: racc, g: 170, cite: "21 CFR 101.12(b) Table 2: Yogurt: 170 g" }
+  racc-cheese: { source: racc, g: 30, cite: "21 CFR 101.12(b) Table 2: Cheese, all others: 30 g" }
+  racc-cottage: { source: racc, g: 110, cite: "21 CFR 101.12(b) Table 2: Cheese, cottage: 110 g" }
+  racc-ricotta: { source: racc, g: 55, cite: "21 CFR 101.12(b) Table 2: Cheese used primarily as ingredients, e.g., ricotta: 55 g" }
+  racc-dip: { source: racc, g: 30, cite: "21 CFR 101.12(b) Table 2: dips (dairy-based dips) and sauces for dipping: 2 tbsp (≈ 30 g)" }
+  racc-beans-dry: { source: racc, g: 35, cite: "21 CFR 101.12(b) Table 2: Beans, plain or in sauce: 35 g dry (90 g prepared)" }
+  racc-beans-canned: { source: racc, g: 130, cite: "21 CFR 101.12(b) Table 2: Beans, canned in liquid: 130 g (drained foods: × the can's solids share)" }
+  racc-tofu: { source: racc, g: 85, cite: "21 CFR 101.12(b) Table 2: Tofu, tempeh: 85 g" }
+  racc-beans-prepared: { source: racc, g: 90, cite: "21 CFR 101.12(b) Table 2: Beans, plain: 90 g prepared (shelled edamame is sold cooked)" }
+  racc-nut-butter: { source: racc, g: 32, cite: "21 CFR 101.12(b) Table 2: Nut and seed butters: 2 tbsp (≈ 32 g; tahini ≈ 30 g)" }
+  racc-nuts: { source: racc, g: 30, cite: "21 CFR 101.12(b) Table 2: Nuts, seeds and mixtures, all types: 30 g" }
+  racc-grain-dry: { source: racc, g: 45, cite: "21 CFR 101.12(b) Table 2: Grains, e.g., rice, barley, plain: 140 g prepared; 45 g dry" }
+  racc-pasta-dry: { source: racc, g: 55, cite: "21 CFR 101.12(b) Table 2: Pastas, plain: 140 g prepared; 55 g dry" }
+  racc-hot-cereal: { source: racc, g: 40, cite: "21 CFR 101.12(b) Table 2: Breakfast cereals (hot cereal type): 1 cup prepared; 40 g plain dry cereal" }
+  racc-rte-cereal: { source: racc, g: 40, cite: "21 CFR 101.12(b) Table 2: Breakfast cereals, ready-to-eat, 20–43 g per cup: 40 g" }
+  racc-bread: { source: racc, g: 50, cite: "21 CFR 101.12(b) Table 2: Breads (excluding sweet quick type), rolls: 50 g" }
+  racc-tortilla: { source: racc, g: 55, cite: "21 CFR 101.12(b) Table 2: Biscuits, … tortillas: 55 g (about 2 corn tortillas)" }
+  racc-veg: { source: racc, g: 85, cite: "21 CFR 101.12(b) Table 2: All other vegetables without sauce: 85 g fresh or frozen" }
+  racc-veg-canned: { source: racc, g: 130, cite: "21 CFR 101.12(b) Table 2: vegetables canned in liquid, canned or stewed tomatoes, pumpkin: 130 g" }
+  racc-potato: { source: racc, g: 110, cite: "21 CFR 101.12(b) Table 2: Potatoes and sweet potatoes, plain, fresh or frozen: 110 g" }
+  racc-flavor-veg: { source: racc, g: 4, cite: "21 CFR 101.12(b) Table 2: Vegetables primarily used for garnish or flavor: 4 g" }
+  racc-avocado: { source: racc, g: 50, cite: "21 CFR 101.12(b) Table 2: Fruits used primarily as ingredients, avocado: 50 g" }
+  racc-fruit: { source: racc, g: 140, cite: "21 CFR 101.12(b) Table 2: All other fruits, fresh, canned or frozen: 140 g" }
+  racc-dried-fruit: { source: racc, g: 40, cite: "21 CFR 101.12(b) Table 2: Fruits, dried: 40 g" }
+  racc-juice: { source: racc, g: 249, cite: "21 CFR 101.12(b) Table 2: Juices, nectars, fruit drinks: 240 mL (≈ 249 g)" }
+  racc-oil: { source: racc, g: 13.6, cite: "21 CFR 101.12(b) Table 2: Butter, margarine, oil: 1 tbsp (oil ≈ 13.6 g)" }
+  racc-butter: { source: racc, g: 14.2, cite: "21 CFR 101.12(b) Table 2: Butter, margarine, oil: 1 tbsp (butter ≈ 14.2 g)" }
+  racc-salt: { source: racc, g: 1.5, cite: "21 CFR 101.12(b) Table 2: Salt, salt substitutes, seasoning salts: ¼ tsp (≈ 1.5 g)" }
+  est-aromatic: { source: estimate, g: 30, cite: "Flavour base (onion, pepper, carrot in a sofrito or curry base): about ¼ medium onion a serving; FNDDS recipes in this file use 12–35 g a cup" }
+  est-topping: { source: estimate, g: 30, cite: "Topping or crunch (shredded lettuce or cabbage, diced tomato or onion): about ¼ cup a serving" }
+  est-flax: { source: estimate, g: 10, cite: "Ground flaxseed is used by the tablespoon (about 7–10 g), not as a 30 g nut serving" }
+  est-whey: { source: estimate, g: 25, cite: "One scoop of unflavored whey is about 25–30 g; no RACC (protein powders are labelled per scoop)" }
+  est-brazil: { source: estimate, g: 5, cite: "1–2 Brazil nuts (about 5 g) covers selenium; a 30 g nut RACC would pass the UL in a few days" }
+
+# ---------------------------------------------------------------- FNDDS ingredient forms → ready grams
+# A recipe ingredient's grams become "ready" grams (cooked, drained, or raw-as-used for vegetables) with the first rule
+# whose regex matches the full SR/FNDDS ingredient description. Unmatched ingredients count 1:1.
+ingredientReady:
+  - { match: "^(Beef|Pork|Chicken|Turkey|Lamb|Veal)\\b(?!.*(cooked|roasted|broiled|rotisserie|fried|stewed|braised|baked|grilled|steamed|crumbles|as ingredient))", ready: 0.746, note: "raw meat or poultry: 85 g cooked per 114 g raw (9 CFR RACC ratio)" }
+  - { match: "^Fish\\b(?!.*(cooked|canned|baked|broiled|fried|steamed|smoked|drained))|^Crustaceans.*raw", ready: 0.773, note: "raw fish: 85 g cooked per 110 g raw (21 CFR RACC ratio)" }
+  - { match: "^Rice\\b(?!.*cooked)", ready: 3.111, note: "dry rice: 140 g prepared per 45 g dry (RACC ratio)" }
+  - { match: "^(Pasta|Noodles|Macaroni|Spaghetti)\\b(?!.*cooked)", ready: 2.545, note: "dry pasta: 140 g prepared per 55 g dry (RACC ratio)" }
+  - { match: "mature seeds, raw|^Lentils, raw", ready: 2.571, note: "dry legumes: 90 g prepared per 35 g dry (RACC ratio)" }
+  - { match: "^Beans.*canned(?!.*drained)|^Chickpeas.*canned(?!.*drained)", ready: 0.692, note: "beans canned in liquid: 90 g prepared per 130 g canned (RACC ratio)" }
+  - { match: "^Tomato products, canned, puree", ready: 2.0, note: "estimate: purée is tomatoes cooked down about twofold" }
+  - { match: "^Tomato products, canned, paste", ready: 4.0, note: "estimate: paste is tomatoes cooked down about fourfold" }
+  - { match: "^Tomato products, canned, sauce", ready: 1.4, note: "estimate: tomato sauce is somewhat reduced" }
+
+# ---------------------------------------------------------------- foods
+# portion  the food's own reference serving (a ref above), used when no dish names it or a dish role has no figure.
+# flavor / topping  the reference used when the food plays that part (roles listed under roleUses).
+# ready    ready grams per gram of the food as Kirby counts it (cooked per raw meat, prepared per dry grain or
+#          legume, drained per canned-in-liquid). Default 1.
+# basis    × applied to the portion ref's grams, for a basis the ref doesn't use (drained canned beans: the can's
+#          solids share = 1 − refuse).
+# fndds    regex on FNDDS ingredient descriptions this food stands for in a recipe.
+foods:
+  chicken-breast: { portion: racc-poultry-raw, ready: 0.746, fndds: "^Chicken" }
+  chicken-thigh: { portion: racc-poultry-raw, ready: 0.746, fndds: "^Chicken" }
+  ground-turkey-93: { portion: racc-poultry-raw, ready: 0.746, fndds: "^(Beef|Turkey|Pork)" }
+  ground-beef-90: { portion: racc-meat-raw, ready: 0.746, fndds: "^(Beef|Pork)" }
+  pork-loin-chops: { portion: racc-meat-raw, ready: 0.746, fndds: "^Pork" }
+  ham-deli: { portion: racc-luncheon, fndds: "^(Ham|Pork)" }
+  beef-liver: { portion: racc-meat-raw, ready: 0.746, fndds: "liver" }
+  eggs: { portion: racc-egg, fndds: "^Eggs?\\b" }
+  tuna-light-canned: { portion: racc-fish-canned, fndds: "^Fish, tuna" }
+  tuna-albacore-canned: { portion: racc-fish-canned, fndds: "^Fish, tuna" }
+  salmon-canned: { portion: racc-fish-canned, fndds: "^Fish, salmon" }
+  sardines-canned: { portion: racc-fish-canned, fndds: "^Fish, sardine" }
+  tilapia-frozen: { portion: racc-fish-raw, ready: 0.773, fndds: "^Fish" }
+  cod-frozen: { portion: racc-fish-raw, ready: 0.773, fndds: "^Fish" }
+  shrimp-frozen: { portion: racc-fish-raw, ready: 0.773, fndds: "shrimp" }
+  milk-1pct: { portion: racc-milk, fndds: "^Milk\\b" }
+  soy-milk-fortified: { portion: racc-milk, fndds: "^Milk\\b|soymilk" }
+  greek-yogurt-nonfat: { portion: racc-yogurt, topping: racc-dip, fndds: "^Yogurt" }
+  yogurt-plain-lowfat: { portion: racc-yogurt, topping: racc-dip, fndds: "^Yogurt" }
+  cheddar: { portion: racc-cheese, fndds: "^Cheese(?!, cottage)" }
+  mozzarella-part-skim: { portion: racc-cheese, fndds: "^Cheese(?!, cottage)" }
+  cottage-cheese-1pct: { portion: racc-cottage, fndds: "^Cottage cheese|^Cheese, (cottage|ricotta)" }
+  lentils-dry: { portion: racc-beans-dry, ready: 2.571, fndds: "^Lentils" }
+  black-beans-dry: { portion: racc-beans-dry, ready: 2.571, fndds: "^Beans, (black|kidney|pinto|white)|^Refried beans" }
+  black-beans-canned: { portion: racc-beans-canned, ready: 0.692, fndds: "^Beans, (black|kidney|pinto|white)|^Refried beans" }
+  chickpeas-dry: { portion: racc-beans-dry, ready: 2.571, fndds: "^Chickpeas" }
+  chickpeas-canned: { portion: racc-beans-canned, basis: 0.58, fndds: "^Chickpeas" }
+  kidney-beans-canned: { portion: racc-beans-canned, basis: 0.61, fndds: "^Beans, (kidney|pinto|white|black)|^Refried beans" }
+  pinto-beans-dry: { portion: racc-beans-dry, ready: 2.571, fndds: "^Beans, (pinto|kidney|white|black)|^Refried beans" }
+  split-peas-dry: { portion: racc-beans-dry, ready: 2.571, fndds: "^Peas, split" }
+  tofu-firm: { portion: racc-tofu, fndds: "^Tofu" }
+  tempeh: { portion: racc-tofu, fndds: "^Tempeh" }
+  edamame-frozen: { portion: racc-beans-prepared, fndds: "^Edamame|^Soybeans, green" }
+  peanut-butter: { portion: racc-nut-butter, fndds: "^Peanut butter" }
+  peanuts-dry-roasted: { portion: racc-nuts, fndds: "^Peanuts" }
+  almonds: { portion: racc-nuts, fndds: "^Nuts, almonds" }
+  walnuts: { portion: racc-nuts, fndds: "^Nuts, walnuts" }
+  sunflower-seeds: { portion: racc-nuts, fndds: "sunflower" }
+  pumpkin-seeds: { portion: racc-nuts, fndds: "pumpkin.*seed" }
+  chia-seeds: { portion: est-flax, fndds: "chia" }
+  flaxseed-ground: { portion: est-flax, fndds: "flaxseed" }
+  brazil-nuts: { portion: est-brazil, fndds: "brazil" }
+  tahini: { portion: racc-dip, fndds: "tahini|sesame butter" }
+  oats-rolled: { portion: racc-hot-cereal, fndds: "^Cereals, oats" }
+  brown-rice: { portion: racc-grain-dry, ready: 3.111, fndds: "^Rice" }
+  white-rice-enriched: { portion: racc-grain-dry, ready: 3.111, fndds: "^Rice" }
+  whole-wheat-bread: { portion: racc-bread, fndds: "^Bread" }
+  white-bread-enriched: { portion: racc-bread, fndds: "^Bread" }
+  whole-wheat-pasta: { portion: racc-pasta-dry, ready: 2.545, fndds: "^(Pasta|Noodles|Macaroni|Spaghetti)" }
+  pasta-enriched: { portion: racc-pasta-dry, ready: 2.545, fndds: "^(Pasta|Noodles|Macaroni|Spaghetti)" }
+  fortified-cereal: { portion: racc-rte-cereal }
+  corn-tortillas: { portion: racc-tortilla, fndds: "^Tortillas|tortilla chips" }
+  quinoa: { portion: racc-grain-dry, ready: 3.111, fndds: "^Quinoa" }
+  bulgur: { portion: racc-grain-dry, ready: 3.111, fndds: "^Bulgur" }
+  potatoes: { portion: racc-potato, fndds: "^Potato" }
+  sweet-potatoes: { portion: racc-potato, fndds: "^Sweet potato" }
+  cabbage: { portion: racc-veg, topping: est-topping, fndds: "^Cabbage" }
+  carrots: { portion: racc-veg, flavor: est-aromatic, fndds: "^Carrots" }
+  onions: { portion: racc-veg, flavor: est-aromatic, topping: est-topping, fndds: "^Onions(?!, spring)" }
+  garlic: { portion: racc-flavor-veg, flavor: racc-flavor-veg, fndds: "^Garlic" }
+  broccoli-frozen: { portion: racc-veg, fndds: "^Broccoli" }
+  spinach-fresh: { portion: racc-veg, fndds: "^Spinach" }
+  spinach-frozen: { portion: racc-veg, fndds: "^Spinach" }
+  kale: { portion: racc-veg, fndds: "^Kale" }
+  collards-frozen: { portion: racc-veg, fndds: "^Collards" }
+  romaine: { portion: racc-veg, topping: est-topping, fndds: "^Lettuce" }
+  bell-pepper-red: { portion: racc-veg, flavor: est-aromatic, fndds: "^Peppers, (bell|sweet)|^Green pepper" }
+  bell-pepper-green: { portion: racc-veg, flavor: est-aromatic, fndds: "^Peppers, (bell|sweet)|^Green pepper" }
+  tomatoes-canned: { portion: racc-veg-canned, fndds: "^Tomato|^Sauce, (pasta|salsa|enchilada)" }
+  tomatoes-fresh: { portion: racc-veg, topping: est-topping, fndds: "^Tomatoes, red, ripe, raw|^Sauce, salsa" }
+  pumpkin-canned: { portion: racc-veg-canned, fndds: "^Pumpkin|^Squash, winter" }
+  mixed-vegetables-frozen: { portion: racc-veg, fndds: "^Vegetables, mixed|^Peas and carrots" }
+  peas-frozen: { portion: racc-veg, fndds: "^Peas, green" }
+  corn-frozen: { portion: racc-veg, fndds: "^Corn, sweet" }
+  green-beans-frozen: { portion: racc-veg, fndds: "^Beans, snap" }
+  zucchini: { portion: racc-veg, fndds: "^Squash, summer" }
+  cucumber: { portion: racc-veg, topping: est-topping, fndds: "^Cucumber" }
+  mushrooms-white: { portion: racc-veg, fndds: "^Mushrooms" }
+  mushrooms-white-uv: { portion: racc-veg, fndds: "^Mushrooms" }
+  mushrooms-crimini-uv: { portion: racc-veg, fndds: "^Mushrooms" }
+  avocado: { portion: racc-avocado, fndds: "^Avocado" }
+  bananas: { portion: racc-fruit, fndds: "^Bananas" }
+  apples: { portion: racc-fruit, fndds: "^Apples" }
+  oranges: { portion: racc-fruit, fndds: "^Oranges" }
+  blueberries-frozen: { portion: racc-fruit, fndds: "^Blueberries" }
+  strawberries-frozen: { portion: racc-fruit, fndds: "^Strawberries" }
+  raisins: { portion: racc-dried-fruit, fndds: "^Raisins" }
+  grapes: { portion: racc-fruit, fndds: "^Grapes" }
+  peaches-canned: { portion: racc-fruit, fndds: "^Peaches" }
+  orange-juice-fortified: { portion: racc-juice, fndds: "^Orange juice" }
+  olive-oil: { portion: racc-oil, fndds: "^Oil" }
+  canola-oil: { portion: racc-oil, fndds: "^Oil" }
+  butter: { portion: racc-butter, fndds: "^Butter" }
+  salt-iodized: { portion: racc-salt, fndds: "^Salt" }
+  whey-protein: { portion: est-whey }
+
+# Role names whose foods play a smaller part: the food's `flavor` or `topping` ref applies when it has one.
+roleUses:
+  flavor: [aromatics, aromatic, sofrito, soffritto, trinity, base, sauce, broth-veg, gravy]
+  topping: [topping, crunch, wrap, yogurt]
+
+# ---------------------------------------------------------------- dishes
+# fndds    the FNDDS food code of the dish's closest survey food; `portion` names one of its portion descriptions
+#          (default "1 cup"), or `grams` sets the serving weight with `gramsCite`.
+# match    per role, a regex replacing the foods' own `fndds` regexes (e.g. paneer standing in for tofu).
+# roles    per role, a ref that overrides the default for every food in it (e.g. eggs in a frittata).
+dishes:
+  am-chili: { fndds: 27111406, note: "Chili with meat and beans" }
+  am-chicken-noodle-soup: { fndds: 58403040, note: "Soup, chicken noodle" }
+  am-mac-cheese-broccoli: { fndds: 58145110, note: "Macaroni or noodles with cheese" }
+  am-tuna-sandwich: { fndds: 27450060, portion: "Quantity not specified", note: "Tuna salad: the amount FNDDS assumes when none is reported (½ cup), as in a sandwich" }
+  am-eggs-toast: { roles: { eggs: racc-egg-mixture } }
+  am-split-pea-soup: { fndds: 41602030, note: "Soup, split pea, with meat" }
+  so-red-beans-rice: { fndds: 58160150, note: "Kidney beans and white rice" }
+  so-jambalaya: { fndds: 27363100, note: "Jambalaya with meat and rice" }
+  so-salmon-croquettes: { fndds: 27250070, portion: "1 croquette", count: 2, note: "Salmon cake or patty; two croquettes a serving" }
+  so-liver-onions: { fndds: 27460750, portion: "1 slice with onions", note: "Liver, beef or calves, and onions" }
+  mx-tacos: { fndds: 58102010, grams: 140, gramsCite: "RACC mixed dishes not measurable with a cup: 140 g", note: "Taco, corn tortilla, beef" }
+  mx-burrito-bowl: { fndds: 58102780, portion: "1 item, any size", note: "Burrito bowl, chicken, with beans and rice" }
+  mx-enchiladas: { fndds: 58102830, grams: 195, gramsCite: "RACC mixed dishes not measurable with a cup, with a sauce topping: 140 g + 55 g", note: "Enchilada, chicken" }
+  mx-huevos-rancheros: { fndds: 32105180, portion: "Quantity not specified", note: "Huevos rancheros (2 eggs)" }
+  mx-tortilla-soup: { fndds: 58421080, note: "Soup, tortilla" }
+  mx-fajitas: { fndds: 58105000, grams: 140, gramsCite: "RACC mixed dishes not measurable with a cup: 140 g", note: "Fajita, chicken" }
+  mx-chilaquiles: { fndds: 58100360, note: "Chilaquiles" }
+  mx-picadillo: { fndds: 27118120, note: "Stewed seasoned ground beef, Puerto Rican style (picadillo-like)" }
+  cl-picadillo-cubano: { fndds: 27118120, note: "Stewed seasoned ground beef, Puerto Rican style" }
+  cl-black-beans-rice: { fndds: 58160154, note: "Black beans and white rice" }
+  cl-habichuelas-guisadas: { fndds: 58156710, note: "Rice with stewed beans, Puerto Rican style" }
+  cl-pollo-guisado: { fndds: 27341055, note: "Chicken, potatoes and vegetables, tomato-based sauce" }
+  cl-pescado-criolla: { fndds: 27250810, note: "Fish and rice with tomato-based sauce" }
+  it-pasta-marinara: { fndds: 58146222, note: "Pasta with tomato-based sauce, home recipe" }
+  it-bolognese: { fndds: 58146322, note: "Pasta with tomato-based sauce and meat, home recipe" }
+  it-minestrone: { fndds: 75651000, note: "Soup, minestrone" }
+  it-baked-ziti: { fndds: 58146150, match: { cheese: "^Cheese(?!, cottage)" }, note: "Pasta with tomato-based sauce and cheese" }
+  it-chicken-parm: { fndds: 27146300, portion: "Quantity not specified", note: "Chicken or turkey parmigiana" }
+  it-frittata: { roles: { eggs: racc-egg-mixture } }
+  me-shakshuka: { roles: { eggs: racc-egg-mixture } }
+  me-lentil-soup: { fndds: 41603010, note: "Soup, lentil" }
+  sa-chicken-curry: { fndds: 27146155, note: "Chicken curry with rice" }
+  sa-aloo-matar: { fndds: 75440600, note: "Vegetable curry" }
+  sa-palak-tofu: { fndds: 72125310, match: { protein: "^(Cottage cheese|Chickpeas)" }, note: "Palak paneer (paneer amount used for tofu)" }
+  sa-egg-curry: { roles: { eggs: racc-egg-mixture } }
+  cn-stir-fry: { fndds: 27345310, note: "Chicken, rice and vegetables, soy-based sauce" }
+  cn-congee: { fndds: 58157330, note: "Congee, with egg" }
+  cn-tomato-egg: { roles: { eggs: racc-egg-mixture } }
+  jk-teriyaki-bowl: { fndds: 27145000, portion: "1/2 chicken breast with sauce", note: "Chicken with teriyaki" }
+  jk-miso-soup: { fndds: 41601070, note: "Soup, miso or tofu" }
+  jk-bibimbap: { fndds: 58150100, note: "Bibimbap, Korean" }
+  jk-tamagoyaki: { roles: { egg: racc-egg-mixture } }
+  sea-chicken-adobo: { fndds: 58150530, note: "Adobo, with rice" }

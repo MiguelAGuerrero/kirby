@@ -1,0 +1,29 @@
+{
+  "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip",
+  "zipSha256": "sha256:5ccc25ec2777a8982fbb61378a42f415316173eb11e48c9a8ba4cb19f5a4f29c",
+  "retrievedAt": "2026-12-03",
+  "edition": "FNDDS 2021-2023 (FoodData Central survey foods, 2024-10-31 release)",
+  "filter": "survey foods named in data/portions.yaml and every survey food their recipes nest (input_food sr_code = a food_code), with their input_food and food_portion rows",
+  "files": [
+    {
+      "name": "food.csv",
+      "rows": 86,
+      "sha256": "sha256:c30c7bce7ab22115b2d231b1ac7a7676254de5c1a4884592dde8918f29180e9b"
+    },
+    {
+      "name": "survey_fndds_food.csv",
+      "rows": 86,
+      "sha256": "sha256:2527228b14eb991680ed0e9de40eefbf7ea78d25448caf47313d7a6aefb5e942"
+    },
+    {
+      "name": "input_food.csv",
+      "rows": 355,
+      "sha256": "sha256:3a9207bb26641166101acb6df96d7f558729f417b69e66f42532f6087b4c8493"
+    },
+    {
+      "name": "food_portion.csv",
+      "rows": 221,
+      "sha256": "sha256:6867841a2f1eecbc06f1df03b7f9a5ef6d7526ad4774995c786c142a5fb297df"
+    }
+  ]
+}

@@ -278,6 +278,34 @@ export const CuisineZ = z.object({
 export type Cuisine = z.infer<typeof CuisineZ>;
 
 /**
+ * Real-world portions (SPEC §5.14, data/portions.yaml): grams per serving of each food in a role, as purchased on the
+ * food's nutrient basis, with the reference behind each figure. Never shown per dish: they set role minimums, the
+ * food's "real-world portion" and the whole-portion shaping of amounts. Optional so hand-made dish lists still parse.
+ */
+const rolePortionFields = {
+  /** Grams per serving by food id, for every food in the role's slots. */
+  portionG: z.record(slugZ, z.number().positive()).optional(),
+  /** The `DishesFile.portions.refs` id behind each figure, by food id. */
+  portionRef: z.record(slugZ, z.string()).optional(),
+};
+
+export const PORTION_SOURCES = ["fndds", "racc", "estimate"] as const;
+export type PortionSource = (typeof PORTION_SOURCES)[number];
+export const PortionRefZ = z.object({
+  source: z.enum(PORTION_SOURCES),
+  /** Short human label: "USDA FNDDS: Chili with meat and beans, 1 cup (255 g)", "FDA RACC: …", "Estimate: …". */
+  label: z.string(),
+  provenance: ProvenanceZ,
+});
+export type PortionRef = z.infer<typeof PortionRefZ>;
+export const PortionsZ = z.object({
+  refs: z.record(z.string(), PortionRefZ),
+  /** Each food's own reference serving (RACC or estimate), for foods no dish names and as the last fallback. */
+  foods: z.record(slugZ, z.object({ g: z.number().positive(), ref: z.string() })),
+});
+export type Portions = z.infer<typeof PortionsZ>;
+
+/**
  * One ingredient role. `slots` is an AND of ORs: the role is filled when every slot has at least one of its foods in
  * the basket (e.g. `onions + @bell-pepper` = [["onions"], ["bell-pepper-red", "bell-pepper-green"]]). This merges the
  * research doc's `anyOf` / `allOf`, since an all-of member can itself be an any-of group.
@@ -288,8 +316,9 @@ export const DishRoleZ = z.object({
   optional: z.boolean().optional(),
   /** Foods that only stand in for the real ingredient (§8.3): when they alone fill the role the name reads "-style". */
   standIn: z.array(slugZ).optional(),
-  /** Minimum grams per week for a food to count as filling this role. Default: the food's minServingG × servings per week. */
+  /** Minimum grams per week for a food to count as filling this role. Default: 2 × the role's portion for that food. */
   minGPerWeek: z.number().positive().optional(),
+  ...rolePortionFields,
 });
 export type DishRole = z.infer<typeof DishRoleZ>;
 
@@ -308,6 +337,7 @@ export const DishSwapRoleZ = z
     optional: z.boolean().optional(),
     /** Removes the role instead of replacing it. */
     drop: z.literal(true).optional(),
+    ...rolePortionFields,
   })
   .refine((r) => (r.drop === true) !== (r.slots !== undefined), { message: "a swap role either drops (drop: true) or gives slots" });
 export type DishSwapRole = z.infer<typeof DishSwapRoleZ>;
@@ -349,5 +379,7 @@ export const DishesFileZ = z.object({
   cuisines: z.array(CuisineZ),
   dishes: z.array(DishZ),
   pantry: z.array(PantryItemZ),
+  /** Real-world portion references and per-food fallbacks (data/portions.yaml). Absent: role minimums fall back to minServingG. */
+  portions: PortionsZ.optional(),
 });
 export type DishesFile = z.infer<typeof DishesFileZ>;

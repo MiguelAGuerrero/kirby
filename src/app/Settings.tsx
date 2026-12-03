@@ -1,4 +1,6 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Sheet } from "../components/visuals";
+import { CuisineQuestion, cuisineOptions, cuisineSummary } from "./Cuisines";
 import { useKirby } from "../store/store";
 import { isMemoryOnly, MAX_IMPORT_BYTES, parseImport, subscribeStorage } from "../store/persist";
 import { backHref, go } from "./router";
@@ -36,6 +38,8 @@ export function Settings() {
   const verified = cites.filter((c) => c.verified).length;
   const p = s.profile;
   const name = (id: string) => data.foods.find((f) => f.id === id)?.name ?? id;
+  const cuisines = useMemo(() => cuisineOptions(data.dishes), [data.dishes]);
+  const [cooking, setCooking] = useState(false);
 
   const exportFile = () => {
     const blob = new Blob([s.exportJson()], { type: "application/json" });
@@ -126,6 +130,11 @@ export function Settings() {
         <section className="stack" aria-label="Your answers">
           <h2 style={{ fontSize: 18 }}>Your answers</h2>
           <a href="#/start/1" className="nav-row"><span className="stack" style={{ flex: 1, gap: 2 }}><b>About you, goal and how you eat</b><span className="small muted">Redo the setup questions</span></span><span aria-hidden="true">›</span></a>
+          {cuisines.length > 0 && (
+            <button type="button" className="nav-row" style={{ width: "100%", border: 0, textAlign: "left", cursor: "pointer", font: "inherit" }} aria-haspopup="dialog" onClick={() => setCooking(true)}>
+              <span className="stack" style={{ flex: 1, gap: 2 }}><b>What you like to cook</b><span className="small muted">{cuisineSummary(p.cuisines, cuisines)}</span></span><span aria-hidden="true">›</span>
+            </button>
+          )}
           <a href="#/foods" className="nav-row"><span className="stack" style={{ flex: 1, gap: 2 }}><b>Locked and banned foods</b><span className="small muted">{plural((p.likedFoods ?? []).filter((l) => l.locked).length, "food")} locked · {p.bannedFoodIds.length} banned · review them in Foods</span></span><span aria-hidden="true">›</span></a>
         </section>
       )}
@@ -173,6 +182,13 @@ export function Settings() {
         </details>
       </section>
       {pricing && <PriceSheet foodId={pricing} onClose={() => setPricing(null)} />}
+      {cooking && p && (
+        <Sheet title="What you like to cook" onClose={() => setCooking(false)}>
+          {/* Each tap saves and re-solves, like the Adjust controls (research doc §4.3). */}
+          <CuisineQuestion value={p.cuisines} onChange={(v) => s.updateProfile({ cuisines: v })} options={cuisines} anythingHint={data.dishes?.anything.hint} />
+          {p.cuisines.length > 0 && <p className="xsmall muted">How strongly this shapes your basket is in Week → Adjust.</p>}
+        </Sheet>
+      )}
       <p className="footer-note">Kirby provides general nutrition information based on public guidelines and research. It is not medical advice and does not diagnose, treat, or replace a clinician. If you are pregnant or breastfeeding, have a medical condition, or take medication, talk to a qualified health professional before changing your diet.</p>
     </div>
   );

@@ -17,6 +17,7 @@ import { DEFAULT_SHOPPING } from "../engine/storage";
 import { kitchenDay } from "../store/trip";
 import { go } from "./router";
 import { isoDay } from "./format";
+import { CuisineLeanChoice } from "./Cuisines";
 
 type WeekSheet = "adjust" | "nutrients" | "plants" | "tradeoffs" | "notes" | null;
 
@@ -401,6 +402,8 @@ function Adjust({ onClose }: { onClose: () => void }) {
         <input type="range" min={0.225} max={0.825} step={0.025} value={p.macro.carbShareOfRemainder} onChange={(e) => { const v = Number(e.target.value); upd({ macro: { presetId: PRESETS.reduce((a, b) => (Math.abs(b.share - v) < Math.abs(a.share - v) ? b : a)).id, carbShareOfRemainder: v } }); }} />
       </label>
       <BudgetModeChoice value={p.budgetMode} onChange={(v) => upd({ budgetMode: v })} />
+      {/* Only when cuisines are picked: "Anything" has no lean (SPEC §5.14; research doc §4.5). */}
+      {p.cuisines.length > 0 && <CuisineLeanChoice value={p.cuisineLean} onChange={(v) => upd({ cuisineLean: v })} />}
       <PlantsGoalToggle value={p.plantsGoal} onChange={(v) => upd({ plantsGoal: v })} />
       <a href="#/start/1" className="btn btn-ghost" onClick={onClose}>Edit my answers</a>
     </Sheet>

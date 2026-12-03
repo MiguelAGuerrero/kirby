@@ -28,6 +28,8 @@ interface State {
   onboarded: boolean;
   status: PlanStatus;
   error: string | null;
+  /** The planner couldn't even start (see WorkerEvent): the person needs a reload, not a retry. */
+  errorStale: boolean;
   blueprint: Blueprint | null;
   targets: Targets | null;
   source: "matrix" | "full" | null;
@@ -132,7 +134,7 @@ function diff(a: Blueprint | null, b: Blueprint): Change | null {
 
 export const useKirby = create<State>((set, get) => {
   subscribe((e: WorkerEvent) => {
-    if (e.kind === "error") set({ status: "error", error: e.message });
+    if (e.kind === "error") set({ status: "error", error: e.message, errorStale: Boolean(e.stale) });
     else if (e.kind === "first" || e.kind === "refined") {
       const change = userInitiated && e.kind === "refined" ? diff(previous, e.blueprint) : get().change;
       set({ blueprint: e.blueprint, targets: e.targets, source: e.source, status: e.kind === "first" ? "refining" : "ready", change, ...(e.kind === "first" ? { tradeoffs: [], causes: {}, costs: [], tradeoffsPending: true } : {}) });
@@ -163,6 +165,7 @@ export const useKirby = create<State>((set, get) => {
     onboarded: false,
     status: "idle",
     error: null,
+    errorStale: false,
     blueprint: null,
     targets: null,
     source: null,
@@ -276,7 +279,7 @@ export const useKirby = create<State>((set, get) => {
       if (!profile) return;
       userInitiated = isUser;
       previous = blueprint;
-      set({ status: "planning", error: null, ...(isUser ? {} : { change: null }) });
+      set({ status: "planning", error: null, errorStale: false, ...(isUser ? {} : { change: null }) });
       const data = get().data;
       pendingKey = data ? planKey(profile, userPrices, variation, data.foodsHash, seed, data.dishesHash) : null;
       requestPlan(profile, userPrices, variation ?? undefined, seed ?? undefined);

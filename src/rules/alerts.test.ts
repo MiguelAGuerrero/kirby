@@ -86,7 +86,7 @@ describe("evaluateAlerts", () => {
   });
 });
 
-describe("food know-how alerts (SPEC §5.14)", () => {
+describe("food know-how alerts (SPEC §5.15)", () => {
   const base = FIXTURE_FOODS.find((f) => f.id === "eggs")!;
   const cereal = { ...structuredClone(base), id: "cereal-fortified", per100g: { ...base.per100g, vit_b12_ug: 6 }, tags: { ...base.tags, fortified: ["vit_b12_ug" as const] } };
   const rice = { ...structuredClone(base), id: "brown-rice", iAsUgPerG: 0.156 };

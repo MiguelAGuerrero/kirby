@@ -7,6 +7,8 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const PREINSTALLED = process.env.PW_CHROMIUM ?? "/opt/pw-browsers/chromium";
 const launchOptions = existsSync(PREINSTALLED) ? { executablePath: PREINSTALLED } : {};
+/** `PW_PORT` lets parallel checkouts run their own preview server without reusing another's. */
+const PORT = Number(process.env.PW_PORT ?? 4173);
 
 export default defineConfig({
   testDir: "e2e",
@@ -16,7 +18,7 @@ export default defineConfig({
   workers: 2,
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL: `http://localhost:${PORT}`,
     trace: "off",
     serviceWorkers: "block",
   },
@@ -25,8 +27,8 @@ export default defineConfig({
     { name: "narrow-360", use: { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, launchOptions } },
   ],
   webServer: {
-    command: "npx vite preview --port 4173 --strictPort",
-    url: "http://localhost:4173",
+    command: `npx vite preview --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}`,
     reuseExistingServer: true,
     timeout: 60_000,
   },

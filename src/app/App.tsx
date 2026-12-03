@@ -1,15 +1,19 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useKirby } from "../store/store";
-import { useRoute, go } from "./router";
+import { useRoute, go, setLastTab, TABS, type TabId } from "./router";
 import { Welcome } from "./Welcome";
 import { Stepper } from "./Stepper";
-import { Report } from "./Report";
 import { FoodDetail } from "./FoodDetail";
 import { Prices } from "./Prices";
 import { StoreSheet } from "./StoreSheet";
-import { FoodLibrary } from "./FoodLibrary";
 import { Settings } from "./Settings";
+import { Shell } from "./Shell";
 import { ErrorBoundary } from "./ErrorBoundary";
+
+// The scanner (camera, barcode reader) loads only when someone opens it.
+const Scan = lazy(() => import("./Scan").then((m) => ({ default: m.Scan })));
+const isTab = (r: string | undefined): r is TabId => (TABS as readonly string[]).includes(r ?? "");
+let shownTab: TabId = "report";
 
 export function App() {
   const init = useKirby((s) => s.init);
@@ -25,7 +29,7 @@ export function App() {
   useEffect(() => {
     if (!data) return;
     if (onboarded && (route.length === 0 || route[0] === "welcome")) go("report", { replace: true });
-    if (!onboarded && ["report", "food", "prices", "foods"].includes(route[0] ?? "")) go("", { replace: true });
+    if (!onboarded && [...TABS, "food", "prices", "scan"].includes(route[0] ?? "")) go("", { replace: true });
   }, [data, onboarded, route]);
 
   if (loadError)
@@ -50,18 +54,32 @@ export function App() {
     );
 
   const [r0, r1] = route;
-  let view;
-  if (r0 === "start") view = <Stepper step={Number(r1 ?? 1)} />;
-  else if (r0 === "report") view = <Report />;
-  else if (r0 === "food" && r1) view = <FoodDetail foodId={r1} />;
-  else if (r0 === "prices" && r1 === "sheet") view = <StoreSheet />;
-  else if (r0 === "prices") view = <Prices />;
-  else if (r0 === "foods") view = <FoodLibrary />;
-  else if (r0 === "settings") view = <Settings />;
-  else view = <Welcome />;
+  if (isTab(r0)) {
+    shownTab = r0;
+    setLastTab(r0);
+  }
+  let page;
+  if (r0 === "start") page = <Stepper step={Number(r1 ?? 1)} />;
+  else if (r0 === "food" && r1) page = <FoodDetail key={r1} foodId={r1} />;
+  else if (r0 === "prices" && r1 === "sheet") page = <StoreSheet />;
+  else if (r0 === "prices") page = <Prices />;
+  else if (r0 === "settings") page = <Settings />;
+  else if (r0 === "scan") page = <Suspense fallback={<div className="screen" style={{ justifyContent: "center", alignItems: "center" }}><span className="spinner" role="status" aria-label="Opening the scanner" /></div>}><Scan key={r1 ?? ""} foodId={r1} /></Suspense>;
+  else if (!isTab(r0) || !onboarded) page = <Welcome />;
+
+  // With a plan, the tabs stay mounted underneath any page, so going back finds them as they were left.
+  if (onboarded && r0 !== "start")
+    return (
+      <main className="app">
+        <ErrorBoundary>
+          <Shell tab={shownTab} covered={Boolean(page)} />
+          {page && <div className="page"><div className="page-in">{page}</div></div>}
+        </ErrorBoundary>
+      </main>
+    );
   return (
     <main className="app">
-      <ErrorBoundary>{view}</ErrorBoundary>
+      <ErrorBoundary>{page}</ErrorBoundary>
     </main>
   );
 }

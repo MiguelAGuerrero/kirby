@@ -125,8 +125,11 @@ export function selectCell(m: MatrixFile, p: Profile, t: Targets): Selection | n
   return { cell, cellKcal: cell[2], variant: chosen[0], foodIds: decodeSet(m.sets[chosen[1]]!).map((i) => m.foodIds[i]!).filter(Boolean), overBudget: !fits };
 }
 
-/** Step 1 (SPEC §5.8): remove disallowed foods, add locked foods and same-group substitutes. */
-export function adaptSet(set: string[], p: Profile, foods: Food[], substitutes: Map<string, string[]>): string[] {
+/**
+ * Step 1 (SPEC §5.8): remove disallowed foods, add locked foods and same-group substitutes, and `extra` foods (the
+ * selected cuisines' staples, SPEC §5.14) when allowed. Cuisine is not a matrix axis: staples ride along like locked foods.
+ */
+export function adaptSet(set: string[], p: Profile, foods: Food[], substitutes: Map<string, string[]>, extra: readonly string[] = []): string[] {
   const allowed = new Set(allowedFoods(p, foods).map((f) => f.id));
   const out = new Set<string>();
   for (const id of set) {
@@ -134,6 +137,7 @@ export function adaptSet(set: string[], p: Profile, foods: Food[], substitutes: 
     else for (const s of (substitutes.get(id) ?? []).slice(0, 3)) if (allowed.has(s)) out.add(s);
   }
   for (const l of p.likedFoods) if (l.locked && allowed.has(l.foodId)) out.add(l.foodId);
+  for (const id of extra) if (allowed.has(id)) out.add(id);
   return [...out];
 }
 

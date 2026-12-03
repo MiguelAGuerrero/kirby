@@ -28,9 +28,9 @@
 #              When you re-estimate a price here, update ESTIMATE_OBSERVED and ESTIMATE_CPI_BASE there for ALL foods.
 #   pq:        protein quality: complete (animal, soy) | plant
 #   absorb:    share of a nutrient absorbed relative to the reference food (milk for calcium), e.g. spinach calcium 0.18.
-#              The optimizer counts amount × factor toward the minimum; upper limits use the full amount (SPEC §5.14).
+#              The optimizer counts amount × factor toward the minimum; upper limits use the full amount (SPEC §5.15).
 #   iAs:       inorganic arsenic, µg per g as bought (FDA 2016 rice risk assessment means); counted against the weekly
-#              arsenic budget (SPEC §5.14). Source and grades: reports/Conventional food wisdom catalogue.md.
+#              arsenic budget (SPEC §5.15). Source and grades: reports/Conventional food wisdom catalogue.md.
 foods:
   # ---------------- poultry, meat, eggs ----------------
   - { id: chicken-breast, name: "Chicken breast, boneless skinless, raw", fdcId: 171077, group: protein,

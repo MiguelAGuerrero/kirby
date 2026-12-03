@@ -1,31 +1,35 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { groceryNames, onboard, waitForPlan } from "./helpers";
+import { groceryNames, onboard, openNotes, openTab, waitForPlan } from "./helpers";
 import { SOLVER_KEY } from "../src/engine/client";
 
 test.describe("report", () => {
-  test("at a glance, tabs and nutrient detail", async ({ page }) => {
+  test("at a glance and nutrient detail", async ({ page }) => {
     await onboard(page, { budget: 70 });
     const glance = page.getByRole("region", { name: "At a glance" });
     // SPEC v0.5: the headline is what the targets cost; the budget is a ceiling under it.
-    await expect(glance.getByText(/^Meets (all \d+|\d+ of \d+) targets for \$[\d.]+\/week$/)).toBeVisible();
-    await expect(glance.getByText(/under your \$70\.00 budget|over your \$70\.00 budget/)).toBeVisible();
-    await expect(glance.getByText(/First trip ≈ \$[\d.]+ at checkout/)).toBeVisible();
+    await expect(glance.locator(".big-num")).toHaveText(/^\$[\d.]+\/week$/);
+    await expect(glance.getByText(/^(All \d+|\d+ of \d+) targets met$/)).toBeVisible();
+    await expect(glance.getByText(/^\$[\d.]+ (under|over) \$70\.00$/)).toBeVisible();
+    await expect(glance.getByText(/^First trip at checkout/)).toBeVisible();
+    await expect(glance.getByRole("link", { name: /Shop your list/ })).toContainText(/\d+ items · about \$[\d.]+ at checkout/);
     // Plants: a plain count, no "of 30" goal unless the user opts in.
     await expect(glance.getByRole("button", { name: /^\d+ different plants this week$/ })).toBeVisible();
     await expect(glance.getByText(/of 30 plants/)).toHaveCount(0);
-    await page.getByRole("tab", { name: "Nutrients" }).click();
-    await expect(page.getByText(/Needs attention/)).toBeVisible();
+    await glance.getByRole("button", { name: /^Targets: / }).click();
+    const sheet = page.getByRole("dialog", { name: "Nutrients" });
+    await expect(sheet.getByText(/Needs attention/)).toBeVisible();
     // What each target costs arrives with the worker's last message.
     await expect(page.getByText("What your targets cost · per week")).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: /targets met/ }).click();
     // "Vitamin C" can also appear under "What your targets cost"; the met list comes last.
-    await expect(page.getByRole("tabpanel", { name: "Nutrients" }).getByText("Vitamin C", { exact: true }).last()).toBeVisible();
+    await expect(sheet.getByText("Vitamin C", { exact: true }).last()).toBeVisible();
   });
 
   test("a tight budget surfaces trade-offs with costs", async ({ page }) => {
     await onboard(page, { budget: 25, weightLb: 200, training: "Strength" });
-    await expect(page.getByRole("radiogroup", { name: "Trade-off" })).toBeVisible({ timeout: 90_000 });
+    await page.getByRole("button", { name: /See your options/ }).click({ timeout: 90_000 });
+    await expect(page.getByRole("radiogroup", { name: "Trade-off" })).toBeVisible();
     await expect(page.getByText("Stretch budget")).toBeVisible();
   });
 
@@ -38,7 +42,7 @@ test.describe("report", () => {
     await page.addInitScript((key) => localStorage.setItem(key, "reproducible"), SOLVER_KEY);
     await onboard(page, { budget: 90 }, planTimeout);
     const glance = page.getByRole("region", { name: "At a glance" });
-    const amount = async () => Number(((await glance.getByText(/targets for \$/).textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
+    const amount = async () => Number(((await glance.locator(".big-num").textContent()) ?? "").match(/\$(\d+\.\d{2})/)![1]);
     const before = await amount();
     const hint = glance.getByText(/The cheapest week with the same targets is about \$[\d.]+/);
     await expect(hint).toBeVisible();
@@ -64,12 +68,13 @@ test.describe("report", () => {
     await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
     await page.getByRole("button", { name: "Undo" }).click();
     await waitForPlan(page);
-    await expect(page.getByRole("region", { name: "At a glance" }).getByText(/your \$70\.00 budget/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "At a glance" }).getByText(/(under|over) \$70\.00$/)).toBeVisible();
   });
 
   test("vegan notes are grouped into one row with sources", async ({ page }) => {
     await onboard(page, { pattern: "Vegan", budget: 60 });
-    const row = page.getByRole("button", { name: /things to know as a vegan/ });
+    const notes = await openNotes(page);
+    const row = notes.getByRole("button", { name: /things to know as a vegan/ });
     await expect(row).toBeVisible();
     await row.click();
     await expect(page.getByText(/Mix your proteins over the day/)).toBeVisible();
@@ -81,8 +86,10 @@ test.describe("report", () => {
     expect(names).not.toContain("liver");
     // Albacore is allowed in pregnancy at most one serving a week (FDA/EPA "good choice", SPEC §6): when the plan
     // includes it, the enforced cap must be shown.
-    if (names.includes("albacore")) await expect(page.getByRole("button", { name: /Albacore kept to 1 serving a week/ })).toBeVisible();
-    await expect(page.getByText(/Foods to avoid in pregnancy are left out/)).toBeVisible();
+    await openTab(page, "Week");
+    const notes = await openNotes(page);
+    if (names.includes("albacore")) await expect(notes.getByRole("button", { name: /Albacore kept to 1 serving a week/ })).toBeVisible();
+    await expect(notes.getByText(/Foods to avoid in pregnancy are left out/)).toBeVisible();
   });
 
   test("report has no serious accessibility violations", async ({ page }) => {
@@ -97,7 +104,13 @@ test.describe("report", () => {
     await onboard(page, { budget: 70 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
+    // Every tab fits, not only the first.
+    const fits = () => page.evaluate(() => Array.from(document.querySelectorAll(".tab-panel:not(.off) *")).every((el) => el.getBoundingClientRect().right <= window.innerWidth + 1 || Boolean(el.closest(".chips-scroll"))));
     await groceryNames(page);
+    expect(await fits()).toBe(true);
+    await openTab(page, "Foods");
+    expect(await fits()).toBe(true);
+    await openTab(page, "Week");
     await waitForPlan(page);
   });
 });

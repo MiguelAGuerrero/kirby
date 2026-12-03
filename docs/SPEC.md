@@ -6,7 +6,7 @@
 > a weekly list of generic foods and amounts. Take it to the store, or to any recipe app.
 > Kirby gives general nutrition information, not medical advice.
 
-Status: draft v0.6 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
+Status: draft v0.7 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
 Release plan: a personal tool first, then released free to the public once it's good enough. No accounts, no ads, no supplement sales.
 
 **What changed in v0.4** (`reports/Adjacent features round 2.md`):
@@ -21,6 +21,28 @@ Release plan: a personal tool first, then released free to the public once it's 
 - Starting templates and a precomputed candidate matrix that caches food sets, recomputes amounts on the device, and uses budget bands as a filter (§5.7–5.8; from `reports/Healthy diet pattern templates.md`).
 - Swappable ingest adapters that all produce the same data shape (§3.4).
 - Safety, honesty and accuracy fixes from the persona review (`docs/design/persona-review.md`): §1.5, §2, §5, §6.
+
+**What changed in v0.8: food know-how** (steps 1–2 built, 3–4 proposed; `reports/Conventional food wisdom catalogue.md`). Each item is marked **[v0.8, proposed]** in its section.
+- **Food know-how (§5.15):** Kirby accounts, while building the list, for considerations people usually learn from tradition or research. There are four kinds of rule:
+  - **target correctness** (absorbable calcium, an iron target tied to meat and fish, zinc for phytate, fortified B12 at 51+, folic acid);
+  - **risk limits** (rice arsenic, cadmium, light tuna, deli ham off);
+  - **round-outs** paid for with Balanced headroom;
+  - **explain-only** tips.
+
+  The first two kinds apply in both budget modes. Measured cost: +$0.36 to +$1.65 a week outside pregnancy.
+- **Progressive disclosure (§5.15):** each rule is silent, on tap ("Why it's here", "About your list") or shown, and raised only when it changes what the person should do.
+- **Herbs, spices and aromatics (§5.16):** a seasoning group with no nutrient credit, pantry-aware, bought as a round-out. In the opt-in plant count, each spice counts ¼ plant, at most 2 a week.
+
+**What changed in v0.7: dishes, cuisines and pantry kits** (2026-12, `docs/research/cuisine-preferences.md`). Foundation built: cuisine, dish and pantry data with a build check (`public/data/dishes.v1.json`), four profile fields, and a pure engine module that names the dishes a basket makes, finds near misses, builds the one-time pantry kit and estimates its sodium (§5.14). Cuisine is a culinary preference, never nationality. Dish patterns are allowed; scheduling is not (§1.2). Onboarding, UI and the optimizer lean build on it.
+
+**What changed in v0.6: mobile first** (2026-12). Each item is marked **[v0.6]** in its section.
+- **Built:**
+  - **Four tabs that follow the week** (§2.4): Week · List · Kitchen · Foods, in a bar at the bottom. The report's Groceries and Nutrients tabs are gone: the groceries are the List tab, and nutrients, notes ("Heads up"), trade-offs and Adjust open as sheets from the Week dashboard.
+  - **Shopping list with a cart** and **Kitchen** (eat-first timeline, once-opened times, freezing), driven by a device-only trip state (§2.4).
+  - **Package icons** on every food line: one of six kinds (bag, can, container, frozen, whole, by weight) with the size and a count.
+  - **Barcode scanning** (§2.5): the camera or a typed number, a lookup on Open Food Facts, the real package size as a custom entry, and a typed, optional price.
+  - **Installable PWA** (§2.6): PNG and maskable icons, shortcuts, an install card in Settings, and the whole app (solver and barcode reader included) cached for offline use.
+  - **Prices moved into Settings**; banned and locked foods are filters in Foods.
 
 **What changed in v0.5: consolidation around nutrition per dollar** (2026-11-28 review). Each item is marked **[v0.5]** in its section.
 - **Built:**
@@ -37,17 +59,6 @@ Release plan: a personal tool first, then released free to the public once it's 
   - Range bands (§3.1).
 - **Competitive context:** retailer AI cart builders (Kroger, Jul 2026; Instacart "Clementine", Sep 2026; Walmart Sparky) turn a budget prompt into one store's cart. None enforces nutrient targets, and reports link them to bigger baskets. Closest indie peers are Optimised Eats, CostBite and MealZo (Kroger API prices). Snippet-level evidence only.
 
-**What changed in v0.6 (proposed): food know-how** (`reports/Conventional food wisdom catalogue.md`). Each item is marked **[v0.6, proposed]** in its section.
-- **Food know-how (§5.14):** Kirby accounts, while building the list, for considerations people usually learn from tradition or research. There are four kinds of rule:
-  - **target correctness** (absorbable calcium, an iron target tied to meat and fish, zinc for phytate, fortified B12 at 51+, folic acid);
-  - **risk limits** (rice arsenic, cadmium, light tuna, deli ham off);
-  - **round-outs** paid for with Balanced headroom;
-  - **explain-only** tips.
-
-  The first two kinds apply in both budget modes. Measured cost: +$0.36 to +$1.65 a week outside pregnancy.
-- **Progressive disclosure (§5.14):** each rule is silent, on tap ("Why it's here", "About your list") or shown, and raised only when it changes what the person should do.
-- **Herbs, spices and aromatics (§5.15):** a seasoning group with no nutrient credit, pantry-aware, bought as a round-out. In the opt-in plant count, each spice counts ¼ plant, at most 2 a week.
-
 Related docs:
 - `docs/design/ui-audit.md`: the visual vocabulary.
 - `docs/design/persona-review.md`: who Kirby serves.
@@ -63,7 +74,7 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 ### 1.2 The core promise
 **"Tell us what you want → here's how you get that, and here's what to watch out for."**
 
-**Positioning:** Kirby organizes everything around the **weekly grocery basket**, which no other product does. Meal planners organize around recipes, trackers around food logs, test-based apps around biology, and price tools around stores. Kirby works *alongside* macro coaches and trackers ("set your targets there, buy your week here"). It is not a recipe app, so app copy never uses the phrase "meal plan".
+**Positioning:** Kirby organizes everything around the **weekly grocery basket**, which no other product does. Meal planners organize around recipes, trackers around food logs, test-based apps around biology, and price tools around stores. Kirby works *alongside* macro coaches and trackers ("set your targets there, buy your week here"). It is not a recipe app or a meal planner, so app copy never uses the phrase "meal plan" and never assigns food to days or meals. **[v0.7]** Naming the everyday *dishes* a week's groceries can make ("These groceries make: tacos, chili, dal") is allowed: a dish is a name plus ingredient roles, with no recipe text and no schedule (§5.14).
 
 1. A short **stepper** collects goals, preferences, restrictions and budget.
 2. A cost-aware **optimizer** builds a weekly **blueprint**: foods, amounts and cost. It starts from a precomputed healthy basket (§5.7–5.8) and adjusts it to the user.
@@ -95,7 +106,7 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 
 **[v0.5]** Parked, with no date: the meal-by-meal view, the household multiplier, "More filling", sensitive mode and health-outcome packs. Each one widens the product away from nutrition per dollar and brings new claims or safety surface. The v1.5 supplement database and kitchen filter stay, because both change what the cheapest adequate basket is.
 
-**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI, adaptive TDEE, brand recommendations, barcode scanning, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
+**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI, adaptive TDEE, brand recommendations, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
 
 ### 1.5 Audience (from the persona review)
 - **Best fit for v1:** budget-minded single adults who cook. That covers lifters, vegans and vegetarians, and pregnant or nursing users, whose cited safety guidance is the strongest differentiator. Older adults fit once the plain path is polished.
@@ -116,7 +127,7 @@ Every step has defaults, so the user can skip ahead. Each step should fit on one
 | 1 | **About you** | Age, sex (for reference values), height, weight, activity level, pregnant / breastfeeding / neither (+ trimester); "Could you become pregnant?" (asked only for females 18–50, optional); **"Do you manage a health condition with diet or medication?"**; **"Who are you shopping for?"** Just me / Me and others → add people (§5.10) | Under 18 → **stop screen**: "Kirby is built for adults. For younger people, a pediatrician or registered dietitian is the right guide." No plan is made. Condition = yes → **scope mode** (below). Life stage changes targets and turns on safety alerts |
 | 2 | **Your goal** | Lose / maintain / gain; training type (none, endurance, strength, mixed); endurance or mixed → weekly training hours | **"Lose fat" is hidden when pregnant or breastfeeding.** Shows calculated calories and protein (§5.1); "Edit targets" lets users paste kcal and protein from a coach app |
 | 3 | **How you eat** | Protein level (Standard / Active / High / Very high, each mapped to g/kg and shown in g/kg and g/lb), **or a fixed grams-per-day target**; macro preset (Higher carb / Balanced / Lower carb / Low carb) with a carb/fat slider (live chart in the style of Renaissance Periodization); **eating pattern**: omnivore / pescatarian / vegetarian / vegan | The remaining calories are split between carbs and fat. The field is called "eating pattern" because MacroFactor uses "diet style" for the macro split |
-| 4 | **Your foods** | The 9 major US allergens; foods or food groups to exclude; **foods you like**, each with a lock (lock = always include, unlocked = gently preferred); **"I already take…"**: B12, vitamin D, prenatal, calcium, fish oil, multivitamin, iron | Typeahead search over the food set |
+| 4 | **Your foods** | **[v0.7]** First, **"What do you like to cook and eat?"**: multi-select two-line chips (label + example dishes) for the 11 cuisines in chip order, plus **Anything** (default, exclusive: a cuisine unpresses it, Anything or unpressing the last cuisine clears the picks), saved as `cuisines` (§5.14). A culinary preference, never nationality or heritage; no limit on picks; Skip keeps Anything. Then the 9 major US allergens; foods or food groups to exclude; **foods you like**, each with a lock (lock = always include, unlocked = gently preferred); **"I already take…"**: B12, vitamin D, prenatal, calcium, fish oil, multivitamin, iron | Typeahead search over the food set |
 | 5 | **Budget** | A weekly budget band (chips: under $40 · $40–60 · $60–80 · $80–110 · $110+) or an exact amount. **[v0.5]** There is no period choice: plans are weekly. **"How to spend": "Balanced basket" (default) or "Cheapest week"**. This replaces the priority ranking, and nutrition always comes before cost. **"Aim for 30 different plants a week"** is an opt-in checkbox; **"How often do you shop?"** Once a week / Twice a week (mid-week top-up for fresh food); **"Do you have a freezer?"** Yes / No (§5.9) | Uses national average prices; the user is told they can add their own later |
 
 **Scope mode** (the Step 1 condition question = yes):
@@ -127,6 +138,8 @@ Every step has defaults, so the user can skip ahead. Each step should fit on one
 **Price entry is left out of the stepper on purpose.** Adding your own prices happens from the report, where its effect on the plan is visible right away.
 
 ### 2.2 Report: "Here's how you get that"
+> **[v0.6]** The layout below is superseded by §2.4: the same information is now the Week dashboard and its sheets, plus the List tab. The content rules here still apply.
+
 The report shows information as visuals first, with text second. It uses the visual vocabulary in `docs/design/ui-audit.md` §2: meter rings, range bars, limit markers, severity markers, evidence pips, price-source dots and food-group icons. Every chart has a text equivalent and opens its rule and source when tapped. The layout has a fixed top area and two tabs:
 
 1. **At a glance (top)**
@@ -193,7 +206,40 @@ The report shows information as visuals first, with text second. It uses the vis
   - ranked swaps showing the change in cost.
 - **Food library:** browse the food set; see each food's nutrient profile, ranges and caps; set it to prefer, exclude or always include.
   - **"Why isn't this in my week?"** names the binding reason, e.g. "Kept under 25% of your cost for variety", "Not allowed by your eating pattern", or "Cheaper foods cover the same nutrients". It offers an action where one exists ("Allow more · +$0.00").
-- **Settings:** export/import (JSON file), units (imperial by default, metric optional), reset, about and disclaimer.
+- **Settings:** your prices (price-these-first, price a whole store, my prices, scan a package), your answers (redo the setup, **[v0.7]** "What you like to cook": the Step 4 cuisine chips in a sheet, each tap saved and re-solved; locked and banned foods), install, export/import (JSON file), units (imperial by default, metric optional), reset, about and disclaimer.
+
+### 2.4 Navigation and the week's lifecycle **[v0.6]**
+The app is a shell with four tabs in the order a week happens. The tabs stay mounted, so each keeps its scroll position and search text. Everything else (food detail, prices, Settings, scanning) opens as a page over the tabs, and Back returns to the tab it came from.
+
+| Tab | Route | What it's for |
+|---|---|---|
+| **Week** | `#/report` | A dashboard that fits one screen: the next thing to do, cost against budget, targets met, plants and notes. Details open as sheets. |
+| **List** | `#/list` | The shopping list by aisle group, with a checkbox per line, cart progress pinned at the top, and Scan / Done shopping at the bottom. |
+| **Kitchen** | `#/kitchen` | After the trip: what to eat first (a 7-day timeline counted from the shopping day), canned foods once opened, and what freezes. |
+| **Foods** | `#/foods` | The food library, with filters for In my week, Locked, Banned, Scanned, Best value (protein per dollar) and Excluded. |
+
+**Trip state** (`src/store/trip.ts`) lives on the device only: it isn't an input to the plan and isn't in backups. Checking items off starts a trip. **Done shopping** records the day and what was bought, applies any prices typed during the trip (one re-solve, not one per scan), and hands over to Kitchen. **Start a new list** clears the cart and keeps scans and remembered barcodes.
+
+Kitchen shows keeping times from the food data (USDA FoodKeeper, shortest time) and nothing it can't source: there are no preservation tips beyond freezing.
+
+**Dish screens [v0.7]** (`src/app/Dishes.tsx`, view helpers in `src/app/dishes.ts`; all hidden when `dishes.v1.json` didn't load):
+- **Week:** a "Dishes" card ("5 dishes you can make" and the first three names) opens the **Dishes you can make** sheet: up to `MAX_DISHES_SHOWN` complete dishes, each with its cuisine, its roles mapped to the basket's foods, and the pantry items it needs (owned ones ticked); **Hide** writes `hiddenDishIds` and re-solves. **One food away** groups near misses by the food that completes them ("Add onions (~$0.17/week) to also make: …", at most 3); **Add** locks the food, exactly like Lock in Food detail, and re-solves (Undo takes it back). Sides and snacks are listed on one line and never counted. Anything users see every cuisine. Copy: "Dishes these groceries can make"; no recipe text, no days.
+- **Food detail:** "Goes into: …" (up to 5), the week's complete dishes first.
+- **Kitchen:** under each eat-first row, "Use in: …" (up to 2 dishes). No day is given to a dish.
+- **List:** a **Pantry kit · one-time** section after the groceries, collapsed by default: each item with package, price range marked "est.", a "High sodium" marker, optional and label-check notes, and an "I have this" checkbox writing `pantryOwned` (no re-solve, no undo step). It shows the one-time cost of what isn't owned and is never in the weekly total or cart progress. The shared list carries the unowned items under "PANTRY KIT (ONE-TIME, NOT IN THE WEEKLY TOTAL)".
+- **Nutrients sheet:** with the sodium row, "≈ X mg/day from your pantry kit (estimated)" when a reserve applies: only when cuisines are picked, over the picked cuisines' eligible dishes, capped at half the limit (`pantryReserveFor`, mirroring the optimizer).
+
+### 2.5 Scanning a package **[v0.6]**
+Scanning records a real package for reference; it doesn't add foods to the solver's set.
+1. **Read the barcode** with the browser's `BarcodeDetector` where it exists, otherwise a self-hosted ZXing build loaded on demand (`src/scan/`). Typing the number is always offered, and is the fallback when there's no camera or permission.
+2. **Look it up** on Open Food Facts. **Only the barcode number leaves the device:** a plain GET with no cookies, no referrer and no custom headers. Settings says so. If the lookup fails or the product isn't listed, the user says what it is.
+3. **Match it** to a Kirby food (suggested from the product's name and categories, remembered per barcode), or keep it as a new item that is reference-only.
+4. **Confirm the details:** the package size as printed (a custom entry: number plus oz, lb, g or count), how many, and the shelf price, which is typed and optional. Kirby doesn't fetch prices.
+
+A scan with a matched food, a weight and a price becomes one of the user's prices with its own package weight (`UserPriceSource.grams`), so "28 oz for $3.98" is priced per gram correctly even though the food's preset unit is a 16-oz jar. Scanned items appear under Foods → Scanned.
+
+### 2.6 Installable and offline **[v0.6]**
+Kirby is a PWA (`vite-plugin-pwa`, Workbox `generateSW`, auto-update). The manifest has 192 and 512 px PNG icons, a maskable icon, an Apple touch icon, portrait orientation and shortcuts to the list and the scanner. The service worker precaches the app shell, the food data, the solver and the barcode reader, so after one visit everything except the barcode lookup works with no network. Settings has an install card: a button where the browser offers one, and the Share → Add to Home Screen steps on iOS.
 
 ---
 
@@ -573,6 +619,13 @@ All targets are calculated per day and multiplied by the number of weeks × 7 fo
 3. **Template:** minimize the template deviation penalty, subject to cost ≤ min(B, `C_min`·(1 + τ)), with τ = 5% by default. The template never spends budget slack the user didn't ask for.
 4. **Preferences:** liked foods, and a slight penalty on very large amounts.
 
+**Stage sequence as built [v0.7]** (`stagesFor` in `src/engine/optimize.ts`; a stage with no terms is skipped):
+1. `feasibility` (elastic rules), then `all_targets` / `balanced` in the trade-off modes.
+2. The user's ranking: `protein`, `micros`, then `diversity` after the last adequacy stage; `cost` and `trip` where "Staying under budget" is ranked (at the end when it isn't); `variety` (plants) where ranked.
+3. `pantry_sodium` (§5.14, only with cuisines picked): right after the last nutrition stage, before cost wherever the ranking allows.
+4. Right after the last nutrition, cost or trip stage (so before a lower-ranked plant-variety stage), in this order: `forms` (§5.12), `variation` ("Change it up", §5.11), `dishes` (§5.14, only with cuisines picked), `shuffle` (§5.11b).
+5. `template`, then `preferences`.
+
 The template term is a **tie-breaker below the user's priorities**. Diet-quality scores (HEI, MEDAS) are never in the objective: they are validation gates (§5.7).
 
 **Price per food:** the cheapest `available` user price source, otherwise the default. It is converted to dollars per gram of edible food using the purchase unit's grams and `refusePct`. **Checkout cost** rounds each item up to whole purchase packages. The difference is reported as carryover.
@@ -821,6 +874,14 @@ A one-tap fresh variation for repetition fatigue:
 - **State:** the avoid list is saved with the plan (`variation`, plus `basis`, the foods of the plan it moved away from). Pressing again avoids the current plan and that basis only, so the list never grows beyond two plans. Changing the profile keeps the variation. "Back to my usual plan" clears it.
 - **Diff card:** "9 new foods · 6 kept · +$2.10/week · 24/24 targets". Undo restores the previous plan.
 
+### 5.11b Seeded variety
+Without this, the same profile always gave the same basket, because every stage's tie-break was fixed.
+- **Seed:** the store keeps a random 32-bit `seed`, saved on this device (not exported) and part of the plan-cache key. A new or cleared profile, an import and the first load of an older save get a fresh one. Editing the profile keeps it, so the list doesn't reshuffle on every tweak. Reloading gives the same plan.
+- **Stage:** `PlanRequest.seed` adds a **shuffle** stage after nutrition, diversity, cost, trip, forms and "Change it up" are locked. It minimizes Σ (u_f − 0.5) · y_f, with u_f drawn per (seed, food id). Locked and liked foods are exempt. It can only choose among baskets those stages already found equal, so targets, budget, locks and avoided forms hold.
+- **Band:** the existing cost tolerance (25% over the minimum on "Balanced basket"). "Cheapest week" keeps its 2% lock, so it varies little by design.
+- **Matrix:** a seeded plan skips the cached food set, like "Change it up", so it solves from the full list.
+- **Tests:** unseeded requests (matrix builds, tests) stay exact.
+
 **Unit prices (food detail):** $ per 100 g edible, plus $ per 10 g protein for protein foods (≥ 10 g protein per 100 kcal), or $ per 5 g fiber for foods with ≥ 3 g fiber per 100 g.
 
 ### 5.12 Food forms: fresh, frozen, canned, dried
@@ -867,7 +928,54 @@ Kirby used to mark a supplemented nutrient "covered" and stop counting it, becau
 - **Algae or fish oil** makes EPA+DHA a counted target even for plant-based patterns.
 - **Households:** doses add up, and each person's food share stays under (their UL − their dose).
 
-### 5.14 Food know-how: what Kirby takes care of [v0.6: steps 1–2 built, 3–4 proposed]
+### 5.14 Dishes, cuisines and pantry kits **[v0.7]**
+Design source: `docs/research/cuisine-preferences.md` (taxonomy §3, kits §5, dishes §6, shapes §8). This section is what is built.
+
+**Rules that don't change:** cuisine is asked as a culinary preference ("What do you like to cook and eat?"), never nationality, heritage or location, and is never inferred. Multi-select; the default is **Anything**. A dish is a name plus ingredient roles: no recipe text, no quantities shown, never a day or a meal slot. Seasonings and sauces are a one-time **pantry kit**, never optimized and never in the weekly cost or the budget, but their sodium is counted.
+
+**Data** (`data/cuisines.yaml`, `data/dishes.yaml`, `data/pantry.yaml` → `npm run data` → `public/data/dishes.v1.json`, schema `DishesFileZ` in `src/data/schema.ts`):
+- **11 cuisines** (`CUISINE_IDS`, chip order west to east) with a label, a hint, a `kit` and an `optionalKit`. "Anything" is not an id; it carries the **Basics kit**.
+- **107 dishes** (104 dishes, 3 sides/snacks that never count as complete). Each has 2–5 `roles`; a role's `slots` are an AND of ORs over food ids (`onions + @bell-pepper`), optionally `optional`, with `standIn` foods and a `minGPerWeek`. Also `pantry` uses (optional ones, `perServing`), the declared `patterns`, per-pattern `swaps` (replace, add or drop roles; add or remove pantry), `kind`, `origin` subtags, `styleName` / `alwaysStyle`.
+- **63 pantry items** with package, a **price range marked `source: "estimate"`** (not observed; route through §3.2 before relying on it), sodium tier, `sodiumMgPerUse` (approximate: soy sauce, fish sauce, oyster sauce and miso are SR Legacy values *as remembered* with provenance `recalled`, which a `KIRBY_STRICT=1` build reports until verified; seasoned salts and bouillon use typical label ranges; other high/moderate items the tier floor of 300/100 mg per use), `addedSugar`, allergens, `mayContain` (label checks), `patternOk`, pattern `alternatives` and `nameByPattern`.
+- **The build fails** on unknown food, pantry or cuisine ids, duplicate ids, a dish with fewer than 2 or more than 5 roles, a pantry id that is also a food, a stand-in outside its role, or declared patterns its roles (after swaps) can't back up.
+- **At load** (`src/data/load.ts`) the file is optional like the matrix: missing or invalid → `AppData.dishes = null` and no dish layer; dishes naming unknown foods are dropped. `AppData.dishesHash` is its content hash. The PWA precaches it with the other `*.json`.
+
+**Profile** (defaults in `defaultProfile`; older saves and imports get them via `sanitizeProfile`, which drops unknown or repeated ids and reads `"anything"` as `[]`):
+
+| Field | Default | In the plan-cache key? |
+|---|---|---|
+| `cuisines: CuisineId[]` | `[]` = Anything | Yes, when non-empty (with `dishesHash`) |
+| `cuisineLean: "light" \| "moderate" \| "strong"` | `"moderate"` | Yes, when cuisines are picked (meaningless for Anything) |
+| `hiddenDishIds: string[]` | `[]` | Yes, when non-empty (hidden dishes are never rewarded) |
+| `pantryOwned: string[]` | `[]` | **No**: ownership changes the kit cost and dish order only; the sodium reserve doesn't depend on it |
+
+Default values add nothing to the key (`planKeyProfile` in `src/store/store.ts`), so plans cached before v0.7 stay valid. The optimizer applies the pantry sodium reserve and the lean only when cuisines are picked, so for Anything the dish data never affects a solve. If that changes, `dishesHash` should join every key.
+
+**Engine API** (`src/engine/dishes.ts`, pure, tested in `dishes.test.ts`):
+- `eligibleDishes(dishes, profile, foods, { pantry?, allCuisines? })` → `EligibleDish[]`: every required role fillable from `allowedFoods` (pattern, allergens, exclusions, bans, pregnancy, freezer), not hidden, and in a picked cuisine (all for Anything or `allCuisines`). Swaps: the one keyed at or below the user's pattern applies; stricter patterns' swaps are fallbacks when the default roles can't be filled (an omnivore with an egg allergy gets the tofu scramble). Pantry items that don't fit the pattern take their alternative (fish sauce → soy sauce) or drop; allergen items drop.
+- `matchDishes(planItems, dishes, ctx)` → `{ complete, sides, nearMisses }` over all cuisines. A role is filled by a food at ≥ `minGPerWeek`, default `caps.minServingG × 2` per week (one dish = 2 servings, §5.3). Near miss: exactly one required role unfilled, completable by one food; with the cheapest such food (`ctx.prices`, e.g. `priceTable`, else the default price) and how many near misses it unlocks. Display names follow the stand-in rule ("Lo mein-style noodles (with spaghetti)"). Order: picked cuisines first, fewest unowned pantry items, variety across cuisines, more optional roles, chip order. The report shows `MAX_DISHES_SHOWN` (6). Grams are not split between dishes; days are never assigned. It runs after the solve, so it also works for the fixed-set LP.
+- `foodToDishes(foodId, dishes, ctx)`: eligible dishes using a food (food detail, Kitchen "use in").
+- `pantryKit(profile, data)`: the deduplicated kit for the picked cuisines (Basics for Anything), with alternatives, allergen drops, label checks, owned flags and a one-time `cost` range (required, not owned) and `costWithOptional`.
+- `pantrySodiumReserve(matchedDishes, pantry, profile, opts?)`: Σ dishes × 2 servings × uses per serving (default half a typical use: 1 Tbsp soy sauce per 2 servings) × mg per use, over required items of the saltiest 6 dishes, so it doesn't depend on order or ownership; **capped at 50% of the weekly limit** (`opts.sodiumMaxMgPerDay`, else a user override, else 2,300 mg). The optimizer reserves it in the sodium row (see Optimizer below). It also lists added-sugar items; grams are counted only where an item has `addedSugarGPerUse` (none yet: the research doc gives no figures).
+- `cuisineStaples(cuisines, dishes, n)`: the foods the picked cuisines' dishes lean on most (a sole option in a slot scores 1, one of k scores 1/k, optional roles half), for the optimizer's adapted set (§5.8 step 1). Empty for Anything.
+
+**UI built:** the Step 4 chip group (§2.1), Settings → Your answers → "What you like to cook" (§2.3), and the Adjust sheet's **"Lean toward my dishes: Lightly · Moderately · Strongly"** (shown only when cuisines are picked; sets `cuisineLean` and re-solves like the other Adjust controls; no per-stop cost yet). Code: `src/app/Cuisines.tsx`; chip labels and hints come from `dishes.v1.json`, so with no dish data the question is hidden.
+
+**Screens:** the dish card and sheet, "Goes into", Kitchen "use in", the List's pantry kit and the Nutrients sodium line are in §2.4.
+
+**Optimizer** (`src/engine/cuisine.ts`, `optimize.ts`, `planner.ts`; tests in `cuisine.test.ts`). Research doc §8.2, as built. **Anything (`cuisines: []`) adds nothing**: no columns, rows or stages, so those plans are byte-identical to v0.6 (tested), and `dishesHash` stays out of their cache key. With cuisines picked and `PlanRequest.dishes` given (the worker passes `AppData.dishes`):
+- **Model** (`cuisineModel`): the eligible dishes of the picked cuisines (`eligibleDishes`: pattern with swaps, allergens, exclusions, not hidden; `kind: "dish"` only), at most 40, fewest required ingredients first; the foods in any of their roles; the pantry sodium reserve.
+- **Food-level lean (every stop):** −0.25 on `y_f` for each of those foods (the form-preference scale).
+- **Dish completion (Moderately, Strongly):** a binary `z_d` per dish, with `z_d ≤ Σ_{f ∈ slot} y_f` for every slot of every required role (optional roles get nothing). `y_f = 1` already forces `x_f ≥ minServingG × 2 / 7`, which is exactly the matcher's default role minimum, so a dish the model counts is one `matchDishes` counts. A role with a larger `minGPerWeek` gets its own indicator `u ≤ y_f`, `x_f ≥ minGPerWeek/7 · u`; a food whose shelf-life or cap bound can't reach the minimum can't fill the role. Reward −3 per dish (Moderately) or −6 (Strongly). **Strongly** adds `Σ z_d + s ≥ 2`, `0 ≤ s ≤ 2`, with +6 per unit of `s`.
+- **`dishes` stage:** minimizes (week's cost − rewards), with rewards in dollars a week, so each stop says how much of the cost band a dish may use (light < moderate < strong). Only the rewards are locked afterwards (`Stage.lockTerms`), so the template and preference stages keep the band's money. It sits after `forms` and `variation` and before `shuffle`: "Change it up" is an explicit request about this one plan, the cuisine lean a standing preference, and the shuffle only a random pick among baskets the real stages found equal, so dishes outrank it. Everything above stays locked as before: nutrition, diversity, cost (within the §5.2 band, never over the budget), trip, forms.
+- **Completion dive:** finishing a dish usually means adding 2–3 foods at once under all those locks, which the MIP heuristics rarely find in a refinement stage's time. Before the stage runs, up to 6 of the closest incomplete dishes are tried in turn as small MIPs: force `z_d = 1`, allow only the current basket plus that dish's foods (≤ ⅓ of the per-stage time each; node-capped in work-limited mode). A try that lowers the stage objective is kept and its dish stays forced for the next tries; all bounds are then restored and the stage runs over every food from the best basket found.
+- **Fixed-set LP** (the quick matrix result) has no `y`, so no lean: the report's dish list comes from `matchDishes` after the solve either way.
+- **Matrix (§5.8 step 1):** cuisine is not a matrix axis. `adaptSet` adds `cuisineStaples` of the picked cuisines (10 per cuisine, at most 24, hidden dishes left out, allowed foods only), like locked foods; the refine step's neighbourhood includes them and their substitutes, and falls back to the full list as before.
+- **Pantry sodium reserve** (research §5.3): `pantrySodiumReserve` over the eligible dishes (every eligible dish of the picked cuisines, exactly the inputs the Nutrients sheet uses — `pantryReserveFor` — so the saltiest 6 at 2 servings each), against the profile's sodium max, capped at 50% of the limit. The sodium row becomes `Σ a_sodium·x_f − g ≤ max − reserve` with `0 ≤ g ≤ reserve`, so the limit itself stays hard. A `pantry_sodium` stage minimizes `g` right after the nutrition stages (before cost when the ranking allows): the reservation never costs a nutrient target and never makes a plan infeasible. It is estimated before the solve from eligible dishes, not the plan's matched dishes, so the quick and refined results agree; that makes it conservative. `Blueprint.totals.pantrySodiumMgPerDay` and `Blueprint.pantrySodium = { mgPerDay, mgPerWeek, estimatedMgPerWeek, capped, dishIds }` for the Nutrients tab ("≈ X mg/day from your pantry kit (estimated)"); coverage rows still count food only.
+
+**Not built yet:** the cost of each lean stop in Adjust (Moderately can use most of the 25% cost band), household scaling of the reserve, and added-sugar grams for pantry items.
+
+### 5.15 Food know-how: what Kirby takes care of [v0.8: steps 1–2 built, 3–4 proposed]
 Most people shop without thinking about how much calcium spinach really gives, arsenic in rice, or whether a vegan week has enough lysine. Tradition and cooking habit cover some of this, and research covers the rest. **Kirby takes the opinionated position:** it accounts for these considerations while building the list within the budget, so the user doesn't need to know them in advance. It explains them only when that helps.
 
 Source: `reports/Conventional food wisdom catalogue.md`, which covers the evidence, grades and the measured cost of each rule. It builds on `reports/Food pairings and preparation tips.md` (`data/food-pairings.json`).
@@ -915,7 +1023,7 @@ The 1.8× iron factor for vegetarians and vegans (§5.1) already allows for poor
 | **Canned light tuna** | Per-food weekly cap for every adult; the life-stage seafood cap (§5.2) still applies | 340 g/week |
 | **Red and processed meat** | Existing row (§5.2, `optimize.ts`): 350 g/week, stricter than WCRF's 350–500 g cooked | Unchanged |
 | **Deli ham** | Not offered unless the user likes or locks it; then the red meat row still applies | Off by default |
-| **Dried spices** *(if added, §5.15)* | No nutrient credit (so the optimizer never picks a spice for its iron or manganese); 2–3 g/day each; cinnamon ≤ ½ tsp/day when eaten daily (cassia coumarin, EFSA TDI) | As stated |
+| **Dried spices** *(if added, §5.16)* | No nutrient credit (so the optimizer never picks a spice for its iron or manganese); 2–3 g/day each; cinnamon ≤ ½ tsp/day when eaten daily (cassia coumarin, EFSA TDI) | As stated |
 
 Limits on food amounts are **enforced** caps: an alert about one is info, never a warning (§6.1).
 
@@ -925,7 +1033,7 @@ Balanced may spend up to 25% above the cheapest week (§5.2). Today that headroo
 2. **Fuller vegetables and fruit:** toward the template amount, not half of it.
 3. **Nuts other than sunflower seeds** (cadmium).
 4. **Unsalted forms** where the food set has them.
-5. **Seasoning kit** (§5.15).
+5. **Seasoning kit** (§5.16).
 
 Each round-out food carries its reason. In Cheapest week, the report lists the round-outs it skipped and what each costs ("What the cheapest week leaves out").
 
@@ -992,9 +1100,9 @@ Most of this stays out of sight: Kirby applies it while building the list. Every
    - **Citations** (verified): `nasem-appj-b12-older`, `nasem-appj-folic-acid`, `fda-arsenic-food`.
    - **Deferred:** `spice.cinnamon.child` waits for the spice group (step 4).
 3. **Round-out stage** and "What the cheapest week leaves out".
-4. **Phase 2:** amino acids and ALA (ingest), then the herbs and spices food group (§5.15).
+4. **Phase 2:** amino acids and ALA (ingest), then the herbs and spices food group (§5.16).
 
-### 5.15 Herbs, spices and aromatics [v0.6, proposed]
+### 5.16 Herbs, spices and aromatics [v0.8, proposed]
 **Why they're added.** Spices and herbs earn their place in a basket because they make low-salt, vegetable- and legume-heavy food taste good. Grades:
 - **B:** they raise liking and choice of vegetables.
 - **B, one small coached trial:** the SPICE program cut sodium by about 950 mg/day.
@@ -1008,7 +1116,7 @@ The reason is **not** a health effect of the spice itself:
 Today the set has no dried herbs or spices. Garlic and onions are in only 3 of 835 precomputed baskets, because at culinary doses they add almost nothing to tracked nutrients.
 
 **Design:**
-- **Food set:** a new `seasoning` group with about 12 items: black pepper, garlic powder, onion powder, cumin, chili powder, paprika, oregano or Italian seasoning, cinnamon, curry powder, ginger, thyme or bay, plus vinegar and lemon or lime. They have **no nutrient credit**, the kind-2 caps in §5.14, and pantry pricing: a first-trip cost, with the weekly share at the amount used.
+- **Food set:** a new `seasoning` group with about 12 items: black pepper, garlic powder, onion powder, cumin, chili powder, paprika, oregano or Italian seasoning, cinnamon, curry powder, ginger, thyme or bay, plus vinegar and lemon or lime. They have **no nutrient credit**, the kind-2 caps in §5.16, and pantry pricing: a first-trip cost, with the weekly share at the amount used.
 - **How they're chosen:**
   - **Pantry question first:** "Which of these do you already have?" (most homes have black pepper, garlic and cinnamon), so owned items cost nothing.
   - **Round-out:** a kit of 2–3 seasonings chosen to match the basket's main foods. Beans and corn tortillas get cumin, chili powder and lime; cabbage and rice get ginger and garlic. These cost about $0.25–0.50 a week once owned, or $15–20 for a first stock.
@@ -1016,7 +1124,7 @@ Today the set has no dried herbs or spices. Garlic and onions are in only 3 of 8
   - **No cuisine input in v0.6.** Matching is per food (a `pairsWith` list).
 - **Garlic and onions** stay vegetables and can also be round-out picks as aromatics.
 - **Plant variety (opt-in, §5.1):** each distinct herb or spice counts ¼ plant, at most 2 plants a week, and the app says this is Kirby's counting rule. The American Gut question behind "30 plants" didn't mention herbs or spices. The ¼-point rule is a UK convention with no published validation.
-- **Disclosure:** on tap ("Cumin: pairs with your black beans; seasoning helps cut salt"). Cinnamon is raised to an alert only under the child condition in §5.14.
+- **Disclosure:** on tap ("Cumin: pairs with your black beans; seasoning helps cut salt"). Cinnamon is raised to an alert only under the child condition in §5.16.
 
 ## 6. Alerts: built-in nutrition knowledge
 
@@ -1201,7 +1309,7 @@ For every profile, assert the selected `seedCellKey` and record repair vs cold t
 - **Release:** a personal tool first, then released free (decided). Revisit how to keep it running (hosting is just a static site, so cost is near zero) and whether to accept donations at public launch.
 - **Demand validation:** before launch, test the positioning with real users (e.g. Reddit communities, a few interviews). The persona review (`docs/design/persona-review.md`) is a projection, not research.
 - Name and branding.
-- **Food know-how defaults (§5.14–5.15), proposed and open to change:**
+- **Food know-how defaults (§5.15–5.16), proposed and open to change:**
   - the iron ramp reaches full credit at 50 g cooked meat, fish or poultry a day, fish counts, and pregnancy and breastfeeding are excluded;
   - rice arsenic budget of 14 µg a week;
   - cadmium handled by per-food caps first;

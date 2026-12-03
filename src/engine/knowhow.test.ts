@@ -1,5 +1,5 @@
 /**
- * Food know-how rules (SPEC §5.14): kind 1 (target correctness) and kind 2 (risk limits).
+ * Food know-how rules (SPEC §5.15): kind 1 (target correctness) and kind 2 (risk limits).
  * Target and coverage checks are pure; plan checks run on the real bundled data.
  */
 import { readFileSync } from "node:fs";

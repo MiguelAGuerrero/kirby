@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillBody, groceryNames, onboard, waitForPlan } from "./helpers";
+import { fillBody, groceryNames, onboard } from "./helpers";
 
 test.describe("onboarding", () => {
   test("welcome shows a sample basket and starts the stepper", async ({ page }) => {
@@ -74,11 +74,12 @@ test.describe("onboarding", () => {
 
   test("finishing builds a week that persists after reload", async ({ page }) => {
     await onboard(page, { budget: 70 });
-    await expect(page.getByRole("img", { name: /targets met/ }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "At a glance" }).getByText(/^(All \d+|\d+ of \d+) targets met$/)).toBeVisible();
     const before = await groceryNames(page);
     expect(before.length).toBeGreaterThanOrEqual(10);
+    // Reloading on the List tab comes back to the List tab.
     await page.reload();
-    await waitForPlan(page);
+    await expect(page).toHaveURL(/#\/list$/);
     expect((await groceryNames(page)).length).toBeGreaterThanOrEqual(10);
   });
 

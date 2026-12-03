@@ -62,6 +62,10 @@ export function defaultProfile(p: Partial<Profile> = {}): Profile {
     plantsGoal: false,
     members: [],
     shopping: { tripsPerWeek: 1, freezer: true },
+    cuisines: [],
+    cuisineLean: "moderate",
+    hiddenDishIds: [],
+    pantryOwned: [],
     ...p,
   };
 }
@@ -209,7 +213,7 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
       t.min = Math.round(t.min * 1.8 * 10) / 10;
       t.ruleIds.push("iron.plant_based_1.8x");
     }
-    // Phytate in plant-based diets lowers zinc absorption (SPEC §5.14).
+    // Phytate in plant-based diets lowers zinc absorption (SPEC §5.15).
     if (r.nutrient === "zinc_mg" && plantBased && !child && t.min !== undefined) {
       t.min = Math.round(t.min * ZINC_PLANT_FACTOR * 10) / 10;
       t.ruleIds.push("zinc.plant_based_1.5x");
@@ -227,7 +231,7 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
     }
     nutrients.push(t);
   }
-  // Folic acid for anyone who is, or could become, pregnant (CDC; SPEC §5.14). A prenatal or multivitamin dose counts.
+  // Folic acid for anyone who is, or could become, pregnant (CDC; SPEC §5.15). A prenatal or multivitamin dose counts.
   if (pregnantLikeOf(p)) {
     let fa = nutrients.find((n) => n.nutrient === "folic_acid_ug");
     if (!fa) nutrients.push((fa = { nutrient: "folic_acid_ug", basis: "guideline", counted: true, bucket: "micros", ruleIds: [] }));
@@ -261,7 +265,7 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
     if (outside > 0 && t.max !== undefined && !t.supplementOverUl) t.max = Math.floor(((t.max - dose) * (kcalBasket / kcalTotal) + dose) * 10) / 10;
     if (t.min !== undefined && t.max !== undefined && t.min > t.max && !t.supplementOverUl) t.min = t.max;
   }
-  // B12 at 51+: at least half from fortified foods or a supplement (SPEC §5.14).
+  // B12 at 51+: at least half from fortified foods or a supplement (SPEC §5.15).
   const b12 = nutrients.find((n) => n.nutrient === "vit_b12_ug");
   const b12Fortified = !child && p.ageYears >= 51 && b12?.min ? Math.round(b12.min * B12_FORTIFIED_SHARE_51 * 100) / 100 : 0;
   // Supplement-only nutrients without a DRI row here (e.g. retinol, folic acid when the data lacks them) still show.
@@ -283,7 +287,7 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
     notes,
     scopeMode,
     weeks: weeksFor(p.budget.period),
-    // Iron: the RDA assumes a mixed diet with meat or fish; with less, absorption is closer to vegetarian (SPEC §5.14).
+    // Iron: the RDA assumes a mixed diet with meat or fish; with less, absorption is closer to vegetarian (SPEC §5.15).
     ...(!plantBased && !child && p.lifeStage === "none" ? { ironRamp: { ...IRON_RAMP } } : {}),
     ...(b12Fortified > 0 ? { b12FortifiedMin: b12Fortified } : {}),
   };

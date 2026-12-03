@@ -19,7 +19,7 @@ export function whyIncluded(foodId: string, bp: Blueprint, foods: Food[]): Share
   const shares: Share[] = [];
   for (const row of bp.coverage) {
     if (!row.target.counted || row.amount <= 0) continue;
-    // Counted the same way as coverage: what's absorbed (SPEC §5.14).
+    // Counted the same way as coverage: what's absorbed (SPEC §5.15).
     const mine = (item.gramsPerDay * f.per100g[row.nutrient] * absorbFactor(f, row.nutrient)) / 100;
     if (mine > 0) shares.push({ nutrient: row.nutrient, share: mine / row.amount });
   }

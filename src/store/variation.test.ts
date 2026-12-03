@@ -55,3 +55,31 @@ describe("plan cache key", () => {
     expect(planKey(p, [], null, "h1")).not.toBe(planKey(p, [], { avoid: [{ foodId: "a", weight: 1 }] }, "h1"));
   });
 });
+
+describe("plan cache key and the dish layer (SPEC §5.14)", () => {
+  const legacy = () => {
+    // A profile saved before the dish layer existed: none of its four fields.
+    const p = defaultProfile() as unknown as Record<string, unknown>;
+    for (const k of ["cuisines", "cuisineLean", "hiddenDishIds", "pantryOwned"]) delete p[k];
+    return p as unknown as ReturnType<typeof defaultProfile>;
+  };
+  it("keeps older saves' keys: default dish fields add nothing", () => {
+    expect(planKey(defaultProfile(), [], null, "h1", 7, "d1")).toBe(planKey(legacy(), [], null, "h1", 7, null));
+    expect(planKey(defaultProfile({ cuisineLean: "strong" }), [], null, "h1")).toBe(planKey(defaultProfile(), [], null, "h1")); // no lean for Anything
+  });
+  it("ignores pantry ownership, which never changes the solve", () => {
+    expect(planKey(defaultProfile({ pantryOwned: ["soy-sauce"] }), [], null, "h1")).toBe(planKey(defaultProfile(), [], null, "h1"));
+    const it2 = defaultProfile({ cuisines: ["italian"] });
+    expect(planKey({ ...it2, pantryOwned: ["bouillon"] }, [], null, "h1", null, "d1")).toBe(planKey(it2, [], null, "h1", null, "d1"));
+  });
+  it("changes with cuisines, their lean, hidden dishes and the dish data they use", () => {
+    const base = planKey(defaultProfile(), [], null, "h1", null, "d1");
+    const it2 = defaultProfile({ cuisines: ["italian", "chinese"] });
+    expect(planKey(it2, [], null, "h1", null, "d1")).not.toBe(base);
+    expect(planKey({ ...it2, cuisines: ["chinese", "italian"] }, [], null, "h1", null, "d1")).toBe(planKey(it2, [], null, "h1", null, "d1")); // order doesn't matter
+    expect(planKey({ ...it2, cuisineLean: "strong" }, [], null, "h1", null, "d1")).not.toBe(planKey(it2, [], null, "h1", null, "d1"));
+    expect(planKey(it2, [], null, "h1", null, "d2")).not.toBe(planKey(it2, [], null, "h1", null, "d1"));
+    expect(planKey(defaultProfile({ hiddenDishIds: ["mx-tacos"] }), [], null, "h1", null, "d1")).not.toBe(base);
+    expect(planKey(defaultProfile(), [], null, "h1", null, "d2")).toBe(base); // Anything with nothing hidden doesn't use dish data
+  });
+});

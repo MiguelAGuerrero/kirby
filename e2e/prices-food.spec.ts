@@ -1,11 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { groceryNames, onboard, waitForPlan } from "./helpers";
+import { groceries, groceryNames, onboard, openTab } from "./helpers";
 
 test.describe("prices and foods", () => {
   test("adding a price validates input and updates the plan", async ({ page }) => {
     await onboard(page, { budget: 70 });
-    await page.getByRole("link", { name: /^(My )?prices$/i }).click();
+    // Prices live in Settings.
+    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: /^My prices/ }).click();
     await page.getByRole("button", { name: "Add a price" }).click();
     const sheet = page.getByRole("dialog", { name: "Add a price" });
     // The sheet focuses its first field, not "Done".
@@ -26,13 +28,13 @@ test.describe("prices and foods", () => {
     // Deterministic plan check: lock oats so it stays in the week, price it from its page, and look for the dot.
     await page.goto("/#/food/oats-rolled");
     await page.getByRole("button", { name: "Lock", exact: true }).click();
-    await page.getByRole("link", { name: "Add your price" }).click();
+    await page.getByRole("button", { name: "Add your price" }).click();
     const sheet2 = page.getByRole("dialog", { name: "Add a price" });
     await sheet2.getByLabel("Price", { exact: true }).fill("1.10");
     await sheet2.getByRole("button", { name: "Save and update my week" }).click();
-    await page.getByRole("link", { name: "Back to your week" }).click();
-    await waitForPlan(page);
-    await expect(page.getByRole("img", { name: "your price" }).first()).toBeVisible();
+    await page.getByRole("link", { name: "Back", exact: true }).click();
+    await openTab(page, "List");
+    await expect(groceries(page).getByRole("img", { name: "your price" }).first()).toBeVisible({ timeout: 60_000 });
   });
 
   test("prices: searchable picker, high-price warning, edit with a sale, badges and focus after remove", async ({ page }) => {
@@ -78,7 +80,7 @@ test.describe("prices and foods", () => {
     await page.goto("/#/food/lentils-dry");
     await expect(page.getByText(/USDA ERS 2023 US average, in [A-Z][a-z]{2} \d{4} dollars/)).toBeVisible();
     await expect(page.getByText(/per 100 g edible · \$[\d.]+\/lb edible · \$[\d.]+ per 10 g protein/)).toBeVisible();
-    await page.getByRole("link", { name: "Add your price" }).click();
+    await page.getByRole("button", { name: "Add your price" }).click();
     const sheet = page.getByRole("dialog", { name: "Add a price" });
     await expect(sheet.getByLabel("Food", { exact: true })).toHaveValue("lentils-dry");
     await sheet.getByLabel("Price", { exact: true }).fill("1.29");
@@ -101,22 +103,21 @@ test.describe("prices and foods", () => {
     expect(errors).toEqual([]);
   });
 
-  test("food detail explains, locks and bans; Settings lists bans and unbans", async ({ page }) => {
+  test("food detail explains, locks and bans; Foods lists bans and unbans", async ({ page }) => {
     await onboard(page, { budget: 70 });
     const first = (await groceryNames(page))[0]!;
-    await page.getByRole("tabpanel", { name: "Groceries" }).locator("a.list-row").first().click();
+    await groceries(page).getByRole("link", { name: first }).first().click();
     await expect(page.getByRole("heading", { name: first })).toBeVisible();
     await expect(page.getByRole("region", { name: "Why it's here" })).toBeVisible();
     await page.getByRole("button", { name: "Lock" }).click();
     await expect(page.getByRole("button", { name: "Locked" })).toBeVisible();
     await page.getByRole("button", { name: "Ban" }).click();
-    await waitForPlan(page);
-    expect(await groceryNames(page)).not.toContain(first);
-    await page.goto("/#/settings");
-    const list = page.getByRole("region", { name: "Foods you've banned or locked" });
-    await expect(list).toContainText(first);
-    await list.getByRole("button", { name: `Unban ${first}` }).click();
-    await expect(list).not.toContainText(first);
+    // Banning goes back to the list, which re-plans without the food.
+    await expect.poll(() => groceryNames(page), { timeout: 60_000 }).not.toContain(first);
+    await openTab(page, "Foods");
+    await page.getByRole("group", { name: "Filter foods" }).getByRole("button", { name: "Banned · 1" }).click();
+    await page.getByRole("button", { name: `Unban ${first}` }).click();
+    await expect(page.getByRole("group", { name: "Filter foods" }).getByRole("button", { name: "Banned · 0" })).toBeVisible();
   });
 
   test("food detail for an excluded food says why and can't be locked", async ({ page }) => {
@@ -128,7 +129,7 @@ test.describe("prices and foods", () => {
 
   test("food library: links, filters, exclusion reasons, synonyms and empty search", async ({ page }) => {
     await onboard(page, { pattern: "Vegan", budget: 60 });
-    await page.getByRole("link", { name: "Foods" }).click();
+    await openTab(page, "Foods");
     const search = page.getByLabel("Search foods");
     await search.fill("egg");
     await expect(page.getByRole("link", { name: "Eggs, large" })).toBeVisible();

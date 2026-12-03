@@ -1,4 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Pack } from "../components/Pack";
+import { packFor, packLabel } from "./pack";
+import { PriceSheet } from "./Prices";
+import { ScanIcon } from "./Shell";
 import { EvidencePips, Icon, PriceDot } from "../components/visuals";
 import { whyIncluded } from "../engine/explain";
 import { knowHowNotes } from "../engine/knowhow";
@@ -8,7 +12,8 @@ import { substitutesMap } from "../engine/matrix";
 import { activePrices } from "../store/persist";
 import { useKirby } from "../store/store";
 import { defaultPriceLabel, exclusionReason, money, shortName, swapBasis, swapDelta, unitPrices } from "./format";
-import { go } from "./router";
+import { backHref, goBack } from "./router";
+import { GoesInto } from "./Dishes";
 
 export function FoodDetail({ foodId }: { foodId: string }) {
   const s = useKirby();
@@ -17,9 +22,10 @@ export function FoodDetail({ foodId }: { foodId: string }) {
   const bp = s.blueprint;
   const p = s.profile;
   const item = bp?.items.find((i) => i.foodId === foodId);
+  const [pricing, setPricing] = useState(false);
   const live = useMemo(() => activePrices(s.userPrices), [s.userPrices]);
   const prices = useMemo(() => priceTable(data.foods, live), [data.foods, live]);
-  if (!f || !p) return <div className="screen"><a href="#/report" className="btn btn-ghost">Back to your week</a><p>Food not found.</p></div>;
+  if (!f || !p) return <div className="screen"><a href={backHref()} className="btn btn-ghost">Back</a><p>Food not found.</p></div>;
 
   const reasons = bp ? whyIncluded(foodId, bp, data.foods) : [];
   const locked = p.likedFoods.some((l) => l.foodId === foodId && l.locked);
@@ -30,7 +36,7 @@ export function FoodDetail({ foodId }: { foodId: string }) {
   const banned = excluded?.kind === "banned";
   const mine = live.filter((u) => u.foodId === foodId && u.available);
   const used = mine.find((u) => u.id === pr.sourceId);
-  const unitOf = (grams: number) => f.purchaseUnits.find((u) => u.grams === grams)?.label ?? "unit";
+  const unitOf = (grams: number) => f.purchaseUnits.find((u) => u.grams === grams)?.label ?? pr.label ?? "unit";
   const priceLine = used
     ? `${mine.length > 1 ? `Cheapest of your ${mine.length} prices` : "Your price"}${used.storeLabel ? `: ${used.storeLabel},` : ":"} ${money(pr.packagePrice)} per ${unitOf(pr.packageGrams)}`
     : `${money(pr.packagePrice)} per ${unitOf(pr.packageGrams)} · ${defaultPriceLabel(f.defaultPrice)}`;
@@ -44,23 +50,24 @@ export function FoodDetail({ foodId }: { foodId: string }) {
   if (f.tags.liver) notes.push({ text: "Kept to small portions (vitamin A)", source: "NIH ODS Vitamin A", grade: "strong" });
   if (f.tags.fortified?.length) notes.push({ text: `Choose a fortified version (${f.tags.fortified.map((n) => NUTRIENT_LABEL[n]).join(", ")})`, source: "How it works: the generic name includes the label attribute that matters" });
   if (f.tags.crossContactCommon?.some((a) => p.allergens.includes(a))) notes.push({ text: "Often processed with your allergens: check the label", source: "FDA FALCPA labeling", grade: "strong" });
-  // Food know-how that shaped this food's place in the week (SPEC §5.14): on tap, only for foods in the week.
+  // Food know-how that shaped this food's place in the week (SPEC §5.15): on tap, only for foods in the week.
   if (item && s.targets) notes.push(...knowHowNotes(f, item.gramsPerDay, s.targets));
 
   const unban = () => s.updateProfile({ bannedFoodIds: p.bannedFoodIds.filter((b) => b !== foodId) });
   const setLocked = (v: boolean) => s.updateProfile({ likedFoods: [...p.likedFoods.filter((l) => l.foodId !== foodId), ...(v ? [{ foodId, locked: true }] : [])] });
   const ban = () => {
     s.updateProfile({ bannedFoodIds: [...new Set([...p.bannedFoodIds, foodId])], likedFoods: p.likedFoods.filter((l) => l.foodId !== foodId) });
-    go("report");
+    goBack();
   };
   const use = (subId: string) => {
     s.updateProfile({ bannedFoodIds: [...new Set([...p.bannedFoodIds, foodId])], likedFoods: [...p.likedFoods.filter((l) => l.foodId !== foodId && l.foodId !== subId), { foodId: subId, locked: true }] });
-    go("report");
+    goBack();
   };
+  const pack = item ? packFor(f, item, pr) : null;
 
   return (
     <div className="screen">
-      <a href="#/report" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back to your week</a>
+      <a href={backHref()} className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back</a>
       <div className="stack">
         <div className="row"><Icon name={f.group} size={28} /><h1 style={{ fontSize: 26 }}>{f.name}</h1></div>
         {item ? <p style={{ fontSize: 15 }}><b>{item.displayQty}</b> {bp!.period === "weekly" ? "a week" : `per ${bp!.period === "biweekly" ? "2 weeks" : "month"}`} · {money(item.cost)} · about {Math.round(item.gramsPerDay)} g a day</p> : <p className="muted">Not in your week right now.</p>}
@@ -70,10 +77,23 @@ export function FoodDetail({ foodId }: { foodId: string }) {
             {excluded.kind === "banned" ? "Unban it to let your week include it again." : excluded.kind === "excluded" ? <>Allow it again in <a href="#/settings">Settings</a>.</> : excluded.kind === "group" ? "Change this in your food preferences." : "Locking can't override this."}
           </p>
         )}
-        {item?.packs?.length ? <p className="small">Buying {item.packs.map((k) => `${k.count} × ${k.label}`).join(" + ")}{bp!.tripsPerWeek === 2 ? " per trip" : ""}</p> : null}
+        {item && pack && (
+          <div className="row panel" style={{ gap: 14, background: "var(--surface)" }}>
+            <Pack info={pack} large />
+            <span className="stack" style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <span className="xsmall muted">Buy</span>
+              <span style={{ fontSize: 16, fontWeight: 600 }}>{item.packs?.length ? `${item.packs.map((k) => `${k.count} × ${k.label}`).join(" + ")}${bp!.tripsPerWeek === 2 ? " per trip" : ""}` : item.buyQty ?? packLabel(pack)}</span>
+            </span>
+          </div>
+        )}
         <p className="small num" style={{ color: "var(--text-2)" }}>{unitPrices(f, pr.perGram)}</p>
+        <GoesInto foodId={foodId} />
         {storageLine(f) && <p className="small muted">{storageLine(f)}</p>}
-        <p className="row small muted" style={{ gap: 6, flexWrap: "wrap" }}><PriceDot mine={pr.source === "user"} /><span>{priceLine}</span> · <a href={`#/prices/${encodeURIComponent(foodId)}`}>Add your price</a></p>
+        <p className="row small muted" style={{ gap: 6, flexWrap: "wrap" }}><PriceDot mine={pr.source === "user"} /><span>{priceLine}</span></p>
+        <div className="grid2">
+          <button type="button" className="btn" onClick={() => setPricing(true)}>Add your price</button>
+          <a href={`#/scan/${encodeURIComponent(foodId)}`} className="btn" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}><ScanIcon size={18} />Scan the package</a>
+        </div>
       </div>
 
       {reasons.length > 0 && (
@@ -118,6 +138,7 @@ export function FoodDetail({ foodId }: { foodId: string }) {
           <span className="xsmall muted">Cost change for the same {basis.label} as {item ? "your week's" : "a week of"} {shortName(f.name).toLowerCase()}. Kirby re-balances the week after a swap.</span>
         </section>
       )}
+      {pricing && <PriceSheet foodId={foodId} onClose={() => setPricing(false)} />}
     </div>
   );
 }

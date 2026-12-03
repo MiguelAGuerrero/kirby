@@ -59,13 +59,15 @@ export function displayQuantity(f: Food, grams: number): string {
  * What to put in the cart (audit round 3, X3): the same container and the same rounding as checkoutCost, so the list
  * and "First trip ≈ $X" always agree. "1 × 16-oz jar", "2 dozen", "1.25 lb".
  */
-export function purchaseQuantity(f: Food, edibleGrams: number, price: { packageGrams: number; kind: Food["purchaseUnits"][number]["kind"] }): string {
+export function purchaseQuantity(f: Food, edibleGrams: number, price: { packageGrams: number; kind: Food["purchaseUnits"][number]["kind"]; label?: string }): string {
   const grams = edibleGrams / (1 - f.refusePct / 100);
   if (price.kind === "weight") {
     const lb = Math.max(0.25, Math.ceil((grams / price.packageGrams) * 4 - 1e-9) / 4) * (price.packageGrams / G_PER_LB);
     return `${Number.isInteger(lb) ? lb : lb.toFixed(2).replace(/0$/, "")} lb`;
   }
-  const unit = f.purchaseUnits.find((u) => u.kind === price.kind && Math.abs(u.grams - price.packageGrams) < 0.5) ?? f.purchaseUnits[0]!;
+  const preset = f.purchaseUnits.find((u) => u.kind === price.kind && Math.abs(u.grams - price.packageGrams) < 0.5);
+  // A scanned package has its own size, which no preset unit matches: name it by its label ("1 × 28 oz").
+  const unit = preset ?? (price.label ? { label: price.label } : f.purchaseUnits[0]!);
   const n = Math.max(1, Math.ceil(grams / price.packageGrams - 1e-9));
   if (/^\d/.test(unit.label)) return `${n} × ${unit.label}`;
   return SIZE_WORDS.test(unit.label) ? `${n}` : `${n} ${plural(unit.label, n)}`;

@@ -55,4 +55,5 @@ sourceCitations:
   kirby.equivalents: null # DGA quantity-equivalent definitions × FDC portion weights (derived) or curated factors (estimate)
   kirby.curation: null # curated estimates (refuse, caps, added sugar, purchase units); not a citation
   kirby.price-estimate: null
-  kirby.know-how: null # absorption factors and contaminant values from reports/Conventional food wisdom catalogue.md (SPEC §5.14); graded there, not a citation
+  kirby.know-how: null # absorption factors and contaminant values from reports/Conventional food wisdom catalogue.md (SPEC §5.15); graded there, not a citation
+  kirby.pantry-estimate: null # pantry kit sodium figures from label ranges or tier floors (docs/research/cuisine-preferences.md §5.3–5.4); not a citation

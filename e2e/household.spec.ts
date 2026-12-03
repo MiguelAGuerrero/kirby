@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { fillBody, groceryNames, onboard, waitForPlan } from "./helpers";
+import { fillBody, groceries, groceryNames, onboard, waitForPlan } from "./helpers";
 import { FEATURES } from "../src/features";
 
 test.describe("households, trips and Change it up", () => {
@@ -35,17 +35,20 @@ test.describe("households, trips and Change it up", () => {
 
   test("shopping twice a week splits fresh food and shows what to eat first", async ({ page }) => {
     await onboard(page, { budget: 70, trips: 2 });
+    await groceryNames(page);
     await expect(page.getByText(/Two trips: fresh items marked “each trip”/)).toBeVisible();
-    await expect(page.getByRole("tabpanel", { name: "Groceries" }).getByText(/each trip/).first()).toBeVisible();
+    await expect(groceries(page).locator(".shop-row").getByText(/each trip/).first()).toBeVisible();
   });
 
-  test("no freezer: short-lived foods carry an eat-first note", async ({ page }) => {
+  test("no freezer: short-lived foods show under Eat first once the shopping is done", async ({ page }) => {
     await onboard(page, { budget: 70, freezer: false });
     const names = (await groceryNames(page)).join(" | ").toLowerCase();
     expect(names).not.toContain("frozen"); // no freezer: foods sold frozen are left out
     // Which fresh foods the solver picks varies with machine speed (time-limited solves), so check the rule itself:
-    // any short-lived fresh food in the list comes with an eat-first note.
-    if (/spinach|kale|mushrooms|bananas|romaine|zucchini|tomatoes, fresh|grapes|bell pepper/.test(names)) await expect(page.getByRole("note", { name: "Eat first" })).toBeVisible();
+    // any short-lived fresh food in the list is in the Kitchen tab's Eat first timeline after the trip.
+    await page.getByRole("button", { name: "Done shopping" }).click();
+    await expect(page.getByRole("heading", { name: "Kitchen" })).toBeVisible();
+    if (/spinach|kale|mushrooms|bananas|romaine|zucchini|tomatoes, fresh|grapes|bell pepper/.test(names)) await expect(page.getByRole("region", { name: "Eat first" }).locator(".tl-row").first()).toBeVisible();
   });
 
   test("Change it up swaps foods, shows the difference and can go back", async ({ page }) => {

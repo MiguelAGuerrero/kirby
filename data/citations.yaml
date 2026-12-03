@@ -218,7 +218,7 @@ citations:
     claimType: dri
     verified: true
     claim: "Because 10 to 30 percent of older people may malabsorb food-bound B12, it is advisable for those older than 50 years to meet their RDA mainly by consuming foods fortified with B12 or a supplement containing B12."
-    caveat: "Footnote i of the RDA/AI vitamin table, read 2026-12-03 in the committed snapshot data/raw/nasem-appj/2019 (tables.json and appendix-j.html, opened with curl 2026-11-28). Kirby reads \"mainly\" as at least half (SPEC §5.14)."
+    caveat: "Footnote i of the RDA/AI vitamin table, read 2026-12-03 in the committed snapshot data/raw/nasem-appj/2019 (tables.json and appendix-j.html, opened with curl 2026-11-28). Kirby reads \"mainly\" as at least half (SPEC §5.15)."
   - id: nasem-appj-folic-acid
     title: "Appendix J: Dietary Reference Intakes Summary Tables, footnote on folate for women capable of becoming pregnant"
     org: National Academies of Sciences, Engineering, and Medicine

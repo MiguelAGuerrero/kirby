@@ -2,6 +2,7 @@
  * Runtime orchestration (SPEC §5.8): cached food set → fixed-set LP (first result) → neighbourhood MIP (refine).
  */
 import { adaptSet, selectCell, substitutesMap, type MatrixFile, type Selection } from "./matrix";
+import { stapleIds } from "./cuisine";
 import { plan, type PlanRequest } from "./optimize";
 import { computeTargets } from "./targets";
 import type { Blueprint } from "./types";
@@ -15,10 +16,11 @@ export interface PlanResult {
 
 export async function firstResult(req: PlanRequest, matrix: MatrixFile | null): Promise<PlanResult> {
   const targets = req.targets ?? computeTargets(req.profile, req.dri);
-  // "Change it up" needs the full candidate list, not the cached set (SPEC §5.11).
-  const sel = matrix && !req.vary ? selectCell(matrix, req.profile, targets) : null;
+  // "Change it up" (SPEC §5.11) and seeded variety need the full candidate list, not the cached set.
+  const sel = matrix && !req.vary && req.seed === undefined ? selectCell(matrix, req.profile, targets) : null;
   if (matrix && sel) {
-    const set = adaptSet(sel.foodIds, req.profile, req.foods, substitutesMap(matrix));
+    // Picked cuisines (SPEC §5.14): their staples join the set so the quick result can already form dishes.
+    const set = adaptSet(sel.foodIds, req.profile, req.foods, substitutesMap(matrix), stapleIds(req.profile, req.dishes));
     if (set.length >= 6) {
       const bp = await plan({ ...req, targets, fixedSet: set });
       if (bp.status !== "infeasible") return { blueprint: bp, source: "matrix", selection: sel, foodSet: set };

@@ -1,5 +1,5 @@
 /**
- * Food know-how (SPEC §5.14): rules Kirby applies while building the list so the user doesn't need to know them.
+ * Food know-how (SPEC §5.15): rules Kirby applies while building the list so the user doesn't need to know them.
  * Evidence, grades and measured costs: reports/Conventional food wisdom catalogue.md.
  * Kind 1 (target correctness) and kind 2 (risk limits) apply in both budget modes and are silent by default.
  */
@@ -48,7 +48,7 @@ export const KNOWHOW_CAP_REASON: Record<string, string> = {
 export interface KnowHowNote { id: string; text: string; detail: string; source: string; grade?: "strong" | "moderate" }
 
 /**
- * On-tap reasons for one food in the week (SPEC §5.14, "on tap" level): only rules that changed how Kirby treated
+ * On-tap reasons for one food in the week (SPEC §5.15, "on tap" level): only rules that changed how Kirby treated
  * this food for this person. Each is a short line with a collapsed detail; none repeats an alert.
  */
 export function knowHowNotes(f: Food, gramsPerDay: number, t: Pick<Targets, "nutrients" | "ironRamp" | "b12FortifiedMin">): KnowHowNote[] {
@@ -74,7 +74,7 @@ export function knowHowNotes(f: Food, gramsPerDay: number, t: Pick<Targets, "nut
 export interface AboutLine { id: string; title: string; text: string }
 
 /**
- * "About your list" (SPEC §5.14): what Kirby took care of in this week, one line per rule that applied.
+ * "About your list" (SPEC §5.15): what Kirby took care of in this week, one line per rule that applied.
  * Collapsed by default; nothing here repeats an alert, which speaks only when a rule couldn't be followed.
  */
 export function aboutYourList(bp: Blueprint, t: Targets, p: Profile, foods: Map<string, Food>): AboutLine[] {

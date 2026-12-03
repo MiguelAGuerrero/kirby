@@ -131,12 +131,12 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
     const total = c.blueprint.coverage.find((r) => r.nutrient === n)?.amount ?? 0;
     if (!total) return 0;
     const row = c.blueprint.coverage.find((r) => r.nutrient === n);
-    const all = row?.totalAmount ?? total; // shares of what's in the food, not of the absorbed amount (SPEC §5.14)
+    const all = row?.totalAmount ?? total; // shares of what's in the food, not of the absorbed amount (SPEC §5.15)
     return Math.max(0, ...c.blueprint.items.map((i) => { const f = c.foods.get(i.foodId); return f ? (i.gramsPerDay * f.per100g[n]) / 100 / all : 0; }));
   };
   if (share("iron_mg") > 0.3 && share("calcium_mg") > 0.3) add({ id: "iron.calcium.timing", category: "E", severity: "info", title: "Space calcium and iron apart", message: "Calcium can reduce iron absorption; space them apart when you can.", citationIds: ["iom-iron-2001"] });
 
-  // Food know-how (SPEC §5.14): applied silently; an alert only when the basket can't follow a rule.
+  // Food know-how (SPEC §5.15): applied silently; an alert only when the basket can't follow a rule.
   const b12Row = c.blueprint.coverage.find((r) => r.nutrient === "vit_b12_ug");
   const b12Need = c.targets.b12FortifiedMin ?? 0;
   if (b12Need > 0 && c.blueprint.items.length) {

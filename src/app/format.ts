@@ -130,7 +130,7 @@ export function exclusionReason(p: Profile, f: Food): { kind: ExclusionKind; tex
   if (p.bannedFoodIds.includes(f.id)) return { kind: "banned", text: "You banned it" };
   if (p.excludeFoodIds.includes(f.id)) return { kind: "excluded", text: "You chose to never include it" };
   if (p.excludeGroups.includes(f.group)) return { kind: "group", text: `You left out ${GROUP_WORD[f.group]}` };
-  // Processed meat is off unless liked (SPEC §5.14); "Include it" likes it.
+  // Processed meat is off unless liked (SPEC §5.15); "Include it" likes it.
   if (!processedMeatAllowed(p, f)) return { kind: "default_off", text: "Off by default (processed meat)" };
   if (!allowedFoods(p, [f]).length) {
     const why = f.tags.liver ? "vitamin A" : f.tags.fishMercury === "avoid" ? "mercury" : "pregnancy";

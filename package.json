@@ -20,12 +20,14 @@
     "check:citations": "tsx scripts/check-citations.ts"
   },
   "dependencies": {
+    "barcode-detector": "^3.2.5",
     "dexie": "^4.0.8",
     "highs": "^1.16.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zod": "^4.6.7",
-    "zustand": "^4.5.5"
+    "zustand": "^4.5.5",
+    "zxing-wasm": "^3.1.8"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.1",

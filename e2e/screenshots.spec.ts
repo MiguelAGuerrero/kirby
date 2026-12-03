@@ -1,6 +1,6 @@
 /** Captures every screen at phone size for design review (docs/design/screens). Run: npx playwright test screenshots --project=phone */
 import { test } from "@playwright/test";
-import { onboard, waitForPlan, fillBody } from "./helpers";
+import { groceries, onboard, openTab, waitForPlan, fillBody } from "./helpers";
 
 const DIR = "docs/design/screens";
 test.skip(({ browserName }) => browserName !== "chromium");
@@ -29,15 +29,17 @@ test("capture screens", async ({ page }, info) => {
   await shot("05-budget");
   await page.getByRole("button", { name: "Build my week" }).click();
   await waitForPlan(page);
-  await shot("10-report-groceries");
-  await page.getByRole("tab", { name: "Nutrients" }).click();
+  await shot("10-week", false);
+  await page.getByRole("button", { name: /^Targets: / }).click();
   await page.getByText("What your targets cost · per week").waitFor({ timeout: 60_000 });
-  await shot("11-report-nutrients");
+  await shot("11-week-nutrients", false);
+  await page.getByRole("dialog", { name: "Nutrients" }).getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Adjust" }).click();
   await shot("12-adjust", false);
   await page.getByRole("dialog", { name: "Adjust" }).getByRole("button", { name: "Done" }).click();
-  await page.getByRole("tab", { name: "Groceries" }).click();
-  await page.getByRole("tabpanel", { name: "Groceries" }).locator("a.list-row").first().click();
+  await openTab(page, "List");
+  await shot("18-list", false);
+  await groceries(page).locator("a.shop-main").first().click();
   await shot("13-food-detail");
   await page.goto("/#/prices");
   await shot("14-prices");
@@ -48,6 +50,9 @@ test("capture screens", async ({ page }, info) => {
   await shot("16-food-library", false);
   await page.goto("/#/settings");
   await shot("17-settings");
+  await page.goto("/#/list");
+  await page.getByRole("button", { name: "Done shopping" }).click();
+  await shot("19-kitchen", false);
   // tight-budget vegan for trade-offs and grouped notes
   await page.evaluate(() => indexedDB.deleteDatabase("kirby"));
   await onboard(page, { pattern: "Vegan", budget: 25, sex: "Female", training: "None" });

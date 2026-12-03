@@ -125,6 +125,7 @@ const PriceRowZ = z.object({
   available: z.boolean(),
   temporary: z.boolean().optional(),
   validUntil: z.string().max(40).optional(),
+  grams: z.number().finite().positive().max(100_000).optional(),
 });
 
 /** Keeps the rows that validate (repairing amounts to cents) and counts the rest. */

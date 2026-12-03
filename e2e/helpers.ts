@@ -63,9 +63,27 @@ export async function waitForPlan(page: Page, timeout = 60_000) {
   await expect(page.getByText("Fine-tuning your week…")).toHaveCount(0, { timeout });
 }
 
+export type TabName = "Week" | "List" | "Kitchen" | "Foods";
+
+/** Switch tabs from the bar at the bottom. The List tab's name can carry a count ("15 left to buy List"). */
+export async function openTab(page: Page, name: TabName) {
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: new RegExp(`${name}$`) }).click();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: new RegExp(`${name}$`) })).toHaveAttribute("aria-current", "page");
+}
+
+export const groceries = (page: Page) => page.getByRole("region", { name: "Groceries" });
+
+/** Opens the List tab (and stays there) and returns the food names on it. */
 export async function groceryNames(page: Page): Promise<string[]> {
-  await page.getByRole("tab", { name: "Groceries" }).click();
-  return page.getByRole("tabpanel", { name: "Groceries" }).locator("a.list-row > span:first-child").allTextContents();
+  await openTab(page, "List");
+  await expect(groceries(page).locator("[data-food-name]").first()).toBeVisible();
+  return groceries(page).locator("[data-food-name]").allTextContents();
+}
+
+/** The notes on the week ("Heads up") open from a pill on the Week tab. */
+export async function openNotes(page: Page) {
+  await page.getByRole("button", { name: /notes? on this week$/ }).click();
+  return page.getByRole("dialog", { name: "Heads up" });
 }
 
 /** Step 1 body stats start empty (journey audit P1), so every onboarding fills them. */

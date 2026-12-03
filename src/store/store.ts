@@ -7,6 +7,9 @@ import type { Blueprint, Profile, Targets, UserPriceSource } from "../engine/typ
 import { clearAll, exportState, importState, loadKey, reviveSaved, saveKey, type Variation } from "./persist";
 import { STATE_VERSION } from "./profile";
 import { FEATURES } from "../features";
+import { EMPTY_TRIP, reviveTrip, tripActive, type ScanRecord, type Trip } from "./trip";
+
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 export type PlanStatus = "idle" | "planning" | "refining" | "ready" | "error";
 
@@ -39,6 +42,19 @@ interface State {
   history: Array<{ profile: Profile; userPrices: UserPriceSource[]; variation?: Variation | null; blueprint?: Blueprint | null; targets?: Targets | null; tradeoffs?: CompromiseOption[] }>;
   /** The current "Change it up" variation (SPEC §5.11). */
   variation: Variation | null;
+  /** The shopping trip, scans and kitchen state (device-only). */
+  trip: Trip;
+  toggleChecked: (foodId: string) => void;
+  /** Ends the trip: snapshots what was bought for the kitchen and applies prices typed while shopping. */
+  doneShopping: () => void;
+  newList: () => void;
+  setOpened: (foodId: string, opened: boolean) => void;
+  /** Saves a scanned package. Its price, if any, updates the week now, or at "Done shopping" when a trip is under way. */
+  saveScan: (scan: ScanRecord) => void;
+  removeScan: (id: string) => void;
+  /** A short confirmation shown above the tab bar; `scanId` adds Undo. Not saved. */
+  toast: { text: string; scanId?: string } | null;
+  setToast: (t: { text: string; scanId?: string } | null) => void;
   init: () => Promise<void>;
   finishOnboarding: (p: Profile) => void;
   updateProfile: (patch: Partial<Profile>, opts?: { replan?: boolean; record?: boolean }) => void;
@@ -104,6 +120,12 @@ export const useKirby = create<State>((set, get) => {
     }
   });
 
+  const setTrip = (patch: Partial<Trip>) => {
+    const trip = { ...get().trip, ...patch };
+    set({ trip });
+    void saveKey("trip", trip);
+  };
+
   const persist = () => {
     const { profile, userPrices, onboarded, variation } = get();
     void saveKey("state", { v: STATE_VERSION, profile, userPrices, onboarded, variation });
@@ -127,11 +149,59 @@ export const useKirby = create<State>((set, get) => {
     change: null,
     history: [],
     variation: null,
+    trip: EMPTY_TRIP,
+    toast: null,
+    setToast(t) {
+      set({ toast: t });
+    },
+    toggleChecked(foodId) {
+      const { checked } = get().trip;
+      setTrip({ checked: checked.includes(foodId) ? checked.filter((x) => x !== foodId) : [...checked, foodId] });
+    },
+    doneShopping() {
+      const { trip, blueprint, userPrices } = get();
+      const items = blueprint?.items ?? [];
+      // Nothing ticked means the list was used on paper: count everything as bought.
+      const got = trip.checked.length ? items.filter((i) => trip.checked.includes(i.foodId)) : items;
+      const pending = trip.pendingPrices;
+      setTrip({ done: true, shoppedAt: localDay(), opened: {}, pendingPrices: [], bought: got.map((i) => ({ foodId: i.foodId, ...(i.useWithinDays !== undefined ? { useWithinDays: i.useWithinDays } : {}), ...(i.freezeTip ? { freezeTip: true } : {}) })) });
+      if (pending.length) get().setPrices([...userPrices, ...pending]);
+    },
+    newList() {
+      setTrip({ checked: [], done: false });
+    },
+    setOpened(foodId, opened) {
+      const next = { ...get().trip.opened };
+      if (opened) next[foodId] = localDay();
+      else delete next[foodId];
+      setTrip({ opened: next });
+    },
+    saveScan(scan) {
+      const { trip, userPrices } = get();
+      const price: UserPriceSource | null = scan.foodId && scan.price && scan.grams
+        ? { id: `scan-${scan.id}`, foodId: scan.foodId, storeLabel: scan.store, amount: scan.price, unitLabel: scan.sizeLabel, source: "user", observedDate: scan.date, available: true, grams: scan.grams }
+        : null;
+      const active = tripActive(trip) || (!trip.done && price !== null && (get().blueprint?.items ?? []).some((i) => i.foodId === scan.foodId));
+      setTrip({
+        scans: [scan, ...trip.scans.filter((x) => x.id !== scan.id)].slice(0, 500),
+        lastStore: scan.store,
+        ...(scan.code ? { barcodes: { ...trip.barcodes, [scan.code]: { foodId: scan.foodId, name: scan.name } } } : {}),
+        ...(scan.foodId && !trip.done && (get().blueprint?.items ?? []).some((i) => i.foodId === scan.foodId) && !trip.checked.includes(scan.foodId) ? { checked: [...trip.checked, scan.foodId] } : {}),
+        ...(price && active ? { pendingPrices: [...trip.pendingPrices.filter((x) => x.id !== price.id), price] } : {}),
+      });
+      if (price && !active) get().setPrices([...userPrices.filter((x) => x.id !== price.id), price]);
+    },
+    removeScan(id) {
+      const { trip, userPrices } = get();
+      const scan = trip.scans.find((x) => x.id === id);
+      setTrip({ scans: trip.scans.filter((x) => x.id !== id), pendingPrices: trip.pendingPrices.filter((x) => x.id !== `scan-${id}`), ...(scan?.foodId ? { checked: trip.checked.filter((x) => x !== scan.foodId) } : {}) });
+      if (userPrices.some((x) => x.id === `scan-${id}`)) get().setPrices(userPrices.filter((x) => x.id !== `scan-${id}`));
+    },
     async init() {
       try {
-        const [data, raw, cachedRaw] = await Promise.all([loadData(), loadKey<unknown>("state"), loadKey<unknown>("plan")]);
+        const [data, raw, cachedRaw, tripRaw] = await Promise.all([loadData(), loadKey<unknown>("state"), loadKey<unknown>("plan"), loadKey<unknown>("trip")]);
         const saved = reviveSaved(raw);
-        set({ data, loadError: null, ...(saved ?? {}) });
+        set({ data, loadError: null, ...(saved ?? {}), trip: reviveTrip(tripRaw) });
         if (saved?.onboarded && saved.profile) {
           // Same inputs as last time → show the saved plan instead of re-solving (solves are time-limited, so a
           // re-solve on a busy device could differ for no visible reason).
@@ -235,7 +305,8 @@ export const useKirby = create<State>((set, get) => {
     },
     importJson(text) {
       const s = importState(text);
-      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], variation: null });
+      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], variation: null, trip: EMPTY_TRIP });
+      void saveKey("trip", EMPTY_TRIP);
       persist();
       if (s.onboarded && s.profile) get().replan(false);
     },
@@ -243,7 +314,7 @@ export const useKirby = create<State>((set, get) => {
       await clearAll();
       if (debounce) clearTimeout(debounce);
       debounce = null;
-      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], variation: null, status: "idle" });
+      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], variation: null, status: "idle", trip: EMPTY_TRIP });
     },
   };
 });

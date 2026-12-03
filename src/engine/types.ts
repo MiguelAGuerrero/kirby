@@ -122,6 +122,8 @@ export interface UserPriceSource {
   temporary?: boolean;
   /** Last day (YYYY-MM-DD) a sale or temporary price counts; after it the price is ignored. */
   validUntil?: string;
+  /** Purchased weight in grams when this is the real package from a scan, not one of the food's preset sizes. `unitLabel` then names it ("28 oz"). */
+  grams?: number;
 }
 
 export type TargetBasis = "RDA" | "AI" | "UL" | "CDRR" | "AMDR" | "guideline" | "override";

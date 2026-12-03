@@ -49,6 +49,14 @@ export interface PriceInfo {
   packageGrams: number;
   packagePrice: number;
   kind: Food["purchaseUnits"][number]["kind"];
+  /** The package's name: a preset purchase unit's label, or a scanned package's own size ("28 oz"). */
+  label: string;
+}
+
+/** The unit a quote is for: the scanned package's own size when it has one, else the food's preset unit with that label. */
+export function unitFor(f: Food, unitLabel: string, grams?: number): Food["purchaseUnits"][number] {
+  if (grams && grams > 0) return { label: unitLabel, grams, kind: "package" };
+  return f.purchaseUnits.find((u) => u.label === unitLabel) ?? f.purchaseUnits[0]!;
 }
 
 const PLANT_BASED: Profile["eatingPattern"][] = ["vegetarian", "vegan"];
@@ -95,14 +103,14 @@ export function priceIsActive(u: UserPriceSource, today = new Date().toISOString
 
 export function packOptions(f: Food, userPrices: UserPriceSource[] = []): PackOption[] {
   const bySize = new Map<string, PackOption>();
-  const add = (amount: number, unitLabel: string) => {
-    const unit = f.purchaseUnits.find((u) => u.label === unitLabel) ?? f.purchaseUnits[0]!;
+  const add = (amount: number, unitLabel: string, grams?: number) => {
+    const unit = unitFor(f, unitLabel, grams);
     if (unit.kind !== "package" && unit.kind !== "volume") return;
     const prev = bySize.get(unit.label);
     if (!prev || amount < prev.packagePrice) bySize.set(unit.label, { label: unit.label, packageGrams: unit.grams, packagePrice: amount });
   };
   add(f.defaultPrice.amount, f.defaultPrice.unitLabel);
-  for (const u of userPrices) if (u.foodId === f.id && priceIsActive(u)) add(u.amount, u.unitLabel);
+  for (const u of userPrices) if (u.foodId === f.id && priceIsActive(u)) add(u.amount, u.unitLabel, u.grams);
   return [...bySize.values()].sort((a, b) => a.packageGrams - b.packageGrams);
 }
 
@@ -110,14 +118,14 @@ export function priceTable(foods: Food[], userPrices: UserPriceSource[] = []): M
   const out = new Map<string, PriceInfo>();
   for (const f of foods) {
     const edible = 1 - f.refusePct / 100;
-    const quote = (amount: number, unitLabel: string) => {
-      const unit = f.purchaseUnits.find((u) => u.label === unitLabel) ?? f.purchaseUnits[0]!;
-      return { perGram: amount / unit.grams / edible, packageGrams: unit.grams, packagePrice: amount, kind: unit.kind };
+    const quote = (amount: number, unitLabel: string, grams?: number) => {
+      const unit = unitFor(f, unitLabel, grams);
+      return { perGram: amount / unit.grams / edible, packageGrams: unit.grams, packagePrice: amount, kind: unit.kind, label: unit.label };
     };
     let best: PriceInfo = { ...quote(f.defaultPrice.amount, f.defaultPrice.unitLabel), source: "default" };
     for (const u of userPrices) {
       if (u.foodId !== f.id || !priceIsActive(u)) continue;
-      const q = quote(u.amount, u.unitLabel);
+      const q = quote(u.amount, u.unitLabel, u.grams);
       if (best.source === "default" || q.perGram < best.perGram) best = { ...q, source: "user", sourceId: u.id };
     }
     out.set(f.id, best);

@@ -6,7 +6,7 @@
 > a weekly list of generic foods and amounts. Take it to the store, or to any recipe app.
 > Kirby gives general nutrition information, not medical advice.
 
-Status: draft v0.5 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
+Status: draft v0.6 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
 Release plan: a personal tool first, then released free to the public once it's good enough. No accounts, no ads, no supplement sales.
 
 **What changed in v0.4** (`reports/Adjacent features round 2.md`):
@@ -21,6 +21,15 @@ Release plan: a personal tool first, then released free to the public once it's 
 - Starting templates and a precomputed candidate matrix that caches food sets, recomputes amounts on the device, and uses budget bands as a filter (§5.7–5.8; from `reports/Healthy diet pattern templates.md`).
 - Swappable ingest adapters that all produce the same data shape (§3.4).
 - Safety, honesty and accuracy fixes from the persona review (`docs/design/persona-review.md`): §1.5, §2, §5, §6.
+
+**What changed in v0.6: mobile first** (2026-12). Each item is marked **[v0.6]** in its section.
+- **Built:**
+  - **Four tabs that follow the week** (§2.4): Week · List · Kitchen · Foods, in a bar at the bottom. The report's Groceries and Nutrients tabs are gone: the groceries are the List tab, and nutrients, notes ("Heads up"), trade-offs and Adjust open as sheets from the Week dashboard.
+  - **Shopping list with a cart** and **Kitchen** (eat-first timeline, once-opened times, freezing), driven by a device-only trip state (§2.4).
+  - **Package icons** on every food line: one of six kinds (bag, can, container, frozen, whole, by weight) with the size and a count.
+  - **Barcode scanning** (§2.5): the camera or a typed number, a lookup on Open Food Facts, the real package size as a custom entry, and a typed, optional price.
+  - **Installable PWA** (§2.6): PNG and maskable icons, shortcuts, an install card in Settings, and the whole app (solver and barcode reader included) cached for offline use.
+  - **Prices moved into Settings**; banned and locked foods are filters in Foods.
 
 **What changed in v0.5: consolidation around nutrition per dollar** (2026-11-28 review). Each item is marked **[v0.5]** in its section.
 - **Built:**
@@ -84,7 +93,7 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 
 **[v0.5]** Parked, with no date: the meal-by-meal view, the household multiplier, "More filling", sensitive mode and health-outcome packs. Each one widens the product away from nutrition per dollar and brings new claims or safety surface. The v1.5 supplement database and kitchen filter stay, because both change what the cheapest adequate basket is.
 
-**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI, adaptive TDEE, brand recommendations, barcode scanning, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
+**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI, adaptive TDEE, brand recommendations, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
 
 ### 1.5 Audience (from the persona review)
 - **Best fit for v1:** budget-minded single adults who cook. That covers lifters, vegans and vegetarians, and pregnant or nursing users, whose cited safety guidance is the strongest differentiator. Older adults fit once the plain path is polished.
@@ -116,6 +125,8 @@ Every step has defaults, so the user can skip ahead. Each step should fit on one
 **Price entry is left out of the stepper on purpose.** Adding your own prices happens from the report, where its effect on the plan is visible right away.
 
 ### 2.2 Report: "Here's how you get that"
+> **[v0.6]** The layout below is superseded by §2.4: the same information is now the Week dashboard and its sheets, plus the List tab. The content rules here still apply.
+
 The report shows information as visuals first, with text second. It uses the visual vocabulary in `docs/design/ui-audit.md` §2: meter rings, range bars, limit markers, severity markers, evidence pips, price-source dots and food-group icons. Every chart has a text equivalent and opens its rule and source when tapped. The layout has a fixed top area and two tabs:
 
 1. **At a glance (top)**
@@ -182,7 +193,33 @@ The report shows information as visuals first, with text second. It uses the vis
   - ranked swaps showing the change in cost.
 - **Food library:** browse the food set; see each food's nutrient profile, ranges and caps; set it to prefer, exclude or always include.
   - **"Why isn't this in my week?"** names the binding reason, e.g. "Kept under 25% of your cost for variety", "Not allowed by your eating pattern", or "Cheaper foods cover the same nutrients". It offers an action where one exists ("Allow more · +$0.00").
-- **Settings:** export/import (JSON file), units (imperial by default, metric optional), reset, about and disclaimer.
+- **Settings:** your prices (price-these-first, price a whole store, my prices, scan a package), your answers, install, export/import (JSON file), units (imperial by default, metric optional), reset, about and disclaimer.
+
+### 2.4 Navigation and the week's lifecycle **[v0.6]**
+The app is a shell with four tabs in the order a week happens. The tabs stay mounted, so each keeps its scroll position and search text. Everything else (food detail, prices, Settings, scanning) opens as a page over the tabs, and Back returns to the tab it came from.
+
+| Tab | Route | What it's for |
+|---|---|---|
+| **Week** | `#/report` | A dashboard that fits one screen: the next thing to do, cost against budget, targets met, plants and notes. Details open as sheets. |
+| **List** | `#/list` | The shopping list by aisle group, with a checkbox per line, cart progress pinned at the top, and Scan / Done shopping at the bottom. |
+| **Kitchen** | `#/kitchen` | After the trip: what to eat first (a 7-day timeline counted from the shopping day), canned foods once opened, and what freezes. |
+| **Foods** | `#/foods` | The food library, with filters for In my week, Locked, Banned, Scanned, Best value (protein per dollar) and Excluded. |
+
+**Trip state** (`src/store/trip.ts`) lives on the device only: it isn't an input to the plan and isn't in backups. Checking items off starts a trip. **Done shopping** records the day and what was bought, applies any prices typed during the trip (one re-solve, not one per scan), and hands over to Kitchen. **Start a new list** clears the cart and keeps scans and remembered barcodes.
+
+Kitchen shows keeping times from the food data (USDA FoodKeeper, shortest time) and nothing it can't source: there are no preservation tips beyond freezing.
+
+### 2.5 Scanning a package **[v0.6]**
+Scanning records a real package for reference; it doesn't add foods to the solver's set.
+1. **Read the barcode** with the browser's `BarcodeDetector` where it exists, otherwise a self-hosted ZXing build loaded on demand (`src/scan/`). Typing the number is always offered, and is the fallback when there's no camera or permission.
+2. **Look it up** on Open Food Facts. **Only the barcode number leaves the device:** a plain GET with no cookies, no referrer and no custom headers. Settings says so. If the lookup fails or the product isn't listed, the user says what it is.
+3. **Match it** to a Kirby food (suggested from the product's name and categories, remembered per barcode), or keep it as a new item that is reference-only.
+4. **Confirm the details:** the package size as printed (a custom entry: number plus oz, lb, g or count), how many, and the shelf price, which is typed and optional. Kirby doesn't fetch prices.
+
+A scan with a matched food, a weight and a price becomes one of the user's prices with its own package weight (`UserPriceSource.grams`), so "28 oz for $3.98" is priced per gram correctly even though the food's preset unit is a 16-oz jar. Scanned items appear under Foods → Scanned.
+
+### 2.6 Installable and offline **[v0.6]**
+Kirby is a PWA (`vite-plugin-pwa`, Workbox `generateSW`, auto-update). The manifest has 192 and 512 px PNG icons, a maskable icon, an Apple touch icon, portrait orientation and shortcuts to the list and the scanner. The service worker precaches the app shell, the food data, the solver and the barcode reader, so after one visit everything except the barcode lookup works with no network. Settings has an install card: a button where the browser offers one, and the Share → Add to Home Screen steps on iOS.
 
 ---
 

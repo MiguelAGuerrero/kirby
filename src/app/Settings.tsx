@@ -1,7 +1,13 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { useKirby } from "../store/store";
 import { isMemoryOnly, MAX_IMPORT_BYTES, parseImport, subscribeStorage } from "../store/persist";
-import { go } from "./router";
+import { backHref, go } from "./router";
+import { PriceSheet } from "./Prices";
+import { Pack } from "../components/Pack";
+import { packFor } from "./pack";
+import { priceTable } from "../engine/optimize";
+import { activePrices } from "../store/persist";
+import { InstallCard } from "./Install";
 import { useDraft } from "./Stepper";
 import { HouseholdEditor } from "./Household";
 import { FEATURES } from "../features";
@@ -24,6 +30,7 @@ export function Settings() {
   const data = s.data!;
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [pricing, setPricing] = useState<string | null>(null);
   const [pending, setPending] = useState<{ text: string; summary: string; skipped: number } | null>(null);
   const cites = data.reference.citations;
   const verified = cites.filter((c) => c.verified).length;
@@ -68,18 +75,16 @@ export function Settings() {
     setPending(null);
   };
 
-  const banned = p?.bannedFoodIds ?? [];
-  const locked = (p?.likedFoods ?? []).filter((l) => l.locked).map((l) => l.foodId);
-  const never = p?.excludeFoodIds ?? [];
-  const rows = [
-    ...banned.map((id) => ({ id, kind: "Banned", action: "Unban", run: () => s.updateProfile({ bannedFoodIds: banned.filter((b) => b !== id) }) })),
-    ...never.map((id) => ({ id, kind: "Never include", action: "Allow", run: () => s.updateProfile({ excludeFoodIds: never.filter((b) => b !== id) }) })),
-    ...locked.map((id) => ({ id, kind: "Locked", action: "Unlock", run: () => s.updateProfile({ likedFoods: p!.likedFoods.map((l) => (l.foodId === id ? { ...l, locked: false } : l)) }) })),
-  ];
+  // Price these first: the unpriced foods that make up most of the week's cost.
+  const bp = s.blueprint;
+  const total = bp?.totals.cost || 1;
+  const first = (bp?.items ?? []).filter((i) => i.priceSource === "default").slice(0, 4);
+  const firstShare = first.reduce((t, i) => t + i.cost, 0) / total;
+  const prices = priceTable(data.foods, activePrices(s.userPrices));
 
   return (
     <div className="screen">
-      <a href={s.onboarded ? "#/report" : "#/"} className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back</a>
+      <a href={s.onboarded ? backHref() : "#/"} className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back</a>
       <h1 style={{ fontSize: 26 }}>Settings</h1>
       <StorageWarning link={false} />
       {FEATURES.household && p && (
@@ -90,22 +95,44 @@ export function Settings() {
         </section>
       )}
       {p && (
-        <section className="stack" aria-label="Foods you've banned or locked" style={{ gap: 4 }}>
-          <h2 style={{ fontSize: 16 }}>Foods you've banned or locked</h2>
-          {rows.length === 0 && <p className="small muted">None yet. Ban or lock a food from its page.</p>}
-          {rows.map((r) => (
-            <div key={`${r.kind}-${r.id}`} className="list-row">
-              <span style={{ flex: 1, fontSize: 14 }}>
-                <a href={`#/food/${encodeURIComponent(r.id)}`} style={{ color: "inherit" }}>{name(r.id)}</a> <span className={`badge ${r.kind === "Locked" ? "badge-ok" : "badge-warn"}`}>{r.kind}</span>
-              </span>
-              <button type="button" className="btn" style={{ fontSize: 13 }} aria-label={`${r.action} ${name(r.id)}`} onClick={r.run}>{r.action}</button>
-            </div>
-          ))}
+        <section className="stack" aria-label="Your prices">
+          <h2 style={{ fontSize: 18 }}>Your prices</h2>
+          <p className="small" style={{ color: "var(--text-2)", lineHeight: 1.45 }}>Kirby uses national average prices until you add your own{first.length ? `. Pricing ${first.length === 1 ? "this one" : `these ${first.length}`} covers ${Math.round(firstShare * 100)}% of your week's cost.` : ". Every food in your week has your price."}</p>
+          <div>
+            {first.map((i) => {
+              const f = data.foods.find((x) => x.id === i.foodId)!;
+              const share = i.cost / total;
+              return (
+                <div key={i.foodId} className="k-row">
+                  <Pack info={{ ...packFor(f, i, prices.get(f.id)), count: 1 }} />
+                  <span className="stack" style={{ flex: 1, minWidth: 0, gap: 5 }}>
+                    <span style={{ fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name(i.foodId)}</span>
+                    <span className="row" style={{ gap: 6 }} role="img" aria-label={`${Math.round(share * 100)}% of your cost`}>
+                      <span style={{ width: Math.max(4, Math.min(120, share * 400)), height: 5, borderRadius: 3, background: "var(--text-2)" }} />
+                      <span className="small muted num">{Math.round(share * 100)}% of your cost</span>
+                    </span>
+                  </span>
+                  <button type="button" className="btn" style={{ fontSize: 14, flex: "none" }} aria-label={`Add your price for ${name(i.foodId)}`} onClick={() => setPricing(i.foodId)}>Add</button>
+                </div>
+              );
+            })}
+          </div>
+          <a href="#/prices/sheet" className="nav-row"><span className="stack" style={{ flex: 1, gap: 2 }}><b>Price a whole store</b><span className="small muted">Go down the list once and enter every price</span></span><span aria-hidden="true">›</span></a>
+          <a href="#/prices" className="nav-row"><span className="stack" style={{ flex: 1, gap: 2 }}><b>My prices</b><span className="small muted">{s.userPrices.length ? `${plural(s.userPrices.length, "price")} saved` : "None saved yet"} · where the averages come from</span></span><span aria-hidden="true">›</span></a>
+          <a href="#/scan" className="nav-row"><span className="stack" style={{ flex: 1, gap: 2 }}><b>Scan a package</b><span className="small muted">Read a barcode, then save its real size and price</span></span><span aria-hidden="true">›</span></a>
         </section>
       )}
+      {p && (
+        <section className="stack" aria-label="Your answers">
+          <h2 style={{ fontSize: 18 }}>Your answers</h2>
+          <a href="#/start/1" className="nav-row"><span className="stack" style={{ flex: 1, gap: 2 }}><b>About you, goal and how you eat</b><span className="small muted">Redo the setup questions</span></span><span aria-hidden="true">›</span></a>
+          <a href="#/foods" className="nav-row"><span className="stack" style={{ flex: 1, gap: 2 }}><b>Locked and banned foods</b><span className="small muted">{plural((p.likedFoods ?? []).filter((l) => l.locked).length, "food")} locked · {p.bannedFoodIds.length} banned · review them in Foods</span></span><span aria-hidden="true">›</span></a>
+        </section>
+      )}
+      <InstallCard />
       <section className="stack" aria-label="Your data">
         <h2 style={{ fontSize: 16 }}>Your data</h2>
-        <p className="small muted">Everything stays on this device. Browsers can clear site data, so export a backup now and then.</p>
+        <p className="small muted">Everything stays on this device. Scanning a barcode sends only the barcode number to Open Food Facts to look the product up. Browsers can clear site data, so export a backup now and then.</p>
         <div className="grid2">
           <button type="button" className="btn" onClick={exportFile} disabled={!p}>Export backup</button>
           <button type="button" className="btn" onClick={() => file.current?.click()}>Import backup</button>
@@ -145,6 +172,7 @@ export function Settings() {
           </ul>
         </details>
       </section>
+      {pricing && <PriceSheet foodId={pricing} onClose={() => setPricing(null)} />}
       <p className="footer-note">Kirby provides general nutrition information based on public guidelines and research. It is not medical advice and does not diagnose, treat, or replace a clinician. If you are pregnant or breastfeeding, have a medical condition, or take medication, talk to a qualified health professional before changing your diet.</p>
     </div>
   );

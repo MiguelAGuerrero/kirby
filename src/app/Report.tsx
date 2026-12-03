@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import type { FoodGroup, NutrientId } from "../data/schema";
-import { EvidencePips, Icon, MacroBar, PriceDot, RangeBar, Ring, SegmentedRing, SeverityMarker, Sheet } from "../components/visuals";
+import type { NutrientId } from "../data/schema";
+import { EvidencePips, Icon, MacroBar, RangeBar, SeverityMarker, Sheet } from "../components/visuals";
 import { NumberField } from "../components/NumberField";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
 import type { CoverageRow } from "../engine/types";
@@ -13,21 +13,20 @@ import { personTargets } from "../engine/targets";
 import { ShoppingFields } from "./Household";
 import { FormPrefsEditor } from "./FormPrefs";
 import { SupplementDoses } from "./SupplementDoses";
-import { FORM_LABEL } from "../engine/forms";
 import { DEFAULT_SHOPPING } from "../engine/storage";
+import { kitchenDay } from "../store/trip";
+import { go } from "./router";
+import { isoDay } from "./format";
 
-const GROUP_LABEL: Record<FoodGroup, string> = { protein: "Protein foods", dairy: "Dairy & alternatives", grain: "Grains", legume: "Beans & lentils", vegetable: "Vegetables", fruit: "Fruit", "nut-seed": "Nuts & seeds", "fat-oil": "Oils & fats", other: "Other" };
-const GROUP_ORDER: FoodGroup[] = ["protein", "dairy", "grain", "legume", "vegetable", "fruit", "nut-seed", "fat-oil", "other"];
+type WeekSheet = "adjust" | "nutrients" | "plants" | "tradeoffs" | "notes" | null;
 
+/** The Week tab: a dashboard of three cards (what next, what it costs, whether it's enough). */
 export function Report() {
   const s = useKirby();
-  const { blueprint: bp, targets, profile, data, status, tradeoffs, causes, change, variation, costs } = s;
-  const [tab, setTab] = useState<"groceries" | "nutrients">("groceries");
-  const [adjust, setAdjust] = useState(false);
+  const { blueprint: bp, targets, profile, data, status, tradeoffs, causes, change, variation, costs, trip } = s;
+  const [sheet, setSheet] = useState<WeekSheet>(null);
   const [open, setOpen] = useState<string | null>("first");
   const [metOpen, setMetOpen] = useState(false);
-  const [plantsOpen, setPlantsOpen] = useState(false);
-  const [shared, setShared] = useState<string | null>(null);
   const foods = useMemo(() => new Map(data!.foods.map((f) => [f.id, f])), [data]);
 
   const alerts = useMemo(() => {
@@ -36,24 +35,7 @@ export function Report() {
     return groupAlerts(evaluateAlerts({ profile, blueprint: bp, targets, foods, causes: causeMsgs }), profile.eatingPattern);
   }, [bp, profile, targets, foods, causes]);
 
-  if (!bp || !profile || !targets) {
-    return (
-      <div className="screen" style={{ justifyContent: "center", alignItems: "center", gap: 12 }} aria-busy="true">
-        {status === "error" ? (
-          <>
-            <h1>Something went wrong</h1>
-            <p className="muted">{s.error}</p>
-            <button type="button" className="btn" onClick={() => s.replan(false)}>Try again</button>
-          </>
-        ) : (
-          <>
-            <span className="spinner" role="status" aria-label="Building your week" />
-            <p className="muted">Building your week…</p>
-          </>
-        )}
-      </div>
-    );
-  }
+  if (!bp || !profile || !targets) return null;
 
   const per = PERIOD_LABEL[bp.period];
   // Which national averages the plan leans on (BLS monthly averages, USDA ERS in current dollars, Kirby estimates).
@@ -63,8 +45,6 @@ export function Report() {
   const spend = bp.totals.cost + spoil;
   const left = bp.budget - spend;
   const persons = targets.household?.persons ?? [];
-  const eatFirstItems = bp.items.filter((i) => i.useWithinDays !== undefined).sort((a, b) => a.useWithinDays! - b.useWithinDays!);
-  const proteinRow = bp.coverage.find((c) => c.nutrient === "protein_g");
   const proteinPerDollar = bp.totals.cost > 0 ? (bp.totals.proteinG * bp.weeks * 7) / (bp.totals.cost + (bp.totals.spoilageCost ?? 0)) : 0;
   const counted = bp.coverage.filter((c) => c.target.counted);
   const short = counted.filter((c) => c.status === "short" || c.status === "below_ai");
@@ -74,40 +54,21 @@ export function Report() {
   // Over an upper limit is never "met" (audit round 3, R9): it goes to Needs attention.
   const overRows = bp.coverage.filter((c) => c.status === "over");
   const met = counted.filter((c) => !short.includes(c) && c.status !== "over");
-  const displayGroup = (id: string): FoodGroup => { const f = foods.get(id)!; return f.group === "legume" && (f.equiv.dairy ?? 0) > 0 ? "dairy" : f.group; };
-  const groups = GROUP_ORDER.map((g) => ({ g, items: bp.items.filter((i) => displayGroup(i.foodId) === g) })).filter((x) => x.items.length);
   const pK = bp.totals.proteinG * 4, cK = bp.totals.carbG * 4, fK = bp.totals.fatG * 9;
   // Trip-bound items spoil rather than carry over, so they aren't "lasting past this week" (round 2 audit P2).
   const carryover = Math.max(0, bp.items.filter((i) => i.spoilageCost === undefined).reduce((a, i) => a + i.checkoutCost - i.cost, 0));
+  const first = bp.totals.firstTripCost ?? bp.totals.checkoutCost;
+  const midweek = bp.tripsPerWeek === 2 ? bp.items.reduce((a, i) => a + (i.firstTripCost ?? 0), 0) : 0;
+  const firstOver = first > bp.budget + 0.005;
+  const showFirst = Math.abs(first - spend) > 0.5 || bp.tripsPerWeek === 2;
 
-  const twoTrips = bp.tripsPerWeek === 2;
-  const qtyFor = (i: (typeof bp.items)[number]) => (twoTrips && i.trips ? `${i.trips[0]!.displayQty} each trip` : i.displayQty);
-  // What goes in the cart leads; the week's use follows when it differs (audit round 3, X3).
-  const buyFor = (i: (typeof bp.items)[number]) => i.buyQty ?? qtyFor(i);
   // Names in the change strip: the short name, plus the next part when two foods share it ("Pasta, whole-wheat").
   const changeName = (id: string, ids: string[]) => {
     const n = foods.get(id)?.name ?? id;
-    const short = shortName(n);
-    return ids.some((o) => o !== id && shortName(foods.get(o)?.name ?? o) === short) ? n.split(",").slice(0, 2).join(",") : short;
+    const sn = shortName(n);
+    return ids.some((o) => o !== id && shortName(foods.get(o)?.name ?? o) === sn) ? n.split(",").slice(0, 2).join(",") : sn;
   };
   const signed = (v: number, fmt: (x: number) => string) => `${v >= 0 ? "+" : "−"}${fmt(Math.abs(v))}`;
-  const midweek = twoTrips ? bp.items.filter((i) => i.trips) : [];
-  const shareText = groups.map(({ g, items }) => `${GROUP_LABEL[g].toUpperCase()}\n${items.map((i) => `- ${foods.get(i.foodId)!.name}: ${buyFor(i)}`).join("\n")}`).join("\n\n")
-    + (midweek.length ? `\n\nMID-WEEK TOP-UP\n${midweek.map((i) => `- ${foods.get(i.foodId)!.name}: ${i.trips![1]!.displayQty}`).join("\n")}` : "")
-    + (eatFirstItems.length ? `\n\nEAT FIRST: ${eatFirstItems.map((i) => `${shortName(foods.get(i.foodId)!.name)} (${i.useWithinDays} days)`).join(", ")}` : "")
-    + (profile.allergens.length ? "\n\nCheck labels for 'may contain' warnings." : "");
-  const share = async () => {
-    try {
-      if (navigator.share) await navigator.share({ title: "Kirby shopping list", text: shareText });
-      else {
-        await navigator.clipboard.writeText(shareText);
-        setShared("Copied to clipboard");
-      }
-    } catch {
-      setShared(shareText);
-    }
-  };
-
   const variationText = variation && change
     ? `${change.added.length} new food${change.added.length === 1 ? "" : "s"} · ${bp.items.length - change.added.length} kept · ${change.costDelta >= 0 ? "+" : "−"}${money(Math.abs(change.costDelta))} · ${bp.targetsMet}/${bp.targetsCounted} targets`
     : null;
@@ -115,83 +76,137 @@ export function Report() {
     ? [change.removed.length ? `− ${change.removed.slice(0, 2).map((id) => changeName(id, [...change.removed, ...change.added])).join(", ")}` : "", change.added.length ? `+ ${change.added.slice(0, 2).map((id) => changeName(id, [...change.removed, ...change.added])).join(", ")}` : "", Math.abs(change.costDelta) >= 0.005 ? `${signed(change.costDelta, money)}/week` : "", change.targetsDelta ? `${signed(change.targetsDelta, String)} target${Math.abs(change.targetsDelta) > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ")
     : null);
 
-  return (
-    <div className="screen" style={{ gap: 24 }}>
-      <header className="top">
-        <a href="#/report" className="wordmark">kirby</a>
-        <nav className="row" style={{ gap: 4 }} aria-label="Main">
-          <a href="#/prices" className="btn btn-ghost" style={{ color: "var(--ink)", fontWeight: 600 }}>Prices</a>
-          <a href="#/foods" className="btn btn-ghost" style={{ color: "var(--ink)", fontWeight: 600 }}>Foods</a>
-          <button type="button" className="btn btn-soft" onClick={() => setAdjust(true)}>Adjust</button>
-          <a href="#/settings" className="chip-x" aria-label="Settings" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3A404A" strokeWidth="1.75" strokeLinecap="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></svg></a>
-        </nav>
-      </header>
+  // A decision is needed when the budget can't cover every target and there are options to pick from.
+  const decision = tradeoffs.length > 0 && short.length > 0;
+  const decisionTitle = spend >= 0.95 * bp.budget ? `${money(bp.budget)} can't cover ${short.length} target${short.length === 1 ? "" : "s"}` : `${short.length} target${short.length === 1 ? "" : "s"} fall${short.length === 1 ? "s" : ""} short`;
+  const warnings = alerts.filter((a) => a.severity === "warning" && !a.enforced).length;
+  const metText = bp.targetsMet === bp.targetsCounted ? `All ${bp.targetsCounted} targets met` : `${bp.targetsMet} of ${bp.targetsCounted} targets met`;
 
-      <h1 className="sr-only">Your week</h1>
-      <StorageWarning />
-      <section aria-label="At a glance" className="stack-lg">
-        <div className="stack">
-          {/* Headline (SPEC v0.5): what the targets cost. The budget is a ceiling, not the headline. */}
-          <p className="num" style={{ margin: 0, fontSize: 22, lineHeight: 1.25, fontWeight: 600, letterSpacing: "-0.01em" }}>
-            {bp.targetsMet === bp.targetsCounted ? `Meets all ${bp.targetsCounted} targets` : `Meets ${bp.targetsMet} of ${bp.targetsCounted} targets`} for <span style={{ fontSize: 28, fontWeight: 700 }}>{money(spend)}</span>/{per}
-          </p>
+  // Card 1: the next thing to do. Before the trip it's the list; after it, what to eat first.
+  const day = trip.shoppedAt ? kitchenDay(trip.shoppedAt, isoDay()) : 1;
+  const eatFirst = trip.bought.filter((b) => b.useWithinDays !== undefined && foods.has(b.foodId)).sort((a, b) => a.useWithinDays! - b.useWithinDays!);
+  const stillFresh = eatFirst.filter((b) => b.useWithinDays! >= day);
+  const costStage = bp.stages.find((st) => st.name === "cost");
+  const cheapestWeek = costStage && Number.isFinite(costStage.objective) ? costStage.objective * 7 : undefined;
+  const showCheapest = !(profile.budgetMode === "cheapest" || cheapestWeek === undefined || cheapestWeek <= 0 || spend - cheapestWeek * bp.weeks < 2);
+
+  return (
+    <div className="panel-scroll">
+      <div className="dash" role="region" aria-label="At a glance">
+        <h1 className="sr-only">Your week</h1>
+        <StorageWarning />
+
+        {decision && (
+          <button type="button" className="banner" onClick={() => setSheet("tradeoffs")}>
+            <SeverityMarker severity="warning" />
+            <span className="stack" style={{ flex: 1, gap: 1 }}>
+              <span style={{ fontSize: 15, fontWeight: 600 }}>{decisionTitle}</span>
+              <span className="small" style={{ color: "#6b3a0a" }}>See your options</span>
+            </span>
+            <Icon name="chev" size={18} color="#8a4304" style={{ transform: "rotate(-90deg)" }} />
+          </button>
+        )}
+
+        {!trip.done ? (
+          <a href="#/list" className="next-card">
+            <span className="next-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17" /></svg></span>
+            <span className="stack" style={{ flex: 1, gap: 3 }}>
+              <span className="eyebrow">Next</span>
+              <span className="next-title">Shop your list</span>
+              <span className="small num">{bp.items.length} items · about {money(first)} at checkout{trip.checked.length ? ` · ${trip.checked.filter((id) => bp.items.some((i) => i.foodId === id)).length} in cart` : ""}</span>
+            </span>
+            <Icon name="chev" size={20} color="#fff" style={{ transform: "rotate(-90deg)" }} />
+          </a>
+        ) : (
+          <a href="#/kitchen" className="next-card">
+            <span className="next-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3 2" /></svg></span>
+            <span className="stack" style={{ flex: 1, gap: 3 }}>
+              <span className="eyebrow">{stillFresh.length ? "Eat first" : "In your kitchen"}</span>
+              <span className="next-title">{stillFresh.length ? `${shortName(foods.get(stillFresh[0]!.foodId)!.name)}, by day ${stillFresh[0]!.useWithinDays}` : eatFirst.length ? "Everything else keeps" : "Nothing needs eating soon"}</span>
+              <span className="small num">{stillFresh[1] ? `Then ${shortName(foods.get(stillFresh[1].foodId)!.name).toLowerCase()}. ` : ""}Today is day {day}.</span>
+            </span>
+            <Icon name="chev" size={20} color="#fff" style={{ transform: "rotate(-90deg)" }} />
+          </a>
+        )}
+
+        <section aria-label="Cost" className="card-b">
+          <div className="between" style={{ alignItems: "baseline" }}>
+            <h2 className="eyebrow muted">Cost</h2>
+            <span className="small num" style={{ color: left >= -0.005 ? "var(--text-2)" : "var(--short-ink)" }}>{left >= -0.005 ? `${money(Math.max(0, left))} under ${money(bp.budget)}` : `${money(-left)} over ${money(bp.budget)}`}</span>
+          </div>
+          <p className="big-num num">{money(spend)}<span>/{per}</span></p>
           <RangeBar value={spend} target={bp.budget} short={left < -0.005} label={`Spending ${money(spend)} of a ${money(bp.budget)} budget`} />
-          <span className="between small num" style={{ gap: 8 }}>
-            <span style={{ color: "var(--text-2)" }}>{left >= -0.005 ? `${money(Math.max(0, left))} under your ${money(bp.budget)} budget` : `${money(-left)} over your ${money(bp.budget)} budget`}</span>
-            {priceLabel && <a href="#/prices" className="xsmall muted" style={{ textAlign: "right" }}>{priceLabel}</a>}
-          </span>
-          {(Math.abs((bp.totals.firstTripCost ?? bp.totals.checkoutCost) - spend) > 0.5 || bp.tripsPerWeek === 2) && (() => {
-            // First trip (SPEC §5.9) is the checkout total, so it gets the same weight as the budget line (SPEC v0.5).
-            const first = bp.totals.firstTripCost ?? bp.totals.checkoutCost;
-            const midweek = bp.tripsPerWeek === 2 ? bp.items.reduce((a, i) => a + (i.firstTripCost ?? 0), 0) : 0;
-            const over = first > bp.budget + 0.005;
-            return (
-              <span className={`small num ${over ? "warn-line" : ""}`} style={over ? undefined : { color: "var(--text-2)" }}>
-                First trip ≈ <b style={{ fontWeight: 600, color: "var(--ink)" }}>{money(first)}</b> at checkout{over ? " (over budget)" : ""}{midweek > 0 ? ` · mid-week top-up ≈ ${money(midweek)}` : ""}{carryover > 0.5 ? ` · ${money(carryover)} of it lasts past this ${per}` : ""}
-              </span>
-            );
-          })()}
+          {decision && (
+            <button type="button" className="inline-warn" onClick={() => setSheet("tradeoffs")}>
+              <span style={{ flex: 1 }}>{decisionTitle}</span>
+              <Icon name="chev" size={16} color="#6b3a0a" style={{ transform: "rotate(-90deg)" }} />
+            </button>
+          )}
+          {showFirst && (
+            <div className="stack card-sep" style={{ gap: 8 }}>
+              <span className="between small"><span style={{ fontWeight: 600 }}>First trip at checkout{firstOver ? " (over budget)" : ""}</span><span className={`num ${firstOver ? "warn-line" : ""}`}>≈ {money(first)}</span></span>
+              {carryover > 0.5 && bp.tripsPerWeek === 1 && (
+                <>
+                  <div role="img" aria-label={`Of ${money(first)} at checkout, ${money(first - carryover)} is used this ${per} and ${money(carryover)} lasts past it`} className="split">
+                    <span style={{ flex: Math.max(1, first - carryover), background: "var(--accent)" }} />
+                    <span style={{ flex: carryover, background: "var(--band)" }} />
+                  </div>
+                  <span className="legend small num">
+                    <span><i style={{ background: "var(--accent)" }} />{money(first - carryover)} used this {per}</span>
+                    <span><i style={{ background: "var(--band)" }} />{money(carryover)} lasts past it</span>
+                  </span>
+                </>
+              )}
+              {midweek > 0 && <span className="small num" style={{ color: "var(--text-2)" }}>Mid-week top-up ≈ {money(midweek)}{carryover > 0.5 ? ` · ${money(carryover)} lasts past this ${per}` : ""}</span>}
+            </div>
+          )}
           {spoil > 0.25 && <span className="small muted num">Includes ≈ {money(spoil)} of packages you may not finish before they spoil. Freeze extras, or pick a smaller size.</span>}
           {persons.length > 1 && <span className="small num" style={{ color: "var(--text-2)" }}>For {persons.length} people · {targets.kcalBasket.toLocaleString("en-US")} kcal/day ({persons.map((x) => `${x.label} ${x.kcal.toLocaleString("en-US")}`).join(" · ")})</span>}
-          {(() => {
-            // "Balanced basket" may spend up to 25% above the minimum. Say what the strict
-            // cheapest week would cost, so the trade-off is visible (SPEC v0.5). The cost stage's optimum is that
-            // minimum per day (approximate when food-form preferences weight prices).
-            const costStage = bp.stages.find((st) => st.name === "cost");
-            const cheapestWeek = costStage && Number.isFinite(costStage.objective) ? costStage.objective * 7 : undefined;
-            if (profile.budgetMode === "cheapest" || cheapestWeek === undefined || cheapestWeek <= 0 || spend - cheapestWeek * bp.weeks < 2) return null;
-            return (
-              <span className="small num" style={{ color: "var(--text-2)" }}>
-                The cheapest week with the same targets is about {money(cheapestWeek)}.{" "}
-                <button type="button" className="link-btn small" style={{ padding: 0, minHeight: 0, display: "inline" }} onClick={() => s.updateProfile({ budgetMode: "cheapest" })}>Switch to Cheapest week</button>
-              </span>
-            );
-          })()}
-          {costs[0] && <button type="button" className="link-btn small" style={{ alignSelf: "flex-start", padding: 0, minHeight: 32 }} onClick={() => setTab("nutrients")}>Biggest cost driver: {costLabel(costs[0])} (≈ +{money(costs[0].perWeek)}/week)</button>}
-        </div>
-        <div className="grid3">
-          <button type="button" className="ring-btn" onClick={() => setTab("nutrients")} aria-label={`Targets: ${bp.targetsMet} of ${bp.targetsCounted} met${short.length ? `; ${short.map((c) => NUTRIENT_LABEL[c.nutrient]).join(", ")} need attention` : ""}`}>
-            <SegmentedRing met={bp.targetsMet} total={bp.targetsCounted} label={`${bp.targetsMet} of ${bp.targetsCounted} targets met`} />
-            <span className="xsmall muted">of {bp.targetsCounted} targets</span>
+          {showCheapest && (
+            // "Balanced basket" may spend up to 25% above the minimum; say what the strict cheapest week would cost (SPEC v0.5).
+            <div className="between card-sep" style={{ gap: 8, minHeight: 44 }}>
+              <span className="small num" style={{ color: "var(--text-2)" }}>The cheapest week with the same targets is about {money(cheapestWeek!)}.</span>
+              <button type="button" className="btn" style={{ fontSize: 13, flex: "none" }} aria-label="Switch to Cheapest week" onClick={() => s.updateProfile({ budgetMode: "cheapest" })}>Switch</button>
+            </div>
+          )}
+          {costs[0] && <button type="button" className="link-btn small" style={{ alignSelf: "flex-start", padding: 0, minHeight: 32, textAlign: "left" }} onClick={() => setSheet("nutrients")}>Biggest cost driver: {costLabel(costs[0])} (≈ +{money(costs[0].perWeek)}/week)</button>}
+          {priceLabel && <a href="#/settings" className="xsmall muted">Prices: {priceLabel}</a>}
+        </section>
+
+        <section aria-label="Nutrition" className="card-b">
+          <div className="between" style={{ alignItems: "baseline" }}>
+            <h2 className="eyebrow muted">Nutrition</h2>
+            <span className="small" style={{ fontWeight: 600, color: short.length ? "var(--short-ink)" : "var(--accent-ink)" }}>{metText}</span>
+          </div>
+          <button type="button" className="tiles" onClick={() => setSheet("nutrients")} aria-label={`Targets: ${bp.targetsMet} of ${bp.targetsCounted} met${short.length ? `; ${short.map((c) => NUTRIENT_LABEL[c.nutrient]).join(", ")} need attention` : ""}. See all nutrients`}>
+            {counted.map((c) => <span key={c.nutrient} style={{ background: short.includes(c) || c.status === "over" ? "var(--short)" : "var(--band)" }} />)}
           </button>
-          <button type="button" className="ring-btn" onClick={() => setTab("nutrients")} aria-label={`Protein ${Math.round(bp.totals.proteinG)} of ${Math.round(targets.proteinG)} grams; ${proteinPerDollar.toFixed(0)} grams per dollar`}>
-            <Ring value={bp.totals.proteinG} max={targets.proteinG} center={String(Math.round(bp.totals.proteinG))} short={proteinRow?.status === "short"} label={`${Math.round(bp.totals.proteinG)} grams protein`} />
-            <span className="xsmall muted" style={{ textAlign: "center", lineHeight: 1.3 }}>g protein<br />{proteinPerDollar.toFixed(0)} g per $</span>
-          </button>
-          {/* Plants: a plain count unless the user opted in to the 30-plants target (SPEC v0.5). */}
-          <button type="button" className="ring-btn" onClick={() => setPlantsOpen(true)} aria-label={targets.plantsTarget > 0 ? `Plants: ${bp.plantsCount} of ${targets.plantsTarget} this week` : `${bp.plantsCount} different plants this week`}>
-            <Ring value={bp.plantsCount} max={targets.plantsTarget > 0 ? targets.plantsTarget : Math.max(1, bp.plantsCount)} center={String(bp.plantsCount)} short={targets.plantsTarget > 0 && bp.plantsCount < targets.plantsTarget} label={`${bp.plantsCount} plants`} />
-            <span className="xsmall muted">{targets.plantsTarget > 0 ? `of ${targets.plantsTarget} plants` : "plants"}</span>
-          </button>
+          {short.length > 0 && <span className="row small"><span style={{ flex: "none", width: 12, height: 12, borderRadius: 3, background: "var(--short)" }} /><span style={{ flex: 1, fontWeight: 600 }}>{short.slice(0, 3).map((c) => NUTRIENT_LABEL[c.nutrient]).join(", ")}{short.length > 3 ? ` and ${short.length - 3} more` : ""} {short.length === 1 ? "falls" : "fall"} short</span></span>}
+          <div className="stack card-sep" style={{ gap: 6 }}>
+            <MacroBar p={pK} c={cK} f={fK} label={`Macros: protein ${Math.round(bp.totals.proteinG)} g, carbs ${Math.round(bp.totals.carbG)} g, fat ${Math.round(bp.totals.fatG)} g`} />
+            <span className="small num" style={{ color: "var(--text-2)" }}>P {Math.round(bp.totals.proteinG)} g · C {Math.round(bp.totals.carbG)} g · F {Math.round(bp.totals.fatG)} g · {Math.round(bp.totals.kcal).toLocaleString("en-US")} of {targets.kcalBasket.toLocaleString("en-US")} kcal/day</span>
+            <span className="small num" style={{ color: "var(--text-2)" }}>{Math.round(bp.totals.proteinG)} of {Math.round(targets.proteinG)} g protein · {proteinPerDollar.toFixed(0)} g per dollar</span>
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            {/* Plants: a plain count unless the user opted in to the 30-plants target (SPEC v0.5). */}
+            <button type="button" className="pill" onClick={() => setSheet("plants")} aria-label={targets.plantsTarget > 0 ? `Plants: ${bp.plantsCount} of ${targets.plantsTarget} this week` : `${bp.plantsCount} different plants this week`}>
+              <Icon name="plants" size={16} color="#14482f" />
+              {targets.plantsTarget > 0 ? `${bp.plantsCount} of ${targets.plantsTarget} plants` : `${bp.plantsCount} different plants`}
+            </button>
+            {alerts.length > 0 && (
+              <button type="button" className={`pill ${warnings ? "pill-warn" : "pill-plain"}`} onClick={() => setSheet("notes")}>
+                <SeverityMarker severity={warnings ? "warning" : "info"} />
+                {alerts.length} note{alerts.length === 1 ? "" : "s"} on this week
+              </button>
+            )}
+          </div>
+        </section>
+
+        <div className="grid2">
+          <button type="button" className="btn btn-dark" style={{ height: 48 }} onClick={() => setSheet("adjust")}>Adjust</button>
+          <button type="button" className="btn btn-soft" style={{ height: 48 }} onClick={s.changeItUp} disabled={status === "planning" || status === "refining"}>Change it up</button>
         </div>
-        <div className="stack" style={{ gap: 6 }}>
-          <MacroBar p={pK} c={cK} f={fK} label={`Macros: protein ${Math.round(bp.totals.proteinG)} g, carbs ${Math.round(bp.totals.carbG)} g, fat ${Math.round(bp.totals.fatG)} g`} />
-          <span className="small num" style={{ color: "var(--text-2)" }}>P {Math.round(bp.totals.proteinG)} g · C {Math.round(bp.totals.carbG)} g · F {Math.round(bp.totals.fatG)} g · {Math.round(bp.totals.kcal).toLocaleString("en-US")} of {targets.kcalBasket.toLocaleString("en-US")} kcal/day</span>
-        </div>
-        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-soft" onClick={s.changeItUp} disabled={status === "planning" || status === "refining"}>Change it up</button>
-          {variation && <button type="button" className="link-btn" onClick={s.backToUsual}>Back to my usual plan</button>}
-        </div>
+        {variation && <button type="button" className="link-btn" style={{ alignSelf: "flex-start" }} onClick={s.backToUsual}>Back to my usual plan</button>}
         {status === "error" && <div className="row small" role="alert" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--warn-soft)" }}><span style={{ flex: 1 }}>Couldn't update your week{s.error ? `: ${s.error}` : ""}. Showing the last plan.</span><button type="button" className="link-btn" onClick={() => s.replan(false)}>Try again</button></div>}
         {(status === "planning" || status === "refining") && <span className="row small muted" role="status"><span className="spinner" aria-hidden="true" />Fine-tuning your week…</span>}
         {status === "ready" && bp.status === "approximate" && <span className="small muted">Approximate: we couldn't fully tailor this plan.</span>}
@@ -202,90 +217,49 @@ export function Report() {
             <button type="button" className="link-btn" style={{ padding: "0 14px" }} onClick={s.undo} disabled={!s.history.length}>Undo</button>
           </div>
         )}
-      </section>
+        {trip.done && <button type="button" className="btn" onClick={() => { s.newList(); go("list"); }}>Start next week's list</button>}
 
-      <section aria-label="Heads up" className="stack" style={{ gap: 0 }}>
-        <h2 style={{ marginBottom: 6 }}>Heads up</h2>
-        {alerts.length === 0 && tradeoffs.length === 0 && <p className="small muted" style={{ padding: "8px 0" }}>Nothing to watch this week.</p>}
-        {tradeoffs.length > 0 && short.length > 0 && (
-          <AlertRow id="tradeoffs" open={open === "tradeoffs" || open === "first"} onToggle={(id) => setOpen(open === id ? null : id)} severity="warning" title={spend >= 0.95 * bp.budget ? `${money(bp.budget)} can't cover ${short.length} target${short.length === 1 ? "" : "s"}` : `${short.length} target${short.length === 1 ? "" : "s"} fall${short.length === 1 ? "s" : ""} short`} word="Trade-off">
-            <p className="small" style={{ color: "var(--text-2)" }}>Pick one:</p>
-            <div role="radiogroup" aria-label="Trade-off" className="stack" style={{ gap: 6 }}>
-              {tradeoffs.map((o) => {
-                const selected = bp === o.blueprint || (o.mode === "default" && !tradeoffs.some((t) => t.blueprint === bp));
-                return (
-                  <label key={o.mode} className="stack" style={{ gap: 6, padding: "10px 12px", border: selected ? "2px solid var(--accent)" : "1px solid var(--line)", borderRadius: 12, background: selected ? "var(--accent-soft)" : "#fff", cursor: "pointer" }}>
-                    <span className="row" style={{ minHeight: 28 }}>
-                      <input type="radio" name="tradeoff" checked={selected} onChange={() => s.applyTradeoff(o.mode)} style={{ width: 18, height: 18, margin: 0, accentColor: "#1E6B45" }} />
-                      <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{o.label}</span>
-                      <span className="num" style={{ fontSize: 14 }}>{money(o.cost)}</span>
-                    </span>
-                    <span role="img" aria-label={`${o.targetsMet} of ${o.targetsCounted} targets met`} style={{ display: "flex", gap: 2, paddingLeft: 28 }}>
-                      {Array.from({ length: o.targetsCounted }, (_, i) => <span key={i} style={{ width: 6, height: 12, borderRadius: 2, background: i < o.targetsMet ? "#1E6B45" : "#C26A12" }} />)}
-                    </span>
-                    {selected && <span className="small" style={{ paddingLeft: 28, color: "var(--text-2)" }}>{o.mode === "stretch" ? `${o.cost > bp.budget ? `+${money(o.cost - bp.budget)} over budget. ` : ""}${o.addedFoods.length ? `Adds ${o.addedFoods.slice(0, 3).map((id) => shortName(foods.get(id)?.name ?? id).toLowerCase()).join(", ")}.` : ""}` : o.short.length ? `${o.short.map((n) => NUTRIENT_LABEL[n]).join(", ")} ${o.short.length === 1 ? "falls" : "fall"} short.` : "Every target met."}{o.mode === "balanced" ? ` No target below ${Math.round(o.minPct * 100)}%.` : ""}</span>}
-                  </label>
-                );
-              })}
-            </div>
-          </AlertRow>
-        )}
-        {alerts.map((a, i) => (
-          <AlertBlock key={`${a.id}-${i}`} a={a} isOpen={open === a.id + i || (open === "first" && i === 0 && !tradeoffs.length && a.severity === "warning")} onToggle={() => setOpen(open === a.id + i ? null : a.id + i)} onTradeoffs={() => setOpen("tradeoffs")} />
-        ))}
-      </section>
+        <p className="footer-note">General nutrition information, not medical advice. If you're pregnant, have a medical condition or take medication, check with a clinician.</p>
+      </div>
 
-      <section aria-label="Details" className="stack-lg">
-        <div className="seg" role="tablist" aria-label="Details" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-          <button type="button" role="tab" aria-selected={tab === "groceries"} onClick={() => setTab("groceries")}>Groceries</button>
-          <button type="button" role="tab" aria-selected={tab === "nutrients"} onClick={() => setTab("nutrients")}>Nutrients</button>
-        </div>
-        {tab === "groceries" ? (
-          <div className="stack-lg" role="tabpanel" aria-label="Groceries">
-            <div className="between">
-              <span className="row xsmall muted" style={{ gap: 14 }}>
-                <span className="row" style={{ gap: 5 }}><span className="pdot mine" />your price</span>
-                <span className="row" style={{ gap: 5 }}><span className="pdot avg" />national avg</span>
-              </span>
-              <button type="button" className="chip-x" aria-label="Share shopping list" onClick={share}><Icon name="share" color="#14181F" /></button>
-            </div>
-            {shared && <p className="small muted" role="status" style={{ whiteSpace: "pre-wrap" }}>{shared}</p>}
-            {profile.allergens.length > 0 && <p className="small" style={{ color: "var(--text-2)" }}>Check labels for “may contain” warnings.</p>}
-            {eatFirstItems.length > 0 && (
-              <div className="stack" role="note" aria-label="Eat first" style={{ gap: 4, padding: "10px 12px", borderRadius: 12, background: "var(--surface)" }}>
-                <span style={{ fontSize: 14, fontWeight: 700 }}>Eat first{twoTrips ? " after each trip" : ""}</span>
-                <span className="small" style={{ color: "var(--text-2)" }}>{eatFirstItems.map((i) => `${shortName(foods.get(i.foodId)!.name)} within ${i.useWithinDays} day${i.useWithinDays === 1 ? "" : "s"}${i.freezeTip ? " (or freeze part on day 1)" : ""}`).join(" · ")}</span>
-              </div>
-            )}
-            {twoTrips && midweek.length > 0 && <p className="small" style={{ color: "var(--text-2)" }}>Two trips: fresh items marked “each trip” are bought half now and half mid-week. Everything else is bought on the first trip.</p>}
-            {groups.map(({ g, items }) => (
-              <div key={g}>
-                <div className="row" style={{ paddingBottom: 6 }}>
-                  <Icon name={g} />
-                  <span style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>{GROUP_LABEL[g]}</span>
-                  <span className="small muted num">{money(items.reduce((t, i) => t + i.cost, 0))}</span>
-                </div>
-                {items.map((i) => {
-                  const f = foods.get(i.foodId)!;
-                  const locked = profile.likedFoods.some((l) => l.foodId === f.id && l.locked);
-                  return (
-                    <a key={i.foodId} href={`#/food/${encodeURIComponent(i.foodId)}`} className="list-row">
-                      <span style={{ flex: 1, fontSize: 15 }}>{f.name}{i.avoidedForm && <span className="xsmall muted" style={{ display: "block" }}>{FORM_LABEL[i.avoidedForm]}, though you'd rather avoid it: needed for a target or much cheaper</span>}</span>
-                      {locked && <Icon name="lock" size={14} />}
-                      <span className="num" style={{ fontSize: 14, minWidth: 56, textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-                        <span>{buyFor(i)}</span>
-                        {i.buyQty && i.buyQty !== qtyFor(i) && <span className="xsmall muted">uses {qtyFor(i)}{bp.weeks > 1 ? "" : " this week"}</span>}
-                      </span>
-                      <PriceDot mine={i.priceSource === "user"} />
-                      <span className="num" style={{ minWidth: 52, textAlign: "right", fontSize: 15 }}>{money(i.cost)}</span>
-                    </a>
-                  );
-                })}
-              </div>
-            ))}
+      {sheet === "tradeoffs" && (
+        <Sheet title="Your options" onClose={() => setSheet(null)}>
+          <p style={{ fontSize: 17, fontWeight: 700 }}>{decisionTitle}</p>
+          <p className="small" style={{ color: "var(--text-2)" }}>Pick one. You can change it later.</p>
+          <div role="radiogroup" aria-label="Trade-off" className="stack" style={{ gap: 6 }}>
+            {tradeoffs.map((o) => {
+              const selected = bp === o.blueprint || (o.mode === "default" && !tradeoffs.some((t) => t.blueprint === bp));
+              return (
+                <label key={o.mode} className="stack" style={{ gap: 6, padding: "10px 12px", border: selected ? "2px solid var(--accent)" : "1px solid var(--line)", borderRadius: 12, background: selected ? "var(--accent-soft)" : "#fff", cursor: "pointer" }}>
+                  <span className="row" style={{ minHeight: 28 }}>
+                    <input type="radio" name="tradeoff" checked={selected} onChange={() => s.applyTradeoff(o.mode)} style={{ width: 18, height: 18, margin: 0, accentColor: "#1E6B45" }} />
+                    <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{o.label}</span>
+                    <span className="num" style={{ fontSize: 14 }}>{money(o.cost)}</span>
+                  </span>
+                  <span role="img" aria-label={`${o.targetsMet} of ${o.targetsCounted} targets met`} style={{ display: "flex", gap: 2, paddingLeft: 28 }}>
+                    {Array.from({ length: o.targetsCounted }, (_, i) => <span key={i} style={{ width: 6, height: 12, borderRadius: 2, background: i < o.targetsMet ? "#1E6B45" : "#C26A12" }} />)}
+                  </span>
+                  {selected && <span className="small" style={{ paddingLeft: 28, color: "var(--text-2)" }}>{o.mode === "stretch" ? `${o.cost > bp.budget ? `+${money(o.cost - bp.budget)} over budget. ` : ""}${o.addedFoods.length ? `Adds ${o.addedFoods.slice(0, 3).map((id) => shortName(foods.get(id)?.name ?? id).toLowerCase()).join(", ")}.` : ""}` : o.short.length ? `${o.short.map((n) => NUTRIENT_LABEL[n]).join(", ")} ${o.short.length === 1 ? "falls" : "fall"} short.` : "Every target met."}{o.mode === "balanced" ? ` No target below ${Math.round(o.minPct * 100)}%.` : ""}</span>}
+                </label>
+              );
+            })}
           </div>
-        ) : (
-          <div className="stack-lg" role="tabpanel" aria-label="Nutrients">
+        </Sheet>
+      )}
+
+      {sheet === "notes" && (
+        <Sheet title="Heads up" onClose={() => setSheet(null)}>
+          <section aria-label="Heads up" className="stack" style={{ gap: 0 }}>
+            {alerts.map((a, i) => (
+              <AlertBlock key={`${a.id}-${i}`} a={a} isOpen={open === a.id + i || (open === "first" && i === 0)} onToggle={() => setOpen(open === a.id + i ? null : a.id + i)} onTradeoffs={() => setSheet("tradeoffs")} />
+            ))}
+          </section>
+        </Sheet>
+      )}
+
+      {sheet === "nutrients" && (
+        <Sheet title="Nutrients" onClose={() => setSheet(null)}>
+          <div className="stack-lg" role="region" aria-label="Nutrients">
             <span className="xsmall muted" style={{ fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}>Needs attention · daily average</span>
             {short.length === 0 && nearLimits.length === 0 && overRows.length === 0 && <p className="small muted">Nothing needs attention: every target is met and nothing is near a limit.</p>}
             {short.map((c) => <NutrientRow key={c.nutrient} c={c} />)}
@@ -312,19 +286,17 @@ export function Report() {
             {metOpen && okLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
             <span className="xsmall muted">Tick = your target · hatched = above the safe upper limit · Targets: National Academies DRIs.</span>
           </div>
-        )}
-      </section>
+        </Sheet>
+      )}
 
-      <p className="footer-note">General nutrition information, not medical advice. If you're pregnant, have a medical condition or take medication, check with a clinician. <a href="#/settings">Settings</a></p>
-
-      {plantsOpen && (
-        <Sheet title={`${bp.plantsCount} plants this week`} onClose={() => setPlantsOpen(false)}>
+      {sheet === "plants" && (
+        <Sheet title={`${bp.plantsCount} plants this week`} onClose={() => setSheet(null)}>
           <p className="small" style={{ color: "var(--text-2)" }}>Eating more kinds of plants is associated with a more diverse gut microbiome (McDonald et al. 2018, observational).</p>
           <div className="chips">{bp.plants.map((k) => <span key={k} className="chip chip-soft" style={{ paddingRight: 14 }}>{k.replace(/-/g, " ")}</span>)}</div>
           <span className="row xsmall muted"><EvidencePips grade="emerging" /></span>
         </Sheet>
       )}
-      {adjust && <Adjust onClose={() => setAdjust(false)} />}
+      {sheet === "adjust" && <Adjust onClose={() => setSheet(null)} />}
     </div>
   );
 }

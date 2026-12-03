@@ -86,7 +86,7 @@ export function Prices() {
 
   return (
     <div className="screen">
-      <a href="#/report" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back to your week</a>
+      <a href="#/settings" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back to Settings</a>
       <div className="stack" style={{ gap: 4 }}>
         <h1 style={{ fontSize: 26 }}>My prices</h1>
         <p className="small muted">Saved on this device. Unpriced foods use national averages: monthly BLS average prices for staples like eggs, milk, chicken and bread, USDA averages of advertised supermarket prices for yogurt, cottage cheese, chicken thighs and ground turkey, USDA ERS prices in current dollars for most fruit, vegetables and beans, and Kirby estimates for the rest.</p>
@@ -128,7 +128,7 @@ export function Prices() {
               <span className="row small" style={{ gap: 6, flexWrap: "wrap" }}>
                 <PriceDot mine={pr.source === "user"} />
                 <a href={`#/food/${encodeURIComponent(f.id)}`} style={{ fontWeight: 500, fontSize: 14, color: "inherit" }}>{f.name}</a>
-                <span className="muted">{mine?.storeLabel ? `${mine.storeLabel} · ` : ""}{money(pr.packagePrice)}/{f.purchaseUnits.find((u) => u.grams === pr.packageGrams)?.label}</span>
+                <span className="muted">{mine?.storeLabel ? `${mine.storeLabel} · ` : ""}{money(pr.packagePrice)}/{pr.label}</span>
                 {mine && <PriceBadges u={mine} />}
               </span>
               <span className="row" style={{ gap: 8, paddingLeft: 14 }} role="img" aria-label={`${Math.round(v)} ${RANK.find((r) => r.id === rank)!.label}`}>

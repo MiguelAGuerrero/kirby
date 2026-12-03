@@ -9,6 +9,7 @@ import { isoDay, shortName } from "./format";
 import { packKind } from "./pack";
 import { TabHeader } from "./Shell";
 import { useUseIn } from "./Dishes";
+import { PortionLine } from "./Portion";
 
 type Stage = "counter" | "fridge" | "frozen";
 const STAGE_LABEL: Record<Stage, string> = { counter: "Counter", fridge: "Fridge", frozen: "Freezer" };
@@ -31,6 +32,7 @@ export function Kitchen() {
   const s = useKirby();
   const { trip, data, profile } = s;
   const foods = useMemo(() => new Map(data!.foods.map((f) => [f.id, f])), [data]);
+  const planItems = useMemo(() => new Map((s.blueprint?.items ?? []).map((i) => [i.foodId, i])), [s.blueprint]);
   const shortLived = useMemo(() => trip.bought.filter((b) => b.useWithinDays !== undefined && b.useWithinDays < 7).map((b) => b.foodId), [trip.bought]);
   const useIn = useUseIn(shortLived);
   if (!trip.shoppedAt)
@@ -88,6 +90,7 @@ export function Kitchen() {
                         <div className="tl-track">{segs.map((x) => <span key={x.stage} className={`tl-seg ${x.stage}`} style={{ left: x.left, width: x.width }}>{x.label}</span>)}</div>
                       </div>
                       {dishes && <span className="xsmall muted" style={{ paddingLeft: 86 }}>Use in: {dishes.join(", ")}</span>}
+                      {planItems.get(b.foodId) && <PortionLine item={planItems.get(b.foodId)!} period={s.blueprint!.period} indent={86} />}
                     </div>
                   );
                 })}

@@ -3,9 +3,10 @@
  * For each test profile: the cheapest week as Kirby builds it today, then with each rule alone, then all rules.
  * Rules are applied by adjusting inputs (food data, caps, targets); no engine code changes.
  *
- * Solves the way the app does (precomputed basket, then refine; time-limited), so small differences are noise.
+ * Solves the way the app does (precomputed basket, then refine) with the app's reproducible work limit,
+ * so the same inputs give the same plan.
  *
- *   npx tsx scripts/experiments/wisdom-costs.ts [--time 6] [--only <profile index>] [--json out.json]
+ *   npx tsx scripts/experiments/wisdom-costs.ts [--nodes 2] [--only <profile index>] [--json out.json]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { FoodsFileZ, ReferenceFileZ, type Food, type NutrientId } from "../../src/data/schema";
@@ -17,7 +18,7 @@ import { templateFor } from "../../src/engine/templates";
 import type { Profile, Targets } from "../../src/engine/types";
 
 const args = process.argv.slice(2);
-const TIME = Number(args[args.indexOf("--time") + 1]) || 6;
+const NODES = Number(args[args.indexOf("--nodes") + 1]) || 2; // the app's reproducible setting (src/engine/worker.ts)
 const ONLY = args.includes("--only") ? Number(args[args.indexOf("--only") + 1]) : undefined;
 const JSON_OUT = args.includes("--json") ? args[args.indexOf("--json") + 1] : undefined;
 
@@ -119,12 +120,12 @@ async function solve(profile: Profile, rules: Rule[]) {
   const ctx: Ctx = { foods: structuredClone(foods0), targets: computeTargets(profile, ref.dri), profile };
   for (const r of rules) r.apply(ctx);
   const template = templateFor(ref.patterns, { eatingPattern: profile.eatingPattern, kcal: ctx.targets.kcalBasket, carbShare: profile.macro.carbShareOfRemainder });
-  const req: PlanRequest = { profile, foods: ctx.foods, dri: ref.dri, template, targets: ctx.targets, timeLimitSec: TIME };
+  const req: PlanRequest = { profile, foods: ctx.foods, dri: ref.dri, template, targets: ctx.targets, workLimit: { nodes: NODES, backstopSec: 120 } };
   // The app's path: seed from the precomputed basket, then refine over its neighbourhood (src/engine/worker.ts).
   const bp = (await refine(req, await firstResult(req, matrix), matrix)).blueprint;
   const short = bp.coverage.filter((r) => r.target.counted && (r.status === "short" || r.status === "below_ai")).map((r) => r.nutrient);
   return {
-    weekly: Math.round(bp.totals.cost * 7 * 100) / 100,
+    weekly: Math.round(bp.totals.cost * 100) / 100, // totals are per budget period (weekly here)
     met: `${bp.targetsMet}/${bp.targetsCounted}`,
     short,
     foods: bp.items.map((i) => i.foodId).sort(),

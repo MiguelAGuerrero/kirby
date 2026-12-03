@@ -1,7 +1,7 @@
 /**
  * "What do you like to cook and eat?" (SPEC §5.14; docs/research/cuisine-preferences.md §3–4). A culinary preference,
  * never nationality, heritage or location. Multi-select chips; "Anything" is the default and is stored as `cuisines: []`.
- * Used by the stepper (Step 4) and Settings; the lean strength lives in the Adjust sheet.
+ * Used by the stepper (Step 4) and Settings. Picks only favor familiar foods; they never steer toward dishes.
  */
 import type { CuisineId, DishesFile } from "../data/schema";
 
@@ -45,7 +45,7 @@ function Chip({ label, hint, pressed, onClick }: { label: string; hint: string; 
   );
 }
 
-/** The chip group. Renders nothing when the dish data didn't load (no dish layer, so nothing to lean toward). */
+/** The chip group. Renders nothing when the dish data didn't load (no dish layer, so nothing to favor). */
 export function CuisineChips({ value, onChange, options, anythingHint = "no preference" }: { value: readonly CuisineId[] | undefined; onChange: (v: CuisineId[]) => void; options: readonly CuisineOption[]; anythingHint?: string }) {
   if (!options.length) return null;
   const selected = value ?? [];
@@ -64,7 +64,7 @@ export function CuisineQuestion(props: Parameters<typeof CuisineChips>[0]) {
   return (
     <div className="stack" style={{ gap: 6 }}>
       <span className="field">{CUISINE_QUESTION}</span>
-      <span className="small muted">Pick any. We'll lean your groceries toward dishes like these.</span>
+      <span className="small muted">Pick any. We'll favor everyday foods these cuisines use.</span>
       <CuisineChips {...props} />
     </div>
   );

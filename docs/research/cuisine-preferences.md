@@ -95,7 +95,7 @@ The ids are stable kebab-case and are never shown to users. The chip order is **
 
 ```
 What do you like to cook and eat?                 ← field label (existing .field style)
-Pick any. We'll lean your groceries toward dishes like these.   ← .small .muted helper
+Pick any. We'll favor everyday foods these cuisines use.   ← .small .muted helper
 
 [ Anything        ]  [ American classics          ]
 [ no preference   ]  [ chili, roast chicken, mac… ]

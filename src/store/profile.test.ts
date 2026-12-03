@@ -88,3 +88,30 @@ describe("units", () => {
     expect(sanitizeProfile(defaultProfile())!.units).toBeUndefined();
   });
 });
+
+describe("dish layer profile fields (SPEC §5.14)", () => {
+  it("gives older saves the defaults: Anything, moderate, nothing hidden or owned", () => {
+    const old = { ...defaultProfile({ ageYears: 40 }) } as Record<string, unknown>;
+    for (const k of ["cuisines", "cuisineLean", "hiddenDishIds", "pantryOwned"]) delete old[k];
+    const p = sanitizeProfile(old)!;
+    expect(p).toMatchObject({ cuisines: [], cuisineLean: "moderate", hiddenDishIds: [], pantryOwned: [] });
+  });
+  it("keeps valid values and drops unknown or repeated ids one by one", () => {
+    const p = sanitizeProfile({ ...defaultProfile({ ageYears: 40 }), cuisines: ["italian", "asian", "italian", 3, "south-asian"], cuisineLean: "strong", hiddenDishIds: ["mx-tacos", "mx-tacos", "<script>", 5], pantryOwned: ["soy-sauce", "Soy Sauce"] })!;
+    expect(p.cuisines).toEqual(["italian", "south-asian"]);
+    expect(p.cuisineLean).toBe("strong");
+    expect(p.hiddenDishIds).toEqual(["mx-tacos"]);
+    expect(p.pantryOwned).toEqual(["soy-sauce"]);
+  });
+  it('reads "anything" as no cuisines and an invalid lean as the default', () => {
+    const p = sanitizeProfile({ ...defaultProfile({ ageYears: 40 }), cuisines: "anything", cuisineLean: "extreme", hiddenDishIds: "x" })!;
+    expect(p.cuisines).toEqual([]);
+    expect(p.cuisineLean).toBe("moderate");
+    expect(p.hiddenDishIds).toEqual([]);
+  });
+  it("round-trips through export and import", () => {
+    const profile = defaultProfile({ ageYears: 40, cuisines: ["chinese", "japanese-korean"], cuisineLean: "light", hiddenDishIds: ["cn-congee"], pantryOwned: ["soy-sauce"] });
+    const s = importState(JSON.stringify({ app: "kirby", version: 2, exportedAt: "x", profile, userPrices: [], onboarded: true }));
+    expect(s.profile).toMatchObject({ cuisines: ["chinese", "japanese-korean"], cuisineLean: "light", hiddenDishIds: ["cn-congee"], pantryOwned: ["soy-sauce"] });
+  });
+});

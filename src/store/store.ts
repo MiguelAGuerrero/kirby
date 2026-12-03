@@ -80,9 +80,26 @@ let userInitiated = false;
 /** Key of the inputs the current plan was solved for (SPEC §5.2 notes: cached plan for unchanged inputs). */
 let pendingKey: string | null = null;
 
-/** FNV-1a over the plan inputs. Same profile, prices, variation and data → same key → show the saved plan. */
-export function planKey(profile: Profile, userPrices: UserPriceSource[], variation: Variation | null, foodsHash: string, seed: number | null = null): string {
-  const text = JSON.stringify({ profile, userPrices, variation, seed, foodsHash, v: STATE_VERSION });
+/**
+ * The profile as the solve sees it (SPEC §5.14). `pantryOwned` never affects the solve, so it is left out. The cuisine
+ * fields join only when they differ from the defaults (cuisines picked, dishes hidden), so saves from before the dish
+ * layer keep their cached plan; `cuisineLean` means nothing for "Anything" and is left out then.
+ */
+export function planKeyProfile(profile: Profile): { profile: Record<string, unknown>; usesDishes: boolean } {
+  const { pantryOwned: _owned, cuisines, cuisineLean, hiddenDishIds, ...rest } = profile;
+  const out: Record<string, unknown> = rest;
+  if (cuisines?.length) Object.assign(out, { cuisines: [...cuisines].sort(), cuisineLean });
+  if (hiddenDishIds?.length) out.hiddenDishIds = [...hiddenDishIds].sort();
+  return { profile: out, usesDishes: !!cuisines?.length || !!hiddenDishIds?.length };
+}
+
+/**
+ * FNV-1a over the plan inputs. Same profile, prices, variation and data → same key → show the saved plan.
+ * `dishesHash` (dishes.v1.json) counts only for profiles that pick cuisines or hide dishes.
+ */
+export function planKey(profile: Profile, userPrices: UserPriceSource[], variation: Variation | null, foodsHash: string, seed: number | null = null, dishesHash: string | null = null): string {
+  const p = planKeyProfile(profile);
+  const text = JSON.stringify({ profile: p.profile, userPrices, variation, seed, foodsHash, ...(p.usesDishes ? { dishesHash } : {}), v: STATE_VERSION });
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return `${h.toString(16)}-${text.length}`;
@@ -216,7 +233,7 @@ export const useKirby = create<State>((set, get) => {
           // Same inputs as last time → show the saved plan instead of re-solving (solves are time-limited, so a
           // re-solve on a busy device could differ for no visible reason).
           const cached = cachedRaw as CachedPlan | undefined;
-          const key = planKey(saved.profile, saved.userPrices, saved.variation ?? null, data.foodsHash, seed);
+          const key = planKey(saved.profile, saved.userPrices, saved.variation ?? null, data.foodsHash, seed, data.dishesHash);
           if (cached && cached.key === key && Array.isArray(cached.blueprint?.items) && cached.targets) {
             pendingKey = key;
             set({ blueprint: cached.blueprint, targets: cached.targets, source: cached.source, status: "ready", tradeoffs: cached.tradeoffs ?? [], causes: cached.causes ?? {}, costs: cached.costs ?? [], tradeoffsPending: false });
@@ -261,7 +278,7 @@ export const useKirby = create<State>((set, get) => {
       previous = blueprint;
       set({ status: "planning", error: null, ...(isUser ? {} : { change: null }) });
       const data = get().data;
-      pendingKey = data ? planKey(profile, userPrices, variation, data.foodsHash, seed) : null;
+      pendingKey = data ? planKey(profile, userPrices, variation, data.foodsHash, seed, data.dishesHash) : null;
       requestPlan(profile, userPrices, variation ?? undefined, seed ?? undefined);
     },
     undo() {
@@ -273,7 +290,7 @@ export const useKirby = create<State>((set, get) => {
       // Restore the exact plan that was showing, instead of re-solving (time-limited solves can differ).
       if (last.blueprint && last.targets && data) {
         if (debounce) { clearTimeout(debounce); debounce = null; }
-        pendingKey = planKey(last.profile, last.userPrices, last.variation ?? get().variation, data.foodsHash, get().seed);
+        pendingKey = planKey(last.profile, last.userPrices, last.variation ?? get().variation, data.foodsHash, get().seed, data.dishesHash);
         set({ blueprint: last.blueprint, targets: last.targets, tradeoffs: last.tradeoffs ?? [], costs: [], status: "ready", tradeoffsPending: false });
         void saveKey("plan", { key: pendingKey, blueprint: last.blueprint, targets: last.targets, source: get().source ?? "full", tradeoffs: last.tradeoffs ?? [] } satisfies CachedPlan);
       } else get().replan(false);

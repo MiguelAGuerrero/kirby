@@ -9,6 +9,9 @@ import { computeTargets } from "./targets";
 import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
 import { formPrefFor, formWeight, formOf } from "./forms";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
+import { cuisineModel, type CuisineModel, type PlanDishes } from "./cuisine";
+// The dish matcher's role minimum (servings a week); used at call time only (dishes.ts imports this module).
+import { DEFAULT_SERVINGS_PER_WEEK } from "./dishes";
 import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
 
 export type PlanMode = "default" | "balanced" | "stretch";
@@ -46,6 +49,11 @@ export interface PlanRequest {
    * seed and inputs give the same plan. Absent means no shuffle (matrix builds and tests stay exact).
    */
   seed?: number;
+  /**
+   * Dish data (SPEC §5.14). Used only when the profile picks cuisines: the "dishes" stage leans the basket toward
+   * complete dishes of those cuisines, and the pantry kit's sodium is reserved inside the sodium limit.
+   */
+  dishes?: PlanDishes;
 }
 
 /** mulberry32-style hash of (seed, id) → [0, 1). Per-food, so the draw doesn't depend on candidate order. */
@@ -175,6 +183,14 @@ interface Built {
   shuffleTerms: Array<[number, number]>;
   /** One term per included food whose form the user would rather avoid (SPEC §5.12). */
   avoidFormTerms: Array<[number, number]>;
+  /** Cuisine lean (SPEC §5.14): food-level bonus and dish-completion rewards, empty for "Anything". */
+  dishTerms: Array<[number, number]>;
+  /** The "dishes" stage objective: dishTerms plus the week's cost, so a dish is worth only so many dollars of the band. */
+  dishObjTerms: Array<[number, number]>;
+  /** Sodium the pantry reservation had to give up (mg/day), minimized right after the nutrition stages (SPEC §5.14). */
+  reserveTerms: Array<[number, number]>;
+  /** One per dish binary: its column and, per required slot, the columns that can fill it (for the completion dive). */
+  dishCols: Array<{ id: string; z: number; slots: number[][]; foods: number[] }>;
   /** Packages-per-trip columns for trip-bound packaged foods, one per package size (SPEC §5.9). */
   packs: Map<string, Array<{ col: number; opt: PackOption }>>;
   budgetDay: number;
@@ -184,7 +200,7 @@ interface Built {
 
 const PROTEINISH: TemplateGroupId[] = ["meat_poultry", "eggs", "seafood", "nuts_seeds", "soy", "legumes", "dairy"];
 
-function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>): Built {
+function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>, cm: CuisineModel | null = null): Built {
   const p = req.profile;
   const integer = !req.fixedSet;
   const mode = req.mode ?? "default";
@@ -252,6 +268,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
 
   // Nutrient minimums (soft, bucketed) and maximums (hard)
   const slackBy = new Map<NutrientId, number>();
+  const reserveTerms: Array<[number, number]> = [];
   const conservative = p.conservativeMode;
   const stretch = mode === "stretch";
   for (const nt of t.nutrients) {
@@ -281,7 +298,16 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
       }
     }
     if (nt.max !== undefined && !nt.supplementOverUl) {
-      lp.addRow(`max_${nt.nutrient}`, sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "high" : "mid")), -Infinity, nt.max - dose);
+      const row = sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "high" : "mid"));
+      const reserve = nt.nutrient === "sodium_mg" && cm?.reserve ? cm.reserve.sodiumMgPerDay : 0;
+      if (reserve > 0) {
+        // Pantry sodium (SPEC §5.14, research §5.3): foods get the limit minus the kit's estimated share. The limit itself
+        // stays hard (the give is bounded by the reservation). The reservation is pursued in its own stage right after
+        // the nutrition stages, so it never costs a nutrient target and never makes a plan infeasible.
+        const el = lp.addCol("pantry_sodium", 0, reserve);
+        reserveTerms.push([el, 1]);
+        lp.addRow(`max_${nt.nutrient}`, [...row, [el, -1]], -Infinity, nt.max - dose - reserve);
+      } else lp.addRow(`max_${nt.nutrient}`, row, -Infinity, nt.max - dose);
     }
   }
   void stretch;
@@ -487,9 +513,72 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     ? foods.filter((f) => !locked.has(f.id) && !p.likedFoods.some((l) => l.foodId === f.id)).map((f) => [y.get(f.id)!, seededUnit(req.seed!, f.id) - 0.5] as [number, number])
     : [];
 
+  // Cuisine lean (SPEC §5.14; research §8.2), integer model only. Every stop: a bonus per food used in the selected
+  // cuisines' dishes, at the form-preference scale. Moderately and Strongly: a binary per eligible dish that can be 1
+  // only when every required slot has a food at the dish matcher's minimum (`matchDishes`: the role's minGPerWeek, else
+  // the food's minServingG × 2 servings a week). Strongly: at least 2 complete dishes, elastic.
+  const dishTerms: Array<[number, number]> = [];
+  const dishCols: Built["dishCols"] = [];
+  if (integer && cm) {
+    const w = cm.weights;
+    for (const id of cm.leanFoods) if (y.has(id) && w.food > 0) dishTerms.push([y.get(id)!, -w.food]);
+    if (w.dish > 0) {
+      // y_f = 1 already means x_f ≥ minServingG × 2 / 7 a day: exactly the matcher's default minimum. A role minimum
+      // above that gets its own indicator u ≤ y_f with x_f ≥ min/7 · u.
+      const fill = new Map<string, number>();
+      const filler = (f: Food, minWeek: number): number | undefined => {
+        const max = ub.get(f.id)!;
+        if (max * 7 + 1e-9 < minWeek) return undefined; // can't reach the minimum (shelf life, caps)
+        const implied = Math.min((f.caps.minServingG * MIN_SERVINGS_PER_WEEK) / 7, max) * 7;
+        if (minWeek <= implied + 1e-9) return y.get(f.id)!;
+        const key = `${f.id}@${minWeek}`;
+        if (!fill.has(key)) {
+          const u = lp.addCol(`u_${key}`, 0, 1, true);
+          lp.addRow(`ux_${key}`, [[x.get(f.id)!, 1], [u, -minWeek / 7]], 0, Infinity);
+          lp.addRow(`uy_${key}`, [[u, 1], [y.get(f.id)!, -1]], -Infinity, 0);
+          fill.set(key, u);
+        }
+        return fill.get(key);
+      };
+      const byId = new Map(foods.map((f) => [f.id, f]));
+      const zCols: Array<[number, number]> = [];
+      for (const e of cm.dishes) {
+        const slots: number[][] = [];
+        const slotFoods = new Set<number>();
+        let ok = true;
+        for (const r of e.roles) {
+          if (r.optional) continue;
+          for (const slot of r.slots) {
+            const cols = slot.flatMap((id) => {
+              const f = byId.get(id);
+              const c = f && y.has(id) ? filler(f, r.minGPerWeek ?? f.caps.minServingG * DEFAULT_SERVINGS_PER_WEEK) : undefined;
+              if (c !== undefined) slotFoods.add(y.get(id)!);
+              return c === undefined ? [] : [c];
+            });
+            if (!cols.length) ok = false;
+            slots.push([...new Set(cols)]);
+          }
+        }
+        if (!ok || !slots.length) continue; // not completable from this candidate set
+        const z = lp.addCol(`dish_${e.dish.id}`, 0, 1, true);
+        slots.forEach((cols, i) => lp.addRow(`dish_${e.dish.id}_${i}`, [[z, 1], ...cols.map((c) => [c, -1] as [number, number])], -Infinity, 0));
+        zCols.push([z, 1]);
+        dishTerms.push([z, -w.dish]);
+        dishCols.push({ id: e.dish.id, z, slots, foods: [...slotFoods] });
+      }
+      if (w.minDishes > 0 && zCols.length) {
+        const s = lp.addCol("dish_short", 0, w.minDishes);
+        lp.addRow("dish_min", [...zCols, [s, 1]], w.minDishes, Infinity);
+        dishTerms.push([s, w.minWeight]);
+      }
+    }
+  }
+  // Rewards are in dollars a week (LEAN_WEIGHTS); the cost terms are per day.
+  const dishObjTerms: Array<[number, number]> = dishTerms.length ? [...dishTerms, ...costObjTerms.map(([c, v]) => [c, v * 7] as [number, number])] : [];
+
   const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
 
-  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
+  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, dishTerms, dishObjTerms, dishCols, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -497,6 +586,8 @@ interface Stage {
   terms: Array<[number, number]>;
   relTol: number;
   absTol: number;
+  /** What the lock row holds, when not the whole objective (the "dishes" stage locks its rewards, not its cost term). */
+  lockTerms?: Array<[number, number]>;
 }
 
 function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
@@ -540,6 +631,14 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
       if (adequacyLeft === 0) diversity();
     }
   }
+  // Pantry sodium reserve (SPEC §5.14): after every nutrition stage, so no target is traded for it, and before cost
+  // wherever the ranking allows, so the week is costed with the seasonings' salt accounted for.
+  if (b.reserveTerms.length) {
+    const NUTRITION = ["feasibility", "all_targets", "balanced", "protein", "micros", "diversity"];
+    let after = 0;
+    stages.forEach((st, i) => { if (NUTRITION.includes(st.name)) after = i + 1; });
+    stages.splice(after, 0, { name: "pantry_sodium", terms: b.reserveTerms, relTol: 0.01, absTol: 1 });
+  }
   if (!costDone) {
     stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01 });
     if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
@@ -548,12 +647,15 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   // (round 2 audit P1), and before plant variety, which it would otherwise be unable to trade within.
   // Avoided food forms (SPEC §5.12) are settled at the same point, first: an avoided form stays only when nutrition
   // or cost needed it, never just to add plant variety or match the template.
-  const settled = ["feasibility", "all_targets", "balanced", "protein", "micros", "diversity", "cost", "trip"];
+  const settled = ["feasibility", "all_targets", "balanced", "protein", "micros", "diversity", "pantry_sodium", "cost", "trip"];
   let at = 0;
   stages.forEach((st, i) => { if (settled.includes(st.name)) at = i + 1; });
   const inserted: Stage[] = [];
   if (b.avoidFormTerms.length) inserted.push({ name: "forms", terms: b.avoidFormTerms, relTol: 0, absTol: 0.01 });
   if (b.varyTerms.length) inserted.push({ name: "variation", terms: b.varyTerms, relTol: 0, absTol: 0.01 });
+  // Cuisine lean (SPEC §5.14): after "Change it up", which is asked for this one plan, and before the seeded shuffle,
+  // which is only a random pick among baskets the real stages found equal. Nutrition, diversity and cost/trip are locked.
+  if (b.dishTerms.length) inserted.push({ name: "dishes", terms: b.dishObjTerms, lockTerms: b.dishTerms, relTol: 0, absTol: 0.01 });
   // Seeded variety goes last among these, so it only chooses among baskets the earlier stages found equal.
   if (b.shuffleTerms.length) inserted.push({ name: "shuffle", terms: b.shuffleTerms, relTol: 0, absTol: 0.01 });
   stages.splice(at, 0, ...inserted);
@@ -574,17 +676,19 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
   }
   const prices = priceTable(foods, req.userPrices);
   if (!foods.length) return emptyBlueprint(req, t, t0);
+  // From the whole food list, so the quick result and the refined one reserve the same pantry sodium.
+  const cm = cuisineModel(req.profile, req.foods, t, req.dishes);
 
-  let result = runModel(highs, build(req, t, foods, prices), t, req);
+  let result = runModel(highs, build(req, t, foods, prices, cm), t, req);
   // Fixed-set LP: drop foods below their minimum serving and re-solve once (SPEC §5.8)
   if (req.fixedSet) {
     const small = result.amounts.filter(([id, g]) => g > 0 && g < foods.find((f) => f.id === id)!.caps.minServingG * MIN_SERVINGS_PER_WEEK / 7 * 0.5).map(([id]) => id);
     if (small.length && small.length < foods.length - 3) {
       foods = foods.filter((f) => !small.includes(f.id));
-      result = runModel(highs, build(req, t, foods, prices), t, req);
+      result = runModel(highs, build(req, t, foods, prices, cm), t, req);
     }
   }
-  return toBlueprint(req, t, foods, prices, result, t0);
+  return toBlueprint(req, t, foods, prices, result, t0, cm);
 }
 
 interface RunResult {
@@ -645,7 +749,8 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       // only as a backstop. It's 4–6× slower than the interactive time limits, so builds and tests use it, not the UI.
       if (req.workLimit) model.options.set({ time_limit: req.workLimit.backstopSec ?? 120, mip_max_nodes: req.workLimit.nodes, mip_rel_gap: gap });
       // The user-requested stages ("Change it up", avoided forms) get adequacy time too: they're the point of the request.
-      else model.options.set({ time_limit: ADEQUACY.includes(st.name) || st.name === "variation" || st.name === "forms" || st.name === "shuffle" ? adequacyTime : st.name === "cost" ? Math.max(1.5, perStage * 3) : perStage, mip_rel_gap: gap });
+      else model.options.set({ time_limit: ADEQUACY.includes(st.name) || st.name === "variation" || st.name === "forms" || st.name === "dishes" || st.name === "shuffle" ? adequacyTime : st.name === "cost" ? Math.max(1.5, perStage * 3) : perStage, mip_rel_gap: gap });
+      if (st.name === "dishes" && last && b.dishCols.length) last = diveDishes(model, b, last, cost, req, perStage);
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });
       let r = model.run();
       let statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);
@@ -667,9 +772,10 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       last = sol!.colValue;
       // Lock this stage: objective ≤ opt + tolerance
       if (st.name !== "preferences") {
-        const opt = model.getObjectiveValue();
+        const lock = st.lockTerms ?? terms;
+        const opt = st.lockTerms ? lock.reduce((a, [c, w]) => a + w * (last![c] ?? 0), 0) : model.getObjectiveValue();
         const entries = new Map<number, number>();
-        for (const [c, w] of terms) entries.set(c, (entries.get(c) ?? 0) + w);
+        for (const [c, w] of lock) entries.set(c, (entries.get(c) ?? 0) + w);
         const sorted = [...entries.entries()].sort((a, b2) => a[0] - b2[0]);
         model.addRow(-highs.infinity, opt + Math.max(st.absTol, Math.abs(opt) * st.relTol), { indices: sorted.map((e) => e[0]), values: sorted.map((e) => e[1]) });
       }
@@ -680,6 +786,49 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
   } finally {
     model.dispose();
   }
+}
+
+/** Dishes tried by the completion dive, at most. */
+export const DISH_DIVE_TRIES = 6;
+
+/**
+ * Completion dive for the "dishes" stage. Finishing a dish usually means adding two or three foods at once while every
+ * earlier stage stays locked, a move the MIP heuristics rarely find in the time a refinement stage has. So, before the
+ * stage runs, try the closest dishes one at a time, each as a small MIP: force z_d = 1 and allow only the current
+ * basket plus that dish's foods (the solver picks which ones fill it and rebalances every amount). A try is kept when
+ * the stage objective improves, and its dish stays forced for the next tries. All bounds are restored afterwards; the
+ * stage then runs over every food from the best basket found, so the dive only ever supplies a better starting point.
+ */
+function diveDishes(model: ReturnType<LpBuilder["toModel"]>, b: Built, start: Float64Array, cost: Float64Array, req: PlanRequest, perStage: number): Float64Array {
+  const objOf = (v: ArrayLike<number>) => { let s = 0; for (let i = 0; i < cost.length; i++) s += cost[i]! * (v[i] ?? 0); return s; };
+  const missing = (v: ArrayLike<number>, d: Built["dishCols"][number]) => d.slots.filter((cols) => !cols.some((c) => (v[c] ?? 0) > 0.5)).length;
+  let best = padTo(start, cost.length);
+  let bestObj = objOf(best);
+  const candidates = b.dishCols.map((d) => ({ d, k: missing(best, d) })).filter((c) => c.k > 0).sort((a, b2) => a.k - b2.k).slice(0, DISH_DIVE_TRIES);
+  if (!candidates.length) return best;
+  if (!req.workLimit) model.options.set({ time_limit: Math.max(0.25, perStage / 3) });
+  const yCols = [...b.y.values()];
+  const forced: number[] = [];
+  for (const { d } of candidates) {
+    if (missing(best, d) === 0) continue; // completed by an earlier try
+    const keep = new Set(d.foods);
+    for (const c of yCols) if ((best[c] ?? 0) > 0.5) keep.add(c);
+    const closed = yCols.filter((c) => !keep.has(c));
+    for (const c of closed) model.changeColBounds(c, 0, 0);
+    model.changeColBounds(d.z, 1, 1);
+    model.setSolution({ colValue: best });
+    model.run();
+    const sol = model.info.get("primal_solution_status") === 2 ? model.getSolution().colValue : null;
+    const obj = sol ? objOf(sol) : Infinity;
+    for (const c of closed) model.changeColBounds(c, b.lp.cols[c]!.lb, b.lp.cols[c]!.ub);
+    if (sol && obj < bestObj - 1e-6) {
+      best = padTo(Float64Array.from(sol), cost.length);
+      bestObj = obj;
+      forced.push(d.z);
+    } else model.changeColBounds(d.z, 0, 1);
+  }
+  for (const z of forced) model.changeColBounds(z, 0, 1);
+  return best;
 }
 
 function padTo(v: Float64Array, n: number): Float64Array {
@@ -723,7 +872,7 @@ export function coverageFor(t: Targets, foods: Food[], gramsPerDay: Map<string, 
   });
 }
 
-function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>, r: RunResult, t0: number): Blueprint {
+function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, PriceInfo>, r: RunResult, t0: number, cm: CuisineModel | null = null): Blueprint {
   if (!r.ok) return emptyBlueprint(req, t, t0);
   const days = t.weeks * 7;
   const shop = shoppingOf(req.profile);
@@ -815,6 +964,7 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
       spoilageCost: spoilage,
       // First trip (SPEC §5.9): with two trips, split items count only their trip-1 share.
       firstTripCost: items.reduce((a, i) => a + (i.firstTripCost ?? i.checkoutCost), 0),
+      ...(cm?.reserve ? { pantrySodiumMgPerDay: cm.reserve.sodiumMgPerDay } : {}),
     },
     coverage,
     targetsMet: counted.filter((c) => c.status === "met" || c.status === "covered_by_supplement").length,
@@ -826,6 +976,7 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
     templateDrift: drift,
     solveMs: Math.round(performance.now() - t0),
     stages: r.stages,
+    ...(cm?.reserve ? { pantrySodium: { mgPerDay: cm.reserve.sodiumMgPerDay, mgPerWeek: cm.reserve.sodiumMgPerWeek, estimatedMgPerWeek: cm.reserve.estimatedSodiumMgPerWeek, capped: cm.reserve.capped, dishIds: cm.reserve.dishIds } } : {}),
   };
 }
 

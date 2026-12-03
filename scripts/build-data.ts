@@ -1,5 +1,6 @@
 /**
- * Build step: canonical adapter outputs + curated YAML → public/data/foods.v1.json and public/data/reference.v1.json.
+ * Build step: canonical adapter outputs + curated YAML → public/data/foods.v1.json and public/data/reference.v1.json,
+ * then data/{cuisines,dishes,pantry}.yaml → public/data/dishes.v1.json (scripts/lib/dishes.ts, SPEC §5.14).
  *
  * Inputs:  data/canonical/{nutrients,pattern-table,dri,storage,iodine}.json (scripts/ingest.ts), data/foods.curated.yaml,
  *          data/foodkeeper-map.yaml (perishability), data/iodine-map.yaml (iodine_ug), data/citations.yaml, data/sources.yaml.
@@ -21,6 +22,7 @@ import {
   type DriRow,
   type Food,
   type FoodsFile,
+  type DishesFile,
   type PatternTableRow,
   type Provenance,
   type ReferenceFile,
@@ -34,6 +36,7 @@ import { checkFoodkeeperMap, parseFoodkeeperMap, perishabilityFor, type Perishab
 import type { IodineFood, StorageLife } from "../ingest/canonical";
 import { checkIodineMap, iodineFor, parseIodineMap, type IodineResult } from "./lib/iodine-map";
 import type { AmsRetailPrice, BlsAveragePrice, CpiSeries, RetailPrice } from "../ingest/canonical";
+import { buildDishes, strictDishProblems } from "./lib/dishes";
 import { checkPriceMap, ESTIMATE_OBSERVED, estimateFor, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceHistoryRow, type PriceResult, type PriceSources } from "./lib/price-map";
 
 export const DATA_VERSION = 1;
@@ -181,7 +184,7 @@ function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
-export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "1", log = console.log } = {}): { foods: FoodsFile; reference: ReferenceFile } {
+export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "1", log = console.log } = {}): { foods: FoodsFile; reference: ReferenceFile; dishes: DishesFile } {
   const curatedText = readFileSync(join(root, "data/foods.curated.yaml"), "utf8");
   const curated = parseCurated(curatedText);
   const nutrients = readJson<{ records: Canonical<NutrientProfile>[] }>(join(root, "data/canonical/nutrients.json")).records;
@@ -245,7 +248,17 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   const dupIds = citations.map((c) => c.id).filter((id, i, a) => a.indexOf(id) !== i);
   if (dupIds.length) throw new Error(`duplicate citation ids: ${dupIds.join(", ")}`);
 
+  // Dishes, cuisines and pantry kits: fails on unknown food, pantry or cuisine ids, duplicates and dishes under 2 roles.
+  const pantryYaml = readFileSync(join(root, "data/pantry.yaml"), "utf8");
+  const dishes = buildDishes(
+    { cuisinesYaml: readFileSync(join(root, "data/cuisines.yaml"), "utf8"), dishesYaml: readFileSync(join(root, "data/dishes.yaml"), "utf8"), pantryYaml, pantryChecksum: sha256(pantryYaml) },
+    foodsFile.foods,
+    generatedAt,
+  );
+  for (const w of dishes.warnings) log(`WARNING: ${w}`);
+
   const { errors, counts } = strictCheck(foodsFile.foods, reference, sources.sourceCitations);
+  errors.push(...strictDishProblems(dishes.file));
   const unverifiedCitations = citations.filter((c) => !c.verified).length;
   log(`provenance: ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ")}; citations: ${citations.length - unverifiedCitations} verified, ${unverifiedCitations} unverified`);
   if (errors.length) {
@@ -257,12 +270,15 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, `foods.v${DATA_VERSION}.json`), JSON.stringify(foodsFile));
   writeFileSync(join(out, `reference.v${DATA_VERSION}.json`), JSON.stringify(reference));
+  writeFileSync(join(out, `dishes.v${DATA_VERSION}.json`), JSON.stringify(dishes.file));
   const historyPath = join(root, "data/canonical/price-history.json");
   const prevHistory = existsSync(historyPath) ? readJson<{ records: PriceHistoryRow[] }>(historyPath).records : [];
   const history = mergePriceHistory(prevHistory, curated, priceMap, priceSources, new Map(foodsFile.foods.flatMap((f) => (f.defaultPrice ? [[f.id, f.defaultPrice] as const] : []))));
   writeFileSync(historyPath, `{"kind":"price-history","records":[\n${history.map((r) => JSON.stringify(r)).join(",\n")}\n]}\n`);
   log(`wrote public/data/foods.v${DATA_VERSION}.json (${foodsFile.foods.length} foods) and reference.v${DATA_VERSION}.json (${reference.dri.length} DRI rows, ${reference.patterns.length} pattern rows, ${reference.citations.length} citations)`);
-  return { foods: foodsFile, reference };
+  const kinds = (k: string) => dishes.file.dishes.filter((d) => d.kind === k).length;
+  log(`wrote public/data/dishes.v${DATA_VERSION}.json (${dishes.file.cuisines.length} cuisines, ${kinds("dish")} dishes + ${kinds("side") + kinds("snack")} sides/snacks, ${dishes.file.pantry.length} pantry items; pantry prices are estimates)`);
+  return { foods: foodsFile, reference, dishes: dishes.file };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

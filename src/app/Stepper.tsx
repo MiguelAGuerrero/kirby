@@ -15,6 +15,7 @@ import { FormPrefsEditor } from "./FormPrefs";
 import { allowedFoods } from "../engine/optimize";
 import { SupplementDoses } from "./SupplementDoses";
 import { acknowledge, sceneFoodIds, tourLabel, visibleTourScenes, type TourScene } from "./foodTour";
+import { CuisineQuestion, cuisineOptions } from "./Cuisines";
 
 /**
  * Draft profile while onboarding. Age, sex, height, weight and activity start empty: they're required entries, never
@@ -526,6 +527,8 @@ function StepFoods({ d, set, card, setCard, onDone }: StepProps & { card: number
 }
 
 function StepAllergies({ d, set }: StepProps) {
+  const dishes = useKirby((s) => s.data!.dishes);
+  const cuisines = useMemo(() => cuisineOptions(dishes), [dishes]);
   const toggleAllergen = (a: Allergen) => set({ allergens: d.allergens.includes(a) ? d.allergens.filter((x) => x !== a) : [...d.allergens, a] });
   return (
     <>
@@ -534,6 +537,7 @@ function StepAllergies({ d, set }: StepProps) {
       <div className="chips" role="group" aria-label="Allergies">
         {ALLERGENS.map((a) => <button key={a} type="button" className="chip" aria-pressed={d.allergens.includes(a)} onClick={() => toggleAllergen(a)}>{ALLERGEN_LABEL[a]}</button>)}
       </div>
+      <CuisineQuestion value={d.cuisines} onChange={(v) => set({ cuisines: v })} options={cuisines} anythingHint={dishes?.anything.hint} />
     </>
   );
 }

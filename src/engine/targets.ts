@@ -61,6 +61,10 @@ export function defaultProfile(p: Partial<Profile> = {}): Profile {
     plantsGoal: false,
     members: [],
     shopping: { tripsPerWeek: 1, freezer: true },
+    cuisines: [],
+    cuisineLean: "moderate",
+    hiddenDishIds: [],
+    pantryOwned: [],
     ...p,
   };
 }

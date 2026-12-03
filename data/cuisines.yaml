@@ -1,0 +1,94 @@
+# Cuisine families for the dish layer (docs/research/cuisine-preferences.md §3, §5.2; SPEC §5.14).
+# Built into public/data/dishes.v1.json by `npm run data` (scripts/lib/dishes.ts).
+#
+# - ids are stable kebab-case and never shown. `order` is the chip order: geographic, roughly west to east (§3.1).
+# - Asked as a culinary preference ("What do you like to cook and eat?"), never nationality (§4.4).
+# - `kit` / `optionalKit` are pantry ids from data/pantry.yaml (§5.2). Optional items are offered unticked.
+# - `anything` is not a cuisine: it is the default, exclusive with the others, and stored as `cuisines: []`
+#   on the profile. It has no lean; its kit is the Basics kit (§3.4).
+
+anything:
+  label: Anything
+  hint: no preference
+  kit: [black-pepper, garlic-powder, onion-powder, paprika, italian-seasoning]
+
+cuisines:
+  - id: american-classics
+    order: 1
+    label: American classics
+    hint: chili, roast chicken, mac & cheese
+    kit: [black-pepper, garlic-powder, chili-powder, cumin-ground, thyme-dried, bouillon, ketchup, mustard-yellow, cinnamon-ground]
+    optionalKit: [worcestershire]
+
+  - id: southern-soul
+    order: 2
+    label: Southern & soul food
+    hint: red beans & rice, greens, jambalaya
+    kit: [cajun-seasoning, hot-sauce, vinegar-white, black-pepper, red-pepper-flakes, bay-leaves, smoked-paprika, all-purpose-flour, bouillon]
+    optionalKit: []
+
+  - id: mexican-tex-mex
+    order: 3
+    label: Mexican & Tex-Mex
+    hint: tacos, burrito bowls, enchiladas
+    kit: [cumin-ground, chili-powder, oregano-dried, salsa-jarred, lime-juice, chipotle-in-adobo, bouillon]
+    optionalKit: [taco-seasoning, enchilada-sauce]
+
+  - id: caribbean-latin
+    order: 4
+    label: Caribbean & Latin American
+    hint: arroz con pollo, black beans & rice, jerk chicken
+    kit: [adobo-seasoning, sazon, oregano-dried, cumin-ground, bay-leaves, vinegar-white, jerk-seasoning, olives-green, bouillon, tomato-paste]
+    optionalKit: []
+
+  - id: italian
+    order: 5
+    label: Italian
+    hint: pasta, minestrone, frittata
+    kit: [italian-seasoning, oregano-dried, red-pepper-flakes, black-pepper, garlic-powder, bouillon, tomato-paste]
+    optionalKit: [breadcrumbs]
+
+  - id: mediterranean-middle-eastern
+    order: 6
+    label: Mediterranean & Middle Eastern
+    hint: hummus, shakshuka, lentils & rice
+    kit: [cumin-ground, paprika, coriander-ground, lemon-juice, oregano-dried, cinnamon-ground]
+    optionalKit: [shawarma-spice, olives-kalamata]
+
+  - id: west-african-ethiopian
+    order: 7
+    label: West African & Ethiopian
+    hint: peanut stew, jollof rice, lentil wot
+    kit: [berbere, curry-powder, thyme-dried, bay-leaves, cayenne, ginger-ground, tomato-paste, bouillon, turmeric-ground]
+    optionalKit: []
+
+  # Correction to §5.2: the doc lists "chili-powder-kashmiri (or cayenne)" as required, while §7.2 marks Kashmiri chili
+  # as a specialty item that should be optional because a supermarket swap exists. Cayenne (the swap) is in the kit
+  # and the Kashmiri powder is offered unticked.
+  - id: south-asian
+    order: 8
+    label: Indian & South Asian
+    hint: dal, chana masala, chicken curry
+    kit: [garam-masala, cumin-ground, turmeric-ground, coriander-ground, cayenne, ginger-ground, mustard-seed]
+    optionalKit: [chili-powder-kashmiri, curry-powder]
+
+  - id: chinese
+    order: 9
+    label: Chinese
+    hint: stir-fries, fried rice, tomato & egg
+    kit: [soy-sauce, sesame-oil, rice-vinegar, cornstarch, ginger-ground, oyster-sauce, doubanjiang, dried-red-chilies]
+    optionalKit: [sichuan-peppercorns]
+
+  - id: japanese-korean
+    order: 10
+    label: Japanese & Korean
+    hint: teriyaki bowls, curry rice, bibimbap
+    kit: [soy-sauce, sesame-oil, rice-vinegar, mirin, miso, gochujang, gochugaru]
+    optionalKit: [dashi-granules, japanese-curry-roux]
+
+  - id: southeast-asian
+    order: 11
+    label: Southeast Asian
+    hint: chicken adobo, Thai basil stir-fry, gado-gado
+    kit: [fish-sauce, soy-sauce, vinegar-white, bay-leaves, lime-juice, sriracha, sambal-oelek]
+    optionalKit: [kecap-manis, oyster-sauce]

@@ -8,6 +8,7 @@ import { kitchenDay } from "../store/trip";
 import { isoDay, shortName } from "./format";
 import { packKind } from "./pack";
 import { TabHeader } from "./Shell";
+import { useUseIn } from "./Dishes";
 
 type Stage = "counter" | "fridge" | "frozen";
 const STAGE_LABEL: Record<Stage, string> = { counter: "Counter", fridge: "Fridge", frozen: "Freezer" };
@@ -30,6 +31,8 @@ export function Kitchen() {
   const s = useKirby();
   const { trip, data, profile } = s;
   const foods = useMemo(() => new Map(data!.foods.map((f) => [f.id, f])), [data]);
+  const shortLived = useMemo(() => trip.bought.filter((b) => b.useWithinDays !== undefined && b.useWithinDays < 7).map((b) => b.foodId), [trip.bought]);
+  const useIn = useUseIn(shortLived);
   if (!trip.shoppedAt)
     return (
       <>
@@ -77,10 +80,14 @@ export function Kitchen() {
                   const stage: Stage = storageOf(b.f) === "pantry" ? "counter" : "fridge";
                   const canFreeze = freezer && b.f.perishability.freezable === true;
                   const segs = [seg(1, n, stage, `${STAGE_LABEL[stage].toLowerCase()} · by day ${n}`), ...(canFreeze && n < 7 ? [seg(n + 1, 7, "frozen", "freeze the rest")] : [])];
+                  const dishes = useIn.get(b.foodId);
                   return (
-                    <div key={b.foodId} className="tl-row" role="img" aria-label={`${shortName(b.f.name)}: ${STAGE_LABEL[stage].toLowerCase()} until day ${n}${canFreeze ? ", then freeze what is left" : ""}`}>
-                      <span className="tl-name">{shortName(b.f.name)}</span>
-                      <div className="tl-track">{segs.map((x) => <span key={x.stage} className={`tl-seg ${x.stage}`} style={{ left: x.left, width: x.width }}>{x.label}</span>)}</div>
+                    <div key={b.foodId} className="stack" style={{ gap: 2 }}>
+                      <div className="tl-row" role="img" aria-label={`${shortName(b.f.name)}: ${STAGE_LABEL[stage].toLowerCase()} until day ${n}${canFreeze ? ", then freeze what is left" : ""}`}>
+                        <span className="tl-name">{shortName(b.f.name)}</span>
+                        <div className="tl-track">{segs.map((x) => <span key={x.stage} className={`tl-seg ${x.stage}`} style={{ left: x.left, width: x.width }}>{x.label}</span>)}</div>
+                      </div>
+                      {dishes && <span className="xsmall muted" style={{ paddingLeft: 86 }}>Use in: {dishes.join(", ")}</span>}
                     </div>
                   );
                 })}

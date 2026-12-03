@@ -14,6 +14,7 @@ import { FEATURES } from "../features";
 import { FormPrefsEditor } from "./FormPrefs";
 import { allowedFoods } from "../engine/optimize";
 import { SupplementDoses } from "./SupplementDoses";
+import { CuisineQuestion, cuisineOptions } from "./Cuisines";
 
 /**
  * Draft profile while onboarding. Age, sex, height, weight and activity start empty: they're required entries, never
@@ -486,6 +487,8 @@ function StepEat({ d, set, dri }: StepProps & { dri: Parameters<typeof computeTa
 
 function StepFoods({ d, set }: StepProps) {
   const foods = useKirby((s) => s.data!.foods);
+  const dishes = useKirby((s) => s.data!.dishes);
+  const cuisines = useMemo(() => cuisineOptions(dishes), [dishes]);
   const [q, setQ] = useState("");
   const [likeQ, setLikeQ] = useState("");
   const match = (text: string, exclude: string[], pool = foods) => (text.length < 2 ? [] : pool.filter((f) => f.name.toLowerCase().includes(text.toLowerCase()) && !exclude.includes(f.id)).slice(0, 5));
@@ -501,6 +504,7 @@ function StepFoods({ d, set }: StepProps) {
   return (
     <>
       <h1 id="step-title" tabIndex={-1}>Your foods</h1>
+      <CuisineQuestion value={d.cuisines} onChange={(v) => set({ cuisines: v })} options={cuisines} anythingHint={dishes?.anything.hint} />
       <div className="stack">
         <span className="field">Allergies</span>
         <div className="chips" role="group" aria-label="Allergies">

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { fillBody, onboard, waitForPlan } from "./helpers";
+import { fillBody, onboard } from "./helpers";
 
 /** "What do you like to cook and eat?" (SPEC §2.1 Step 4, §2.3 Settings, §5.14; research doc §4). */
 const QUESTION = "What do you like to cook and eat?";
@@ -39,17 +39,13 @@ test.describe("cuisine preferences", () => {
     expect(results.violations).toEqual([]);
   });
 
-  test("two cuisines picked in the stepper are saved, editable in Settings, and add the lean control to Adjust", async ({ page }) => {
+  test("two cuisines picked in the stepper are saved and editable in Settings, with no dish-lean control", async ({ page }) => {
     await onboard(page, { budget: 70, cuisines: ["Mexican & Tex-Mex", "Indian & South Asian"] });
-    // Adjust shows the lean once cuisines are picked; Moderately is the default.
+    // Cuisines only favor familiar foods; there is no "lean toward my dishes" setting (SPEC §5.14).
     await page.getByRole("button", { name: "Adjust" }).click();
     const adjust = page.getByRole("dialog", { name: "Adjust" });
-    const lean = adjust.getByRole("group", { name: "Lean toward my dishes" });
-    await expect(lean.getByRole("button", { name: "Moderately" })).toHaveAttribute("aria-pressed", "true");
-    await lean.getByRole("button", { name: "Strongly" }).click();
-    await expect(lean.getByRole("button", { name: "Strongly" })).toHaveAttribute("aria-pressed", "true");
+    await expect(adjust.getByRole("group", { name: "Lean toward my dishes" })).toHaveCount(0);
     await adjust.getByRole("button", { name: "Done" }).click();
-    await waitForPlan(page);
 
     // Settings → Your answers names the picks and opens the same chips.
     await page.getByRole("link", { name: "Settings" }).click();
@@ -69,14 +65,10 @@ test.describe("cuisine preferences", () => {
     await page.reload();
     await expect(page.getByRole("button", { name: /What you like to cook/ })).toContainText("Indian & South Asian, Chinese");
 
-    // Back to Anything: the lean control leaves the Adjust sheet.
+    // Back to Anything.
     await page.getByRole("button", { name: /What you like to cook/ }).click();
     await chip(page, "Anything").click();
     await page.getByRole("dialog", { name: "What you like to cook" }).getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("button", { name: /What you like to cook/ })).toContainText("Anything");
-    await page.getByRole("link", { name: "Back" }).click();
-    await waitForPlan(page);
-    await page.getByRole("button", { name: "Adjust" }).click();
-    await expect(page.getByRole("dialog", { name: "Adjust" }).getByRole("group", { name: "Lean toward my dishes" })).toHaveCount(0);
   });
 });

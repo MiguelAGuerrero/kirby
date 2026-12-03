@@ -1,13 +1,12 @@
 /**
- * Cuisine lean in the optimizer (SPEC §5.14): the "dishes" stage, the adapted set's staples and the pantry sodium
- * reserve. Fixture tests use a few made-up dishes over the fixture foods; the real-data test runs the app's pipeline.
+ * Cuisines in the optimizer (SPEC §5.14): the "familiar" stage (a small tiebreak toward foods the picked cuisines use;
+ * dishes are never counted or rewarded), the adapted set's staples and the pantry sodium reserve. Fixture tests use a few made-up dishes over the fixture foods; the real-data test runs the app's pipeline.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DishesFileZ, FoodsFileZ, ReferenceFileZ, type Dish, type PantryItem } from "../data/schema";
 import { FIXTURE_DRI, FIXTURE_FOODS } from "./__fixtures__/foods";
-import { cuisineModel, LEAN_WEIGHTS, stapleIds, type PlanDishes } from "./cuisine";
-import { matchDishes } from "./dishes";
+import { cuisineModel, stapleIds, type PlanDishes } from "./cuisine";
 import { loadHighs } from "./highs";
 import { adaptSet, MatrixFileZ, type MatrixFile } from "./matrix";
 import { plan, type PlanRequest } from "./optimize";
@@ -39,8 +38,7 @@ const FIXTURE_DISHES: PlanDishes = {
 const base = defaultProfile({ ageYears: 35, sex: "female", heightCm: 165, weightKg: 62, activity: "light", budget: { amount: 70, period: "weekly" } });
 const opts = { foods: FIXTURE_FOODS, dri: FIXTURE_DRI, minDistinct: 12, workLimit: { nodes: 2, backstopSec: 60 } } as const;
 const run = (profile: Profile, extra: Partial<PlanRequest> = {}) => plan({ ...opts, profile, dishes: FIXTURE_DISHES, ...extra });
-const complete = (bp: Blueprint, profile: Profile, data: PlanDishes = FIXTURE_DISHES, foods = FIXTURE_FOODS) =>
-  matchDishes(bp.items, data.dishes, { profile, foods, pantry: data.pantry }).complete.filter((d) => d.selected).map((d) => d.id);
+const familiarIn = (bp: Blueprint, cm: { familiarFoods: Set<string> }) => bp.items.filter((i) => cm.familiarFoods.has(i.foodId)).length;
 const strip = (bp: Blueprint) => JSON.stringify({ ...bp, solveMs: 0, stages: bp.stages.map((s) => ({ ...s, ms: 0 })) });
 
 beforeAll(async () => {
@@ -53,19 +51,18 @@ describe("cuisineModel", () => {
     expect(cuisineModel(base, FIXTURE_FOODS, t, FIXTURE_DISHES)).toBeNull();
     expect(cuisineModel({ ...base, cuisines: ["italian"] }, FIXTURE_FOODS, t, undefined)).toBeNull();
   });
-  it("lists the selected cuisines' eligible dishes, their foods and a capped sodium reserve", () => {
+  it("lists the foods the picked cuisines' eligible dishes use, and a capped sodium reserve", () => {
     const cm = cuisineModel({ ...base, cuisines: ["italian"], hiddenDishIds: ["t-tofu-broccoli"] }, FIXTURE_FOODS, t, FIXTURE_DISHES)!;
-    expect(cm.dishes.map((e) => e.dish.id)).toEqual(["t-salmon-potato", "t-chicken-pepper", "t-chickpea-spinach"]);
-    expect(cm.leanFoods.has("salmon-canned")).toBe(true);
-    expect(cm.leanFoods.has("tofu-firm")).toBe(false);
+    expect(cm.familiarFoods.has("salmon-canned")).toBe(true);
+    expect(cm.familiarFoods.has("chickpeas-canned")).toBe(true);
+    expect(cm.familiarFoods.has("tofu-firm")).toBe(false); // its only dish is hidden
     // 2 dishes × 2 servings × half a tablespoon × 880 mg = 1,760 mg a week
     expect(cm.reserve!.sodiumMgPerWeek).toBe(1760);
     expect(cm.reserve!.sodiumMgPerDay).toBe(251);
     const vegan = cuisineModel({ ...base, eatingPattern: "vegan", cuisines: ["italian"] }, FIXTURE_FOODS, t, FIXTURE_DISHES)!;
-    expect(vegan.dishes.map((e) => e.dish.id)).toEqual(["t-tofu-broccoli", "t-chickpea-spinach"]);
+    expect(vegan.familiarFoods.has("tofu-firm")).toBe(true);
+    expect(vegan.familiarFoods.has("salmon-canned")).toBe(false);
     expect(vegan.reserve).toBeNull(); // no salty seasoning in those dishes
-    expect(LEAN_WEIGHTS.light.dish).toBeLessThan(LEAN_WEIGHTS.moderate.dish);
-    expect(LEAN_WEIGHTS.moderate.dish).toBeLessThan(LEAN_WEIGHTS.strong.dish);
   });
   it("caps the reserve at half the sodium limit", () => {
     const salty = { ...FIXTURE_DISHES, dishes: FIXTURE_DISHES.dishes.map((d) => ({ ...d, pantry: [{ id: "soy-sauce", perServing: { amount: 2, unit: "cup" as const } }] })) };
@@ -75,48 +72,44 @@ describe("cuisineModel", () => {
   });
 });
 
-describe("the dishes stage", () => {
+describe("the familiar stage", () => {
   it("leaves Anything plans exactly as they were, dish data or not", async () => {
     for (const p of [base, { ...base, eatingPattern: "vegan" as const }, { ...base, hiddenDishIds: ["t-salmon-potato"], cuisineLean: "strong" as const }]) {
       const withDishes = await run(p);
       const without = await plan({ ...opts, profile: p });
       expect(strip(withDishes)).toBe(strip(without));
-      expect(withDishes.stages.map((s) => s.name)).not.toContain("dishes");
+      expect(withDishes.stages.map((s) => s.name)).not.toContain("familiar");
       expect(withDishes.pantrySodium).toBeUndefined();
     }
   });
 
-  it("completes more of the picked cuisine's dishes, keeping targets and the cost band", async () => {
+  it("leans toward familiar foods, keeping targets and the cost band", async () => {
     const anything = await run(base);
-    const before = complete(anything, { ...base, cuisines: ["italian"] });
-    const costStage = (bp: Blueprint) => bp.stages.find((s) => s.name === "cost")!.objective;
-    for (const lean of ["moderate", "strong"] as const) {
-      const p = { ...base, cuisines: ["italian" as const], cuisineLean: lean };
-      const bp = await run(p);
-      const after = complete(bp, p);
-      expect(after.length).toBeGreaterThan(before.length);
-      expect(bp.targetsMet).toBeGreaterThanOrEqual(anything.targetsMet);
-      expect(bp.totals.cost).toBeLessThanOrEqual(bp.budget + 0.01);
-      expect(bp.overBudget).toBe(false);
-      // Same cost stage, same band (balanced: 25% above it), whatever the lean.
-      expect(costStage(bp)).toBeCloseTo(costStage(anything), 1);
-      expect(bp.stages.map((s) => s.name)).toContain("dishes");
-    }
+    const p = { ...base, cuisines: ["italian" as const] };
+    const cm = cuisineModel(p, FIXTURE_FOODS, computeTargets(p, FIXTURE_DRI), FIXTURE_DISHES)!;
+    const bp = await run(p);
+    expect(familiarIn(bp, cm)).toBeGreaterThanOrEqual(familiarIn(anything, cm));
+    expect(bp.targetsMet).toBeGreaterThanOrEqual(anything.targetsMet);
+    expect(bp.totals.cost).toBeLessThanOrEqual(bp.budget + 0.01);
+    expect(bp.overBudget).toBe(false);
+    const costStage = (x: Blueprint) => x.stages.find((st) => st.name === "cost")!.objective;
+    expect(costStage(bp)).toBeCloseTo(costStage(anything), 1);
+    expect(bp.stages.map((st) => st.name)).toContain("familiar");
   });
 
-  it("light leans on foods only: no dish binaries", async () => {
-    const p = { ...base, cuisines: ["italian" as const], cuisineLean: "light" as const };
-    const bp = await run(p);
-    expect(bp.stages.map((s) => s.name)).toContain("dishes");
-    expect(bp.targetsMet).toBeGreaterThanOrEqual((await run(base)).targetsMet);
+  it("never counts dishes: the old lean setting changes nothing", async () => {
+    const p = { ...base, cuisines: ["italian" as const] };
+    const light = await run({ ...p, cuisineLean: "light" });
+    const strong = await run({ ...p, cuisineLean: "strong" });
+    expect(strip(strong)).toBe(strip(light));
   });
 
   it("runs after Change it up and before the seeded shuffle", async () => {
     const p = { ...base, cuisines: ["italian" as const] };
     const bp = await run(p, { seed: 3, vary: { avoid: [{ foodId: "oats", weight: 1 }] } });
     const names = bp.stages.map((s) => s.name);
-    expect(names.indexOf("variation")).toBeLessThan(names.indexOf("dishes"));
-    expect(names.indexOf("dishes")).toBeLessThan(names.indexOf("shuffle"));
+    expect(names.indexOf("variation")).toBeLessThan(names.indexOf("familiar"));
+    expect(names.indexOf("familiar")).toBeLessThan(names.indexOf("shuffle"));
     expect(names.indexOf("trip")).toBeLessThan(names.indexOf("variation"));
   });
 
@@ -157,7 +150,7 @@ describe("the adapted set", () => {
 
 const hasData = ["foods", "reference", "dishes", "matrix"].every((f) => existsSync(`public/data/${f}.v1.json`));
 describe.runIf(hasData)("on real data (the app's pipeline, work-limited)", () => {
-  it("an Italian basket at 2,000 kcal makes more Italian dishes, same targets, cost within the band", async () => {
+  it("an Italian basket at 2,000 kcal uses at least as many familiar Italian foods, same targets, cost within the band", async () => {
     const foods = FoodsFileZ.parse(JSON.parse(readFileSync("public/data/foods.v1.json", "utf8"))).foods;
     const ref = ReferenceFileZ.parse(JSON.parse(readFileSync("public/data/reference.v1.json", "utf8")));
     const data = DishesFileZ.parse(JSON.parse(readFileSync("public/data/dishes.v1.json", "utf8")));
@@ -171,9 +164,8 @@ describe.runIf(hasData)("on real data (the app's pipeline, work-limited)", () =>
     const italian = defaultProfile({ cuisines: ["italian"] });
     const a = await solve(defaultProfile());
     const b = await solve(italian);
-    const before = complete(a, italian, data, foods);
-    const after = complete(b, italian, data, foods);
-    expect(after.length).toBeGreaterThanOrEqual(before.length + 2);
+    const cm = cuisineModel(italian, foods, computeTargets(italian, ref.dri), data)!;
+    expect(familiarIn(b, cm)).toBeGreaterThanOrEqual(familiarIn(a, cm));
     expect(b.targetsMet).toBeGreaterThanOrEqual(a.targetsMet);
     expect(b.totals.cost).toBeLessThanOrEqual(b.budget + 0.01);
     expect(b.pantrySodium!.mgPerDay).toBeGreaterThan(0);

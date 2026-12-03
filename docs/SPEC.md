@@ -623,7 +623,7 @@ All targets are calculated per day and multiplied by the number of weeks × 7 fo
 1. `feasibility` (elastic rules), then `all_targets` / `balanced` in the trade-off modes.
 2. The user's ranking: `protein`, `micros`, then `diversity` after the last adequacy stage; `cost` and `trip` where "Staying under budget" is ranked (at the end when it isn't); `variety` (plants) where ranked.
 3. `pantry_sodium` (§5.14, only with cuisines picked): right after the last nutrition stage, before cost wherever the ranking allows.
-4. Right after the last nutrition, cost or trip stage (so before a lower-ranked plant-variety stage), in this order: `forms` (§5.12), `variation` ("Change it up", §5.11), `dishes` (§5.14, only with cuisines picked), `shuffle` (§5.11b).
+4. Right after the last nutrition, cost or trip stage (so before a lower-ranked plant-variety stage), in this order: `forms` (§5.12), `variation` ("Change it up", §5.11), `familiar` (§5.14, only with cuisines picked), `roundout` (§5.15, Balanced only), `shuffle` (§5.11b).
 5. `template`, then `preferences`.
 
 The template term is a **tie-breaker below the user's priorities**. Diet-quality scores (HEI, MEDAS) are never in the objective: they are validation gates (§5.7).
@@ -959,21 +959,20 @@ Default values add nothing to the key (`planKeyProfile` in `src/store/store.ts`)
 - `pantrySodiumReserve(matchedDishes, pantry, profile, opts?)`: Σ dishes × 2 servings × uses per serving (default half a typical use: 1 Tbsp soy sauce per 2 servings) × mg per use, over required items of the saltiest 6 dishes, so it doesn't depend on order or ownership; **capped at 50% of the weekly limit** (`opts.sodiumMaxMgPerDay`, else a user override, else 2,300 mg). The optimizer reserves it in the sodium row (see Optimizer below). It also lists added-sugar items; grams are counted only where an item has `addedSugarGPerUse` (none yet: the research doc gives no figures).
 - `cuisineStaples(cuisines, dishes, n)`: the foods the picked cuisines' dishes lean on most (a sole option in a slot scores 1, one of k scores 1/k, optional roles half), for the optimizer's adapted set (§5.8 step 1). Empty for Anything.
 
-**UI built:** the Step 4 chip group (§2.1), Settings → Your answers → "What you like to cook" (§2.3), and the Adjust sheet's **"Lean toward my dishes: Lightly · Moderately · Strongly"** (shown only when cuisines are picked; sets `cuisineLean` and re-solves like the other Adjust controls; no per-stop cost yet). Code: `src/app/Cuisines.tsx`; chip labels and hints come from `dishes.v1.json`, so with no dish data the question is hidden.
+**UI built:** the Step 4 chip group (§2.1) and Settings → Your answers → "What you like to cook" (§2.3). There is **no strength setting**: the Adjust sheet's "Lean toward my dishes" control was removed in v0.8 (below). Code: `src/app/Cuisines.tsx`; chip labels and hints come from `dishes.v1.json`, so with no dish data the question is hidden.
 
 **Screens:** the dish card and sheet, "Goes into", Kitchen "use in", the List's pantry kit and the Nutrients sodium line are in §2.4.
 
-**Optimizer** (`src/engine/cuisine.ts`, `optimize.ts`, `planner.ts`; tests in `cuisine.test.ts`). Research doc §8.2, as built. **Anything (`cuisines: []`) adds nothing**: no columns, rows or stages, so those plans are byte-identical to v0.6 (tested), and `dishesHash` stays out of their cache key. With cuisines picked and `PlanRequest.dishes` given (the worker passes `AppData.dishes`):
-- **Model** (`cuisineModel`): the eligible dishes of the picked cuisines (`eligibleDishes`: pattern with swaps, allergens, exclusions, not hidden; `kind: "dish"` only), at most 40, fewest required ingredients first; the foods in any of their roles; the pantry sodium reserve.
-- **Food-level lean (every stop):** −0.25 on `y_f` for each of those foods (the form-preference scale).
-- **Dish completion (Moderately, Strongly):** a binary `z_d` per dish, with `z_d ≤ Σ_{f ∈ slot} y_f` for every slot of every required role (optional roles get nothing). `y_f = 1` already forces `x_f ≥ minServingG × 2 / 7`, which is exactly the matcher's default role minimum, so a dish the model counts is one `matchDishes` counts. A role with a larger `minGPerWeek` gets its own indicator `u ≤ y_f`, `x_f ≥ minGPerWeek/7 · u`; a food whose shelf-life or cap bound can't reach the minimum can't fill the role. Reward −3 per dish (Moderately) or −6 (Strongly). **Strongly** adds `Σ z_d + s ≥ 2`, `0 ≤ s ≤ 2`, with +6 per unit of `s`.
-- **`dishes` stage:** minimizes (week's cost − rewards), with rewards in dollars a week, so each stop says how much of the cost band a dish may use (light < moderate < strong). Only the rewards are locked afterwards (`Stage.lockTerms`), so the template and preference stages keep the band's money. It sits after `forms` and `variation` and before `shuffle`: "Change it up" is an explicit request about this one plan, the cuisine lean a standing preference, and the shuffle only a random pick among baskets the real stages found equal, so dishes outrank it. Everything above stays locked as before: nutrition, diversity, cost (within the §5.2 band, never over the budget), trip, forms.
-- **Completion dive:** finishing a dish usually means adding 2–3 foods at once under all those locks, which the MIP heuristics rarely find in a refinement stage's time. Before the stage runs, up to 6 of the closest incomplete dishes are tried in turn as small MIPs: force `z_d = 1`, allow only the current basket plus that dish's foods (≤ ⅓ of the per-stage time each; node-capped in work-limited mode). A try that lowers the stage objective is kept and its dish stays forced for the next tries; all bounds are then restored and the stage runs over every food from the best basket found.
+**Optimizer: familiar foods, never dishes [v0.8]** (`src/engine/cuisine.ts`, `optimize.ts`; tests in `cuisine.test.ts`). Kirby answers one question, "can I meet my nutrition targets within my budget?", with a grocery list that is a reasonable baseline the person then tweaks. It does not plan meals, so the solve never counts, completes or rewards dishes and never steers the basket toward making them. Cuisines only say which foods are familiar. **Anything (`cuisines: []`) adds nothing**: no columns, rows or stages, so those plans are byte-identical with or without dish data (tested), and `dishesHash` stays out of their cache key. With cuisines picked and `PlanRequest.dishes` given:
+- **Model** (`cuisineModel`): `familiarFoods`, the foods in any role of the picked cuisines' eligible dishes (`eligibleDishes`: pattern with swaps, allergens, exclusions, not hidden; `kind: "dish"` only), and the pantry sodium reserve.
+- **`familiar` stage:** −$0.25 a week on `y_f` per familiar food (`FAMILIAR_FOOD_WEIGHT`, the form-preference scale), minimized with the week's cost and locked on the bonus only. A tiebreak toward foods the person knows, inside the cost band the earlier stages set. It sits after `forms` and `variation` and before `roundout` and `shuffle`.
+- **Removed in v0.8:** the dish-completion binaries, the "dishes" stage rewards (Moderately $3, Strongly $6 per dish and at least 2 dishes), the completion dive and the lean setting. `Profile.cuisineLean` is still read from old saves but ignored, and is no longer in the plan-cache key. Reason: product direction (a grocery list, not a menu); also, with the food know-how rules the lean completed fewer dishes anyway (13 vs 19 over 4 profiles × 3 cuisines).
+- **How much of each food** should follow the usual proportions of everyday meals; that is the next step (proposed, §12).
 - **Fixed-set LP** (the quick matrix result) has no `y`, so no lean: the report's dish list comes from `matchDishes` after the solve either way.
 - **Matrix (§5.8 step 1):** cuisine is not a matrix axis. `adaptSet` adds `cuisineStaples` of the picked cuisines (10 per cuisine, at most 24, hidden dishes left out, allowed foods only), like locked foods; the refine step's neighbourhood includes them and their substitutes, and falls back to the full list as before.
 - **Pantry sodium reserve** (research §5.3): `pantrySodiumReserve` over the eligible dishes (every eligible dish of the picked cuisines, exactly the inputs the Nutrients sheet uses — `pantryReserveFor` — so the saltiest 6 at 2 servings each), against the profile's sodium max, capped at 50% of the limit. The sodium row becomes `Σ a_sodium·x_f − g ≤ max − reserve` with `0 ≤ g ≤ reserve`, so the limit itself stays hard. A `pantry_sodium` stage minimizes `g` right after the nutrition stages (before cost when the ranking allows): the reservation never costs a nutrient target and never makes a plan infeasible. It is estimated before the solve from eligible dishes, not the plan's matched dishes, so the quick and refined results agree; that makes it conservative. `Blueprint.totals.pantrySodiumMgPerDay` and `Blueprint.pantrySodium = { mgPerDay, mgPerWeek, estimatedMgPerWeek, capped, dishIds }` for the Nutrients tab ("≈ X mg/day from your pantry kit (estimated)"); coverage rows still count food only.
 
-**Not built yet:** the cost of each lean stop in Adjust (Moderately can use most of the 25% cost band), household scaling of the reserve, and added-sugar grams for pantry items.
+**Not built yet:** household scaling of the reserve, and added-sugar grams for pantry items.
 
 ### 5.15 Food know-how: what Kirby takes care of [v0.8: steps 1–3 built, 4 proposed]
 Most people shop without thinking about how much calcium spinach really gives, arsenic in rice, or whether a vegan week has enough lysine. Tradition and cooking habit cover some of this, and research covers the rest. **Kirby takes the opinionated position:** it accounts for these considerations while building the list within the budget, so the user doesn't need to know them in advance. It explains them only when that helps.
@@ -1028,7 +1027,7 @@ The 1.8× iron factor for vegetarians and vegans (§5.1) already allows for poor
 Limits on food amounts are **enforced** caps: an alert about one is info, never a warning (§6.1).
 
 #### Kind 3: round-outs (Balanced headroom) **[built, step 3]**
-Balanced may spend up to 25% above the cheapest week (§5.2). A **`roundout` stage** spends what is left of that headroom after the cuisine lean's `dishes` stage (§5.14), before `shuffle`, `template` and `preferences`. It runs only for an ordinary Balanced plan: not Cheapest week, trade-off modes or matrix builds (any explicit `budgetTolerance`), so the matrix is unchanged.
+Balanced may spend up to 25% above the cheapest week (§5.2). A **`roundout` stage** spends what is left of that headroom after the `familiar` stage (§5.14), before `shuffle`, `template` and `preferences`. It runs only for an ordinary Balanced plan: not Cheapest week, trade-off modes or matrix builds (any explicit `budgetTolerance`), so the matrix is unchanged.
 
 Each round-out is a shortfall column, valued in dollars a week per daily unit short (`ROUND_OUTS` in `src/engine/knowhow.ts`), the same currency as the dish rewards. The stage minimizes week cost plus those values and locks only the shortfalls:
 
@@ -1041,16 +1040,17 @@ Each round-out is a shortfall column, valued in dollars a week per daily unit sh
 
 - **Unsalted forms:** not modeled; the food set has no salted/unsalted pairs yet. The pantry sodium reserve (§5.14) covers seasoning salt.
 - **Seasonings:** not a round-out. The pantry kit (§5.14) is the seasoning layer: chosen by cuisine, one-time, outside the weekly budget (see §5.16).
-- **Order vs dishes.** One shared stage (dish rewards and round-outs together, so a food serving both wins) was built and measured first. Under the app's work limit it completed fewer dishes (Italian man 2 → 1, vegetarian Mexican 4 → 3) and so did a hybrid (dish stage scoring round-outs, locking dishes only). Round-outs therefore run after dishes, on the dish basket; with a cuisine picked they found nothing more in the two profiles measured.
+- **Order vs cuisines.** Round-outs follow the small `familiar` tiebreak (§5.14). (A shared stage with the v0.7 dish rewards was measured and completed fewer dishes; the dish rewards were later removed.) The lock keeps 2% or $0.25 a week of slack: an exact lock left the preferences stage no room, and two identical time-limited solves then shared only 35% of their foods (`adversarial.test.ts`).
 - **Measured** (`plan` via the app's firstResult + refine, work-limited), Balanced before → after, every target still met:
 
   | Profile | Cost | Vegetables (cup-eq/day) | Fruit |
   |---|---|---|---|
   | Omnivore man 30 | $40.99 → $43.38 | 1.3 → 2.0 of 2.3 | 1.0 → 2.2 of 1.9 |
-  | Woman 30, could become pregnant | $33.77 → $35.85 | 1.2 → 2.1 of 2.3 | 0.8 → 1.6 of 1.6 |
-  | Vegetarian man 40 | $34.01 → $34.01 | 1.3 → 2.3 of 2.3 | 1.0 → 1.9 of 1.9 |
-  | Vegan woman 26 | $35.99 → $37.32 | 2.5 → 2.3 of 2.3 | 0.8 → 1.1 of 1.5 |
-  | Woman 68 | $36.22 → $34.27 | 2.0 → 1.8 of 1.8 | 1.1 → 1.5 of 1.5 |
+  | Woman 30, could become pregnant | $33.77 → $35.81 | 1.2 → 2.1 of 2.3 | 0.8 → 1.6 of 1.6 |
+  | Vegetarian man 40 | $34.01 → $34.01 | 1.3 → 2.3 of 2.3 | 1.0 → 1.8 of 1.9 |
+  | Vegan woman 26 | $35.99 → $36.49 | 2.5 → 2.2 of 2.3 | 0.8 → 1.1 of 1.5 |
+  | Woman 68 | $36.22 → $33.20 | 2.0 → 1.8 of 1.8 | 1.1 → 1.4 of 1.5 |
+  | Vegetarian man, Mexican picked | $33.66 → $34.42 | 2.0 → 2.3 of 2.3 | 1.0 → 1.9 of 1.9 |
 
   Whole grains stay short for the woman who could become pregnant: enriched refined grain is where her folic acid comes from (kind 1 outranks kind 3).
 
@@ -1330,7 +1330,7 @@ For every profile, assert the selected `seedCellKey` and record repair vs cold t
   - cadmium handled by per-food caps first;
   - spices count ¼ plant each, at most 2 a week;
   - B12 at 51+: at least 50% from fortified sources.
-- **Cuisine lean with know-how (§5.14–5.15):** with the know-how food data and rebuilt matrix, the work-limited lean completes fewer dishes in some omnivore profiles. Across 4 profiles × 3 cuisines the gain was 13 dishes vs 19 on v0.7's data (vegetarian profiles unchanged or better). `cuisine.test.ts` "an Italian basket … makes more Italian dishes" gets +1 instead of +2 and fails; it passes with v0.7's food data or with any one of the absorption, rice or cap rules undone, and more solver nodes don't help. Not loosened: options are a dish-completion dive that can also swap protein foods, a multi-profile test, or accepting the trade.
+- ~~**Cuisine lean with know-how (§5.14–5.15):**~~ **Resolved in v0.8:** dish completion was removed (§5.14), and the Italian test now checks familiar foods. Original note: with the know-how food data and rebuilt matrix, the work-limited lean completes fewer dishes in some omnivore profiles. Across 4 profiles × 3 cuisines the gain was 13 dishes vs 19 on v0.7's data (vegetarian profiles unchanged or better). `cuisine.test.ts` "an Italian basket … makes more Italian dishes" gets +1 instead of +2 and fails; it passes with v0.7's food data or with any one of the absorption, rice or cap rules undone, and more solver nodes don't help. Not loosened: options are a dish-completion dive that can also swap protein foods, a multi-profile test, or accepting the trade.
 - ~~Pregnancy cost of know-how~~ **Resolved:** the $8.55 a week estimate included the iron ramp at its 1.8× upper bound. With pregnancy excluded from the ramp, as built, the pregnant pescatarian profile costs +$2.30 a week.
 - **Protein default vs the 2025–2030 DGA** (1.2–1.6 g/kg): keep the RDA-based default for now, and offer 1.0–1.2 g/kg from 65. Revisit once the DGA text itself is verified (only secondary sources were reachable).
 

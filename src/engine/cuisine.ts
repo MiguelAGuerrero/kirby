@@ -1,44 +1,31 @@
 /**
- * Cuisine lean for the optimizer (SPEC §5.14; docs/research/cuisine-preferences.md §5.3, §8.2). Decides, before a
- * solve, what the dish layer adds to the model: which dishes may be completed, which foods get the food-level lean,
- * and how much sodium the pantry kit reserves. Everything here is empty for "Anything" (`cuisines: []`), so those
+ * Cuisines in the optimizer (SPEC §5.14; docs/research/cuisine-preferences.md §5.3). Decides, before a solve, what the
+ * dish layer adds to the model: which foods count as familiar, and how much sodium the pantry kit reserves. Everything here is empty for "Anything" (`cuisines: []`), so those
  * profiles get exactly the model they had before the dish layer.
  */
 import type { DishesFile, Food, NutrientId } from "../data/schema";
-import { cuisineStaples, eligibleDishes, pantrySodiumReserve, type CuisineLean, type EligibleDish, type PantryReserve } from "./dishes";
+import { cuisineStaples, eligibleDishes, pantrySodiumReserve, type PantryReserve } from "./dishes";
 import type { Profile, Targets } from "./types";
 
 /** The dish data a solve needs: dishes and pantry items (AppData.dishes fits). */
 export type PlanDishes = Pick<DishesFile, "dishes" | "pantry">;
 
 /**
- * Rewards in the "dishes" stage, light < moderate < strong, in dollars a week: the stage minimizes the week's cost minus
- * these rewards, inside the cost band the earlier stages locked, so each stop says how much of that band a dish may use.
- * - food: every stop, per food used in a selected cuisine's dishes, at the form-preference scale (SPEC §5.12: 0.25).
- * - dish: per complete dish, Moderately and Strongly.
- * - Strongly also wants at least `minDishes` complete dishes (elastic), worth a further `minWeight` each.
- * Only the rewards are locked after the stage, so later stages (template, preferences) keep the band's money to use.
+ * The bonus, in dollars a week, per food that the picked cuisines' everyday dishes use (the form-preference scale,
+ * SPEC §5.12). A tiebreak toward familiar foods inside the cost band. Kirby builds a grocery list, not a menu: it never
+ * counts, completes or rewards dishes, and there is no strength setting (`Profile.cuisineLean` is kept for old saves
+ * and ignored).
  */
-export const LEAN_WEIGHTS: Record<CuisineLean, { food: number; dish: number; minDishes: number; minWeight: number }> = {
-  light: { food: 0.25, dish: 0, minDishes: 0, minWeight: 0 },
-  moderate: { food: 0.25, dish: 3, minDishes: 0, minWeight: 0 },
-  strong: { food: 0.25, dish: 6, minDishes: 2, minWeight: 6 },
-};
+export const FAMILIAR_FOOD_WEIGHT = 0.25;
 
-/** Dishes given a completion binary, at most (fewest required ingredients first): keeps the MIP small whatever the data grows to. */
-export const MAX_DISH_BINARIES = 40;
 /** Staples of the selected cuisines added to the matrix's adapted set, per cuisine (SPEC §5.8 step 1), and in all. */
 export const STAPLES_PER_CUISINE = 10;
 export const MAX_STAPLES = 24;
 
 export interface CuisineModel {
-  lean: CuisineLean;
-  weights: (typeof LEAN_WEIGHTS)[CuisineLean];
-  /** Eligible complete-able dishes of the selected cuisines (kind "dish", not hidden, pattern and allergens fit). */
-  dishes: EligibleDish[];
-  /** Foods in any role (required or optional) of those dishes: the food-level lean. */
-  leanFoods: Set<string>;
-  /** Pantry sodium reserved inside the sodium limit, when the selected cuisines' dishes use salty seasonings. */
+  /** Foods in any role (required or optional) of the picked cuisines' eligible dishes. */
+  familiarFoods: Set<string>;
+  /** Pantry sodium reserved inside the sodium limit, when the picked cuisines' dishes use salty seasonings. */
   reserve: PantryReserve | null;
 }
 
@@ -50,15 +37,9 @@ export interface CuisineModel {
 export function cuisineModel(profile: Profile, foods: Food[], t: Targets, data: PlanDishes | undefined): CuisineModel | null {
   const cuisines = profile.cuisines ?? [];
   if (!cuisines.length || !data) return null;
-  const lean = profile.cuisineLean ?? "moderate";
-  const required = (e: EligibleDish) => e.roles.filter((r) => !r.optional).reduce((a, r) => a + r.slots.length, 0);
   const eligible = eligibleDishes(data.dishes, profile, foods, { pantry: data.pantry }).filter((e) => e.selected && e.dish.kind === "dish");
-  const dishes = [...eligible]
-    .sort((a, b) => required(a) - required(b) || a.index - b.index)
-    .slice(0, MAX_DISH_BINARIES)
-    .sort((a, b) => a.index - b.index);
-  const leanFoods = new Set<string>();
-  for (const e of dishes) for (const r of e.roles) for (const s of r.slots) for (const id of s) leanFoods.add(id);
+  const familiarFoods = new Set<string>();
+  for (const e of eligible) for (const r of e.roles) for (const s of r.slots) for (const id of s) familiarFoods.add(id);
   const sodium = t.nutrients.find((n) => n.nutrient === ("sodium_mg" satisfies NutrientId));
   let reserve: PantryReserve | null = null;
   if (sodium?.max !== undefined && !sodium.supplementOverUl && eligible.length) {
@@ -67,7 +48,7 @@ export function cuisineModel(profile: Profile, foods: Food[], t: Targets, data: 
     const r = pantrySodiumReserve(eligible, data.pantry, profile, { sodiumMaxMgPerDay: sodium.max });
     if (r.sodiumMgPerWeek > 0) reserve = r;
   }
-  return { lean, weights: LEAN_WEIGHTS[lean], dishes, leanFoods, reserve };
+  return { familiarFoods, reserve };
 }
 
 /** Matrix step 1 (SPEC §5.8): staples of the selected cuisines (hidden dishes left out); the caller filters by allowed foods. */

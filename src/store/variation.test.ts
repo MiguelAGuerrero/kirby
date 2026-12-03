@@ -72,12 +72,12 @@ describe("plan cache key and the dish layer (SPEC §5.14)", () => {
     const it2 = defaultProfile({ cuisines: ["italian"] });
     expect(planKey({ ...it2, pantryOwned: ["bouillon"] }, [], null, "h1", null, "d1")).toBe(planKey(it2, [], null, "h1", null, "d1"));
   });
-  it("changes with cuisines, their lean, hidden dishes and the dish data they use", () => {
+  it("changes with cuisines, hidden dishes and the dish data they use, not the retired lean setting", () => {
     const base = planKey(defaultProfile(), [], null, "h1", null, "d1");
     const it2 = defaultProfile({ cuisines: ["italian", "chinese"] });
     expect(planKey(it2, [], null, "h1", null, "d1")).not.toBe(base);
     expect(planKey({ ...it2, cuisines: ["chinese", "italian"] }, [], null, "h1", null, "d1")).toBe(planKey(it2, [], null, "h1", null, "d1")); // order doesn't matter
-    expect(planKey({ ...it2, cuisineLean: "strong" }, [], null, "h1", null, "d1")).not.toBe(planKey(it2, [], null, "h1", null, "d1"));
+    expect(planKey({ ...it2, cuisineLean: "strong" }, [], null, "h1", null, "d1")).toBe(planKey(it2, [], null, "h1", null, "d1")); // not read by the solve
     expect(planKey(it2, [], null, "h1", null, "d2")).not.toBe(planKey(it2, [], null, "h1", null, "d1"));
     expect(planKey(defaultProfile({ hiddenDishIds: ["mx-tacos"] }), [], null, "h1", null, "d1")).not.toBe(base);
     expect(planKey(defaultProfile(), [], null, "h1", null, "d2")).toBe(base); // Anything with nothing hidden doesn't use dish data

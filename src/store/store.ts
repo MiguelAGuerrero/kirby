@@ -81,12 +81,12 @@ let pendingKey: string | null = null;
 /**
  * The profile as the solve sees it (SPEC §5.14). `pantryOwned` never affects the solve, so it is left out. The cuisine
  * fields join only when they differ from the defaults (cuisines picked, dishes hidden), so saves from before the dish
- * layer keep their cached plan; `cuisineLean` means nothing for "Anything" and is left out then.
+ * layer keep their cached plan. `cuisineLean` is no longer read by the solve (SPEC §5.14), so it is left out.
  */
 export function planKeyProfile(profile: Profile): { profile: Record<string, unknown>; usesDishes: boolean } {
-  const { pantryOwned: _owned, cuisines, cuisineLean, hiddenDishIds, ...rest } = profile;
+  const { pantryOwned: _owned, cuisines, cuisineLean: _lean, hiddenDishIds, ...rest } = profile;
   const out: Record<string, unknown> = rest;
-  if (cuisines?.length) Object.assign(out, { cuisines: [...cuisines].sort(), cuisineLean });
+  if (cuisines?.length) out.cuisines = [...cuisines].sort();
   if (hiddenDishIds?.length) out.hiddenDishIds = [...hiddenDishIds].sort();
   return { profile: out, usesDishes: !!cuisines?.length || !!hiddenDishIds?.length };
 }

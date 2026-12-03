@@ -10,9 +10,7 @@ import { absorbFactor, cookedMfpPerGram, processedMeatAllowed, RICE_IAS_UG_PER_W
 import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
 import { formPrefFor, formWeight, formOf } from "./forms";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
-import { cuisineModel, type CuisineModel, type PlanDishes } from "./cuisine";
-// The dish matcher's role minimum (servings a week); used at call time only (dishes.ts imports this module).
-import { DEFAULT_SERVINGS_PER_WEEK } from "./dishes";
+import { cuisineModel, FAMILIAR_FOOD_WEIGHT, type CuisineModel, type PlanDishes } from "./cuisine";
 import type { Blueprint, BlueprintItem, CoverageRow, NutrientTarget, Priority, Profile, Targets, TemplateTargets, UserPriceSource } from "./types";
 
 export type PlanMode = "default" | "balanced" | "stretch";
@@ -190,7 +188,7 @@ interface Built {
   shuffleTerms: Array<[number, number]>;
   /** One term per included food whose form the user would rather avoid (SPEC §5.12). */
   avoidFormTerms: Array<[number, number]>;
-  /** Cuisine lean (SPEC §5.14): food-level bonus and dish-completion rewards, empty for "Anything". */
+  /** Familiar foods (SPEC §5.14): a small bonus per food the picked cuisines use; empty for "Anything". */
   dishTerms: Array<[number, number]>;
   /** The "dishes" stage objective: dishTerms plus the week's cost, so a dish is worth only so many dollars of the band. */
   dishObjTerms: Array<[number, number]>;
@@ -200,8 +198,6 @@ interface Built {
   roundOutCols: Partial<Record<RoundOutId, number>>;
   /** Sodium the pantry reservation had to give up (mg/day), minimized right after the nutrition stages (SPEC §5.14). */
   reserveTerms: Array<[number, number]>;
-  /** One per dish binary: its column and, per required slot, the columns that can fill it (for the completion dive). */
-  dishCols: Array<{ id: string; z: number; slots: number[][]; foods: number[] }>;
   /** Packages-per-trip columns for trip-bound packaged foods, one per package size (SPEC §5.9). */
   packs: Map<string, Array<{ col: number; opt: PackOption }>>;
   budgetDay: number;
@@ -546,66 +542,12 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     ? foods.filter((f) => !locked.has(f.id) && !p.likedFoods.some((l) => l.foodId === f.id)).map((f) => [y.get(f.id)!, seededUnit(req.seed!, f.id) - 0.5] as [number, number])
     : [];
 
-  // Cuisine lean (SPEC §5.14; research §8.2), integer model only. Every stop: a bonus per food used in the selected
-  // cuisines' dishes, at the form-preference scale. Moderately and Strongly: a binary per eligible dish that can be 1
-  // only when every required slot has a food at the dish matcher's minimum (`matchDishes`: the role's minGPerWeek, else
-  // the food's minServingG × 2 servings a week). Strongly: at least 2 complete dishes, elastic.
+  // Familiar foods (SPEC §5.14): with cuisines picked, a small bonus per food the picked cuisines' everyday dishes use,
+  // at the form-preference scale, integer model only. A tiebreak toward foods the person knows, inside the cost band:
+  // Kirby builds a grocery list, not a menu, so it never counts or rewards complete dishes.
   const dishTerms: Array<[number, number]> = [];
-  const dishCols: Built["dishCols"] = [];
-  if (integer && cm) {
-    const w = cm.weights;
-    for (const id of cm.leanFoods) if (y.has(id) && w.food > 0) dishTerms.push([y.get(id)!, -w.food]);
-    if (w.dish > 0) {
-      // y_f = 1 already means x_f ≥ minServingG × 2 / 7 a day: exactly the matcher's default minimum. A role minimum
-      // above that gets its own indicator u ≤ y_f with x_f ≥ min/7 · u.
-      const fill = new Map<string, number>();
-      const filler = (f: Food, minWeek: number): number | undefined => {
-        const max = ub.get(f.id)!;
-        if (max * 7 + 1e-9 < minWeek) return undefined; // can't reach the minimum (shelf life, caps)
-        const implied = Math.min((f.caps.minServingG * MIN_SERVINGS_PER_WEEK) / 7, max) * 7;
-        if (minWeek <= implied + 1e-9) return y.get(f.id)!;
-        const key = `${f.id}@${minWeek}`;
-        if (!fill.has(key)) {
-          const u = lp.addCol(`u_${key}`, 0, 1, true);
-          lp.addRow(`ux_${key}`, [[x.get(f.id)!, 1], [u, -minWeek / 7]], 0, Infinity);
-          lp.addRow(`uy_${key}`, [[u, 1], [y.get(f.id)!, -1]], -Infinity, 0);
-          fill.set(key, u);
-        }
-        return fill.get(key);
-      };
-      const byId = new Map(foods.map((f) => [f.id, f]));
-      const zCols: Array<[number, number]> = [];
-      for (const e of cm.dishes) {
-        const slots: number[][] = [];
-        const slotFoods = new Set<number>();
-        let ok = true;
-        for (const r of e.roles) {
-          if (r.optional) continue;
-          for (const slot of r.slots) {
-            const cols = slot.flatMap((id) => {
-              const f = byId.get(id);
-              const c = f && y.has(id) ? filler(f, r.minGPerWeek ?? f.caps.minServingG * DEFAULT_SERVINGS_PER_WEEK) : undefined;
-              if (c !== undefined) slotFoods.add(y.get(id)!);
-              return c === undefined ? [] : [c];
-            });
-            if (!cols.length) ok = false;
-            slots.push([...new Set(cols)]);
-          }
-        }
-        if (!ok || !slots.length) continue; // not completable from this candidate set
-        const z = lp.addCol(`dish_${e.dish.id}`, 0, 1, true);
-        slots.forEach((cols, i) => lp.addRow(`dish_${e.dish.id}_${i}`, [[z, 1], ...cols.map((c) => [c, -1] as [number, number])], -Infinity, 0));
-        zCols.push([z, 1]);
-        dishTerms.push([z, -w.dish]);
-        dishCols.push({ id: e.dish.id, z, slots, foods: [...slotFoods] });
-      }
-      if (w.minDishes > 0 && zCols.length) {
-        const s = lp.addCol("dish_short", 0, w.minDishes);
-        lp.addRow("dish_min", [...zCols, [s, 1]], w.minDishes, Infinity);
-        dishTerms.push([s, w.minWeight]);
-      }
-    }
-  }
+  if (integer && cm) for (const id of cm.familiarFoods) if (y.has(id)) dishTerms.push([y.get(id)!, -FAMILIAR_FOOD_WEIGHT]);
+
   // Round-outs (SPEC §5.15, kind 3): Balanced headroom in an ordinary plan only (not "Cheapest week", trade-off modes
   // or matrix builds, which pass their own tolerance). Shortfalls in dollars a week per daily unit, like dish rewards.
   const roundOutTerms: Array<[number, number]> = [];
@@ -630,14 +572,14 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     if (wg.some(([, v]) => v > 0)) add("wholeGrain", wg, 0);
   }
 
-  // Rewards are in dollars a week (LEAN_WEIGHTS, ROUND_OUTS); the cost terms are per day.
+  // Rewards are in dollars a week (FAMILIAR_FOOD_WEIGHT, ROUND_OUTS); the cost terms are per day.
   const weekCost = costObjTerms.map(([c, v]) => [c, v * 7] as [number, number]);
   const dishObjTerms: Array<[number, number]> = dishTerms.length ? [...dishTerms, ...weekCost] : [];
   const roundOutObjTerms: Array<[number, number]> = roundOutTerms.length ? [...roundOutTerms, ...weekCost] : [];
 
   const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
 
-  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, dishTerms, roundOutTerms, roundOutObjTerms, roundOutCols, dishObjTerms, dishCols, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
+  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, dishTerms, roundOutTerms, roundOutObjTerms, roundOutCols, dishObjTerms, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -712,12 +654,11 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   const inserted: Stage[] = [];
   if (b.avoidFormTerms.length) inserted.push({ name: "forms", terms: b.avoidFormTerms, relTol: 0, absTol: 0.01 });
   if (b.varyTerms.length) inserted.push({ name: "variation", terms: b.varyTerms, relTol: 0, absTol: 0.01 });
-  // Cuisine lean (SPEC §5.14): after "Change it up", which is asked for this one plan, and before the seeded shuffle,
+  // Familiar foods (SPEC §5.14): after "Change it up", which is asked for this one plan, and before the seeded shuffle,
   // which is only a random pick among baskets the real stages found equal. Nutrition, diversity and cost/trip are locked.
-  if (b.dishTerms.length) inserted.push({ name: "dishes", terms: b.dishObjTerms, lockTerms: b.dishTerms, relTol: 0, absTol: 0.01 });
-  // Round-outs (SPEC §5.15) spend what headroom the dishes left, on the dish basket. One shared stage was tried and
-  // completed fewer dishes under the app's work limit (Italian 2 → 1, vegetarian Mexican 4 → 3), so they come after.
-  if (b.roundOutTerms.length) inserted.push({ name: "roundout", terms: b.roundOutObjTerms, lockTerms: b.roundOutTerms, relTol: 0, absTol: 0.01 });
+  if (b.dishTerms.length) inserted.push({ name: "familiar", terms: b.dishObjTerms, lockTerms: b.dishTerms, relTol: 0, absTol: 0.01 });
+  // Round-outs (SPEC §5.15) spend the headroom left after that small tiebreak.
+  if (b.roundOutTerms.length) inserted.push({ name: "roundout", terms: b.roundOutObjTerms, lockTerms: b.roundOutTerms, relTol: 0.02, absTol: 0.25 });
   // Seeded variety goes last among these, so it only chooses among baskets the earlier stages found equal.
   if (b.shuffleTerms.length) inserted.push({ name: "shuffle", terms: b.shuffleTerms, relTol: 0, absTol: 0.01 });
   stages.splice(at, 0, ...inserted);
@@ -811,8 +752,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       // only as a backstop. It's 4–6× slower than the interactive time limits, so builds and tests use it, not the UI.
       if (req.workLimit) model.options.set({ time_limit: req.workLimit.backstopSec ?? 120, mip_max_nodes: req.workLimit.nodes, mip_rel_gap: gap });
       // The user-requested stages ("Change it up", avoided forms) get adequacy time too: they're the point of the request.
-      else model.options.set({ time_limit: ADEQUACY.includes(st.name) || st.name === "variation" || st.name === "forms" || st.name === "dishes" || st.name === "shuffle" ? adequacyTime : st.name === "cost" ? Math.max(1.5, perStage * 3) : perStage, mip_rel_gap: gap });
-      if (st.name === "dishes" && last && b.dishCols.length) last = diveDishes(model, b, last, cost, req, perStage);
+      else model.options.set({ time_limit: ADEQUACY.includes(st.name) || st.name === "variation" || st.name === "forms" || st.name === "familiar" || st.name === "shuffle" ? adequacyTime : st.name === "cost" ? Math.max(1.5, perStage * 3) : perStage, mip_rel_gap: gap });
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });
       let r = model.run();
       let statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);
@@ -848,49 +788,6 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
   } finally {
     model.dispose();
   }
-}
-
-/** Dishes tried by the completion dive, at most. */
-export const DISH_DIVE_TRIES = 6;
-
-/**
- * Completion dive for the "dishes" stage. Finishing a dish usually means adding two or three foods at once while every
- * earlier stage stays locked, a move the MIP heuristics rarely find in the time a refinement stage has. So, before the
- * stage runs, try the closest dishes one at a time, each as a small MIP: force z_d = 1 and allow only the current
- * basket plus that dish's foods (the solver picks which ones fill it and rebalances every amount). A try is kept when
- * the stage objective improves, and its dish stays forced for the next tries. All bounds are restored afterwards; the
- * stage then runs over every food from the best basket found, so the dive only ever supplies a better starting point.
- */
-function diveDishes(model: ReturnType<LpBuilder["toModel"]>, b: Built, start: Float64Array, cost: Float64Array, req: PlanRequest, perStage: number): Float64Array {
-  const objOf = (v: ArrayLike<number>) => { let s = 0; for (let i = 0; i < cost.length; i++) s += cost[i]! * (v[i] ?? 0); return s; };
-  const missing = (v: ArrayLike<number>, d: Built["dishCols"][number]) => d.slots.filter((cols) => !cols.some((c) => (v[c] ?? 0) > 0.5)).length;
-  let best = padTo(start, cost.length);
-  let bestObj = objOf(best);
-  const candidates = b.dishCols.map((d) => ({ d, k: missing(best, d) })).filter((c) => c.k > 0).sort((a, b2) => a.k - b2.k).slice(0, DISH_DIVE_TRIES);
-  if (!candidates.length) return best;
-  if (!req.workLimit) model.options.set({ time_limit: Math.max(0.25, perStage / 3) });
-  const yCols = [...b.y.values()];
-  const forced: number[] = [];
-  for (const { d } of candidates) {
-    if (missing(best, d) === 0) continue; // completed by an earlier try
-    const keep = new Set(d.foods);
-    for (const c of yCols) if ((best[c] ?? 0) > 0.5) keep.add(c);
-    const closed = yCols.filter((c) => !keep.has(c));
-    for (const c of closed) model.changeColBounds(c, 0, 0);
-    model.changeColBounds(d.z, 1, 1);
-    model.setSolution({ colValue: best });
-    model.run();
-    const sol = model.info.get("primal_solution_status") === 2 ? model.getSolution().colValue : null;
-    const obj = sol ? objOf(sol) : Infinity;
-    for (const c of closed) model.changeColBounds(c, b.lp.cols[c]!.lb, b.lp.cols[c]!.ub);
-    if (sol && obj < bestObj - 1e-6) {
-      best = padTo(Float64Array.from(sol), cost.length);
-      bestObj = obj;
-      forced.push(d.z);
-    } else model.changeColBounds(d.z, 0, 1);
-  }
-  for (const z of forced) model.changeColBounds(z, 0, 1);
-  return best;
 }
 
 function padTo(v: Float64Array, n: number): Float64Array {

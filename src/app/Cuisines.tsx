@@ -4,8 +4,6 @@
  * Used by the stepper (Step 4) and Settings; the lean strength lives in the Adjust sheet.
  */
 import type { CuisineId, DishesFile } from "../data/schema";
-import type { Profile } from "../engine/types";
-import { Seg } from "../components/visuals";
 
 export const CUISINE_QUESTION = "What do you like to cook and eat?";
 
@@ -68,24 +66,6 @@ export function CuisineQuestion(props: Parameters<typeof CuisineChips>[0]) {
       <span className="field">{CUISINE_QUESTION}</span>
       <span className="small muted">Pick any. We'll lean your groceries toward dishes like these.</span>
       <CuisineChips {...props} />
-    </div>
-  );
-}
-
-const LEAN_HINT: Record<Profile["cuisineLean"], string> = {
-  light: "Prefers foods your dishes use when they cost about the same.",
-  moderate: "Also favors baskets that complete whole dishes.",
-  strong: "Aims for at least 2 complete dishes, if your targets and budget allow.",
-};
-
-/** Adjust sheet (§4.5): how strongly the picked cuisines shape the basket. Nutrition and budget are never relaxed. */
-export function CuisineLeanChoice({ value, onChange }: { value: Profile["cuisineLean"] | undefined; onChange: (v: Profile["cuisineLean"]) => void }) {
-  const lean = value ?? "moderate";
-  return (
-    <div className="stack" style={{ gap: 6 }}>
-      <span className="small" style={{ fontWeight: 500 }}>Lean toward my dishes</span>
-      <Seg label="Lean toward my dishes" value={lean} options={[{ value: "light", label: "Lightly" }, { value: "moderate", label: "Moderately" }, { value: "strong", label: "Strongly" }]} onChange={onChange} />
-      <span className="xsmall muted">{LEAN_HINT[lean]}</span>
     </div>
   );
 }

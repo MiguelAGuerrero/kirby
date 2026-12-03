@@ -20,7 +20,6 @@ import { DEFAULT_SHOPPING } from "../engine/storage";
 import { kitchenDay } from "../store/trip";
 import { go } from "./router";
 import { isoDay } from "./format";
-import { CuisineLeanChoice } from "./Cuisines";
 import { DishesCard } from "./Dishes";
 import { pantryReserveFor } from "./dishes";
 
@@ -471,7 +470,6 @@ function Adjust({ onClose }: { onClose: () => void }) {
       </label>
       <BudgetModeChoice value={p.budgetMode} onChange={(v) => upd({ budgetMode: v })} />
       {/* Only when cuisines are picked: "Anything" has no lean (SPEC §5.14; research doc §4.5). */}
-      {p.cuisines.length > 0 && <CuisineLeanChoice value={p.cuisineLean} onChange={(v) => upd({ cuisineLean: v })} />}
       <PlantsGoalToggle value={p.plantsGoal} onChange={(v) => upd({ plantsGoal: v })} />
       <a href="#/start/1" className="btn btn-ghost" onClick={onClose}>Edit my answers</a>
     </Sheet>

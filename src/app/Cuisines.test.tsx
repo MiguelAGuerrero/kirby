@@ -7,8 +7,7 @@ import { useState } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CUISINE_IDS, DishesFileZ, type CuisineId } from "../data/schema";
-import { CuisineLeanChoice, CuisineQuestion, cuisineOptions, cuisineSummary, toggleCuisine, CUISINE_QUESTION } from "./Cuisines";
-import type { Profile } from "../engine/types";
+import { CuisineQuestion, cuisineOptions, cuisineSummary, toggleCuisine, CUISINE_QUESTION } from "./Cuisines";
 
 const dishes = DishesFileZ.parse(JSON.parse(readFileSync(resolve(process.cwd(), "public/data/dishes.v1.json"), "utf8")));
 const options = cuisineOptions(dishes);
@@ -96,19 +95,5 @@ describe("CuisineQuestion", () => {
     await user.click(screen.getByRole("button", { name: /^Chinese:/ }));
     expect(saved).toEqual([]);
     expect(pressed("Anything")).toBe("true");
-  });
-});
-
-describe("CuisineLeanChoice", () => {
-  afterEach(cleanup);
-  it("three stops, Moderately by default", async () => {
-    let lean: Profile["cuisineLean"] | null = null;
-    const user = userEvent.setup();
-    render(<CuisineLeanChoice value={undefined} onChange={(v) => (lean = v)} />);
-    const group = screen.getByRole("group", { name: "Lean toward my dishes" });
-    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Lightly", "Moderately", "Strongly"]);
-    expect(within(group).getByRole("button", { name: "Moderately" }).getAttribute("aria-pressed")).toBe("true");
-    await user.click(within(group).getByRole("button", { name: "Strongly" }));
-    expect(lean).toBe("strong");
   });
 });

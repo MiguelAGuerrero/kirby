@@ -40,6 +40,8 @@ export const CuratedFoodZ = z
     sugar: z.number().nonnegative().default(0),
     price: z.tuple([z.number().positive(), z.string()]),
     pq: z.enum(["complete", "plant"]).optional(),
+    absorb: z.partialRecord(NutrientIdZ, z.number().positive().max(1.5)).optional(),
+    iAs: z.number().nonnegative().optional(),
   })
   .strict()
   .superRefine((f, ctx) => {

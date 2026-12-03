@@ -104,7 +104,7 @@ const RULES: Rule[] = [
     apply: (c) => {
       const t = target(c, "folic_acid_ug");
       if (t) { t.min = 400; t.counted = true; t.bucket = "micros"; }
-      else c.targets.nutrients.push({ nutrient: "folic_acid_ug", min: 400, basis: "rda" as never, counted: true, bucket: "micros" });
+      else c.targets.nutrients.push({ nutrient: "folic_acid_ug", min: 400, basis: "rda" as never, counted: true, bucket: "micros", ruleIds: [] });
     },
   },
   {

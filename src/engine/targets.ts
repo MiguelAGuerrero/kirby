@@ -1,6 +1,7 @@
 import type { DriGroup, DriRow, NutrientId } from "../data/schema";
 import type { HouseholdMember, HouseholdTargets, NutrientTarget, PersonSummary, Profile, ProteinLevel, Targets } from "./types";
 import { supplementTotals } from "./supplements";
+import { B12_FORTIFIED_SHARE_51, FOLIC_ACID_UG, IRON_RAMP, ZINC_PLANT_FACTOR } from "./knowhow";
 
 export const ACTIVITY_FACTOR: Record<Profile["activity"], number> = {
   sedentary: 1.2,
@@ -208,6 +209,11 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
       t.min = Math.round(t.min * 1.8 * 10) / 10;
       t.ruleIds.push("iron.plant_based_1.8x");
     }
+    // Phytate in plant-based diets lowers zinc absorption (SPEC §5.14).
+    if (r.nutrient === "zinc_mg" && plantBased && !child && t.min !== undefined) {
+      t.min = Math.round(t.min * ZINC_PLANT_FACTOR * 10) / 10;
+      t.ruleIds.push("zinc.plant_based_1.5x");
+    }
     // Age 18 falls in the 14–18 DRI group for a few nutrients (adult tables start at 19).
     if (!child && p.ageYears < 19 && t.min !== undefined) {
       const teen: Partial<Record<NutrientId, number>> = p.sex === "male" ? { calcium_mg: 1300, phosphorus_mg: 1250, magnesium_mg: 410 } : { calcium_mg: 1300, phosphorus_mg: 1250, magnesium_mg: 360, iron_mg: plantBased ? 27 : 15 };
@@ -220,6 +226,14 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
       t.ruleIds.push("min.capped_at_ul");
     }
     nutrients.push(t);
+  }
+  // Folic acid for anyone who is, or could become, pregnant (CDC; SPEC §5.14). A prenatal or multivitamin dose counts.
+  if (pregnantLikeOf(p)) {
+    let fa = nutrients.find((n) => n.nutrient === "folic_acid_ug");
+    if (!fa) nutrients.push((fa = { nutrient: "folic_acid_ug", basis: "guideline", counted: true, bucket: "micros", ruleIds: [] }));
+    fa.min = FOLIC_ACID_UG;
+    fa.counted = true;
+    fa.ruleIds.push("folic_acid.could_become_pregnant");
   }
   // Overrides: maxima may only tighten; minima are clamped to the UL.
   for (const [id, o] of Object.entries(p.overrides?.nutrients ?? {}) as Array<[NutrientId, { min?: number; max?: number }]>) {
@@ -247,6 +261,9 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
     if (outside > 0 && t.max !== undefined && !t.supplementOverUl) t.max = Math.floor(((t.max - dose) * (kcalBasket / kcalTotal) + dose) * 10) / 10;
     if (t.min !== undefined && t.max !== undefined && t.min > t.max && !t.supplementOverUl) t.min = t.max;
   }
+  // B12 at 51+: at least half from fortified foods or a supplement (SPEC §5.14).
+  const b12 = nutrients.find((n) => n.nutrient === "vit_b12_ug");
+  const b12Fortified = !child && p.ageYears >= 51 && b12?.min ? Math.round(b12.min * B12_FORTIFIED_SHARE_51 * 100) / 100 : 0;
   // Supplement-only nutrients without a DRI row here (e.g. retinol, folic acid when the data lacks them) still show.
   for (const [n, dose] of Object.entries(doses) as Array<[NutrientId, number]>) {
     if (!nutrients.some((t) => t.nutrient === n)) nutrients.push({ nutrient: n, basis: "guideline", counted: false, bucket: "micros", ruleIds: ["supplement.only"], supplementDose: dose });
@@ -266,6 +283,9 @@ export function personTargets(p: Profile, dri: DriRow[]): Targets {
     notes,
     scopeMode,
     weeks: weeksFor(p.budget.period),
+    // Iron: the RDA assumes a mixed diet with meat or fish; with less, absorption is closer to vegetarian (SPEC §5.14).
+    ...(!plantBased && !child && p.lifeStage === "none" ? { ironRamp: { ...IRON_RAMP } } : {}),
+    ...(b12Fortified > 0 ? { b12FortifiedMin: b12Fortified } : {}),
   };
 }
 
@@ -394,5 +414,6 @@ export function computeTargets(p: Profile, dri: DriRow[]): Targets {
     scopeMode: per.some((x) => x.t.scopeMode),
     weeks: weeksFor(p.budget.period),
     household,
+    ...(sum((t) => t.b12FortifiedMin ?? 0) > 0 ? { b12FortifiedMin: sum((t) => t.b12FortifiedMin ?? 0) } : {}),
   };
 }

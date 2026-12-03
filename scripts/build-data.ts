@@ -107,6 +107,8 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
     );
   if (opts.perishability) provenance.push(...opts.perishability.provenance);
   provenance.push(curatedProv("kirby.curation", "estimate", `data/foods.curated.yaml ${c.id}: refusePct, caps, purchase units${c.sugar ? ", added_sugar_g" : ""}${fromFoodkeeper ? "" : ", shelfDays"}`));
+  const knowHow = [c.absorb && `absorb ${Object.entries(c.absorb).map(([n, k]) => `${n} ×${k}`).join(", ")}`, c.iAs !== undefined && `iAsUgPerG ${c.iAs}`].filter(Boolean);
+  if (knowHow.length) provenance.push(curatedProv("kirby.know-how", "estimate", `${knowHow.join("; ")}: reports/Conventional food wisdom catalogue.md`));
   if (opts.price) provenance.push(opts.price.provenance);
   else provenance.push(curatedProv("kirby.price-estimate", "estimate", opts.estimate?.locator ?? `curated US national price estimate, ${PRICE_OBSERVED}, per ${c.price[1]}`));
 
@@ -126,6 +128,8 @@ export function buildFood(c: CuratedFood, nutrients: Canonical<NutrientProfile>,
     provenance,
   };
   if (c.pq) food.proteinQuality = c.pq;
+  if (c.absorb) food.absorb = c.absorb;
+  if (c.iAs !== undefined) food.iAsUgPerG = c.iAs;
   return food;
 }
 

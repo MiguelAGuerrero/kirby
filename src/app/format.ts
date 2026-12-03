@@ -1,4 +1,5 @@
 import type { Citation, Food, NutrientId } from "../data/schema";
+import { processedMeatAllowed } from "../engine/knowhow";
 import { allowedFoods } from "../engine/optimize";
 import type { Profile } from "../engine/types";
 
@@ -118,7 +119,7 @@ export function swapDelta(from: Food, fromPerGram: number, to: Food, toPerGram: 
   return amount * (toPerGram / b - fromPerGram / a);
 }
 
-export type ExclusionKind = "pattern" | "allergen" | "banned" | "excluded" | "group" | "safety";
+export type ExclusionKind = "pattern" | "allergen" | "banned" | "excluded" | "group" | "safety" | "default_off";
 const PATTERN_WORD: Record<Profile["eatingPattern"], string> = { omnivore: "for everyone", pescatarian: "pescatarian", vegetarian: "vegetarian", vegan: "vegan" };
 const GROUP_WORD: Record<Food["group"], string> = { protein: "meat, fish and eggs", dairy: "dairy", grain: "grains", vegetable: "vegetables", fruit: "fruit", legume: "beans and lentils", "nut-seed": "nuts and seeds", "fat-oil": "oils", other: "other foods" };
 
@@ -129,6 +130,8 @@ export function exclusionReason(p: Profile, f: Food): { kind: ExclusionKind; tex
   if (p.bannedFoodIds.includes(f.id)) return { kind: "banned", text: "You banned it" };
   if (p.excludeFoodIds.includes(f.id)) return { kind: "excluded", text: "You chose to never include it" };
   if (p.excludeGroups.includes(f.group)) return { kind: "group", text: `You left out ${GROUP_WORD[f.group]}` };
+  // Processed meat is off unless liked (SPEC §5.14); "Include it" likes it.
+  if (!processedMeatAllowed(p, f)) return { kind: "default_off", text: "Off by default (processed meat)" };
   if (!allowedFoods(p, [f]).length) {
     const why = f.tags.liver ? "vitamin A" : f.tags.fishMercury === "avoid" ? "mercury" : "pregnancy";
     return { kind: "safety", text: `Left out for safety (${why})` };

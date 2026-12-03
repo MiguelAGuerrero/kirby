@@ -6,6 +6,7 @@ import type { DriRow, Food, FoodGroup, NutrientId, TemplateGroupId } from "../da
 import { loadHighs } from "./highs";
 import { LpBuilder } from "./lp";
 import { computeTargets } from "./targets";
+import { absorbFactor, cookedMfpPerGram, processedMeatAllowed, RICE_IAS_UG_PER_WEEK } from "./knowhow";
 import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
 import { formPrefFor, formWeight, formOf } from "./forms";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
@@ -70,6 +71,7 @@ export function allowedFoods(p: Profile, foods: Food[]): Food[] {
     if (p.excludeFoodIds.includes(f.id) || p.bannedFoodIds.includes(f.id)) return false;
     if (p.excludeGroups.includes(f.group)) return false;
     if (pregnant && f.tags.pregnancyCaution) return false;
+    if (!processedMeatAllowed(p, f)) return false; // deli meats only when liked or locked (SPEC §5.14)
     // Preformed vitamin A (retinol) isn't tracked separately from RAE, so liver is left out for anyone who is,
     // or could become, pregnant, and while breastfeeding (data audit P1).
     if ((pregnantLike || youngChild) && f.tags.liver) return false;
@@ -129,6 +131,11 @@ function nutrientPerGram(f: Food, n: NutrientId, bound: "mid" | "low" | "high"):
   const band = f.bands?.[n];
   const v = bound === "low" && band ? band.p10 : bound === "high" && band ? band.p90 : f.per100g[n];
   return (v ?? 0) / 100;
+}
+
+/** What counts toward a minimum: the amount times the food's absorption factor (SPEC §5.14). Maxima use the full amount. */
+function countedPerGram(f: Food, n: NutrientId, bound: "mid" | "low" | "high"): number {
+  return nutrientPerGram(f, n, bound) * absorbFactor(f, n);
 }
 
 interface Built {
@@ -237,20 +244,29 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     if (ntMin !== undefined && ntMin > 0 && nt.counted && hasSource) {
       const s = lp.addCol(`s_${nt.nutrient}`, 0, 1);
       slackBy.set(nt.nutrient, s);
-      lp.addRow(`min_${nt.nutrient}`, [...sumBy((f) => nutrientPerGram(f, nt.nutrient, conservative ? "low" : "mid")), [s, ntMin]], ntMin, Infinity);
+      const amount = sumBy((f) => countedPerGram(f, nt.nutrient, conservative ? "low" : "mid"));
+      if (nt.nutrient === "iron_mg" && t.ironRamp) {
+        // Iron ramp (SPEC §5.14): need = R − c·m, where R is the no-meat requirement (maxFactor × RDA, under the UL)
+        // and m ≤ full is the cooked meat, fish and poultry credited, so m = full brings the need back to the RDA.
+        const full = t.ironRamp.fullCreditCookedGPerDay * scale;
+        const R = Math.max(ntMin, Math.min(t.ironRamp.maxFactor * (nt.min ?? 0), nt.max ?? Infinity) - dose);
+        const m = lp.addCol("iron_mfp_credit", 0, full);
+        lp.addRow("iron_mfp_credit", [[m, 1], ...sumBy((f) => -cookedMfpPerGram(f))], -Infinity, 0);
+        lp.addRow(`min_${nt.nutrient}`, [...amount, [m, (R - ntMin) / full], [s, R]], R, Infinity);
+      } else lp.addRow(`min_${nt.nutrient}`, [...amount, [s, ntMin]], ntMin, Infinity);
       // Diversity: no food supplies > 40% of a nutrient, unless fewer than 3 meaningful sources (SPEC §5.2)
       if (integer) {
-        const meaningful = foods.filter((f) => nutrientPerGram(f, nt.nutrient, "mid") * ub.get(f.id)! >= 0.1 * ntMin);
-        const capped = meaningful.filter((f) => nutrientPerGram(f, nt.nutrient, "mid") * ub.get(f.id)! > 0.4 * ntMin);
+        const meaningful = foods.filter((f) => countedPerGram(f, nt.nutrient, "mid") * ub.get(f.id)! >= 0.1 * ntMin);
+        const capped = meaningful.filter((f) => countedPerGram(f, nt.nutrient, "mid") * ub.get(f.id)! > 0.4 * ntMin);
         if (meaningful.length >= 3 && capped.length) {
           // One helper column holds the nutrient total, so each share row has 3 entries instead of one per food
           // (backend audit P1: share rows were 77% of nonzeros and grew with foods²).
           const total = lp.addCol(`tot_${nt.nutrient}`, 0, Infinity);
-          lp.addRow(`tot_${nt.nutrient}`, [...sumBy((g) => nutrientPerGram(g, nt.nutrient, "mid")), [total, -1]], 0, 0);
+          lp.addRow(`tot_${nt.nutrient}`, [...sumBy((g) => countedPerGram(g, nt.nutrient, "mid")), [total, -1]], 0, 0);
           for (const f of capped) {
             const sl = lp.addCol(`el_share_${nt.nutrient}_${f.id}`, 0, Infinity);
             diversityTerms.push([sl, 1 / ntMin]);
-            lp.addRow(`share_${nt.nutrient}_${f.id}`, [[x.get(f.id)!, nutrientPerGram(f, nt.nutrient, "mid")], [total, -0.4], [sl, -1]], -Infinity, 0);
+            lp.addRow(`share_${nt.nutrient}_${f.id}`, [[x.get(f.id)!, countedPerGram(f, nt.nutrient, "mid")], [total, -0.4], [sl, -1]], -Infinity, 0);
           }
         }
       }
@@ -264,6 +280,11 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   // Red & processed meat ≤ 350 g/week (NNR 2023)
   const red = foods.filter((f) => f.tags.redMeat || f.tags.processedMeat);
   if (red.length) lp.addRow("red_meat", red.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, 50 * scale);
+  // Rice arsenic: one weekly budget across rice types (SPEC §5.14). A locked rice wins only as far as the lock forces
+  // it in: the budget grows by the locked minimum, so the plan never adds more rice on top of it.
+  const rice = foods.filter((f) => (f.iAsUgPerG ?? 0) > 0);
+  const lockedIas = rice.filter((f) => locked.has(f.id)).reduce((s, f) => s + f.iAsUgPerG! * Math.min((f.caps.minServingG * MIN_SERVINGS_PER_WEEK) / 7, ub.get(f.id)!), 0);
+  if (rice.length) lp.addRow("rice_arsenic", rice.map((f) => [x.get(f.id)!, f.iAsUgPerG!] as [number, number]), -Infinity, (RICE_IAS_UG_PER_WEEK / 7) * scale + lockedIas);
   // FDA/EPA: 8–12 oz seafood a week for pregnant, breastfeeding or could-become-pregnant users (340 g/week)
   const fish = foods.filter((f) => f.tags.allergens.includes("fish") || f.tags.allergens.includes("shellfish"));
   // Households: each pregnant-like adult's and child's energy share of the seafood stays within their limit (§5.10).
@@ -278,6 +299,14 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     const sf = lp.addCol("s_seafood", 0, 1);
     lp.addRow("seafood_floor", [...fish.map((f) => [x.get(f.id)!, 1] as [number, number]), [sf, floor]], floor, Infinity);
     extraSlack.push([sf, 1]);
+  }
+  // B12 at 51+: at least half from fortified foods or a supplement (SPEC §5.14), pursued like a micronutrient.
+  const b12Need = (t.b12FortifiedMin ?? 0) - (t.nutrients.find((n) => n.nutrient === "vit_b12_ug")?.supplementDose ?? 0);
+  const fortB12 = foods.filter((f) => f.tags.fortified?.includes("vit_b12_ug"));
+  if (b12Need > 0 && fortB12.length) {
+    const sb = lp.addCol("s_b12_fortified", 0, 1);
+    lp.addRow("b12_fortified", [...fortB12.map((f) => [x.get(f.id)!, nutrientPerGram(f, "vit_b12_ug", "mid")] as [number, number]), [sb, b12Need]], b12Need, Infinity);
+    extraSlack.push([sb, 1]);
   }
   const good = foods.filter((f) => f.tags.fishMercury === "good");
   if (good.length && t.household?.goodFishMaxGPerDay !== undefined) lp.addRow("good_fish", good.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, t.household.goodFishMaxGPerDay);
@@ -679,15 +708,29 @@ function emptyBlueprint(req: PlanRequest, t: Targets, t0: number): Blueprint {
 }
 
 export function coverageFor(t: Targets, foods: Food[], gramsPerDay: Map<string, number>): CoverageRow[] {
-  return t.nutrients.map((nt) => {
-    // Amount = food + the user's supplement dose (SPEC §5.13).
-    let amount = nt.supplementDose ?? 0;
-    for (const f of foods) amount += ((gramsPerDay.get(f.id) ?? 0) * f.per100g[nt.nutrient]) / 100;
+  const cooked = foods.reduce((s, f) => s + (gramsPerDay.get(f.id) ?? 0) * cookedMfpPerGram(f), 0);
+  return t.nutrients.map((target) => {
+    let nt = target;
+    // Iron ramp (SPEC §5.14): the minimum this basket must meet, given its cooked meat, fish and poultry.
+    if (nt.nutrient === "iron_mg" && t.ironRamp && nt.min !== undefined) {
+      const lack = Math.max(0, 1 - cooked / (t.ironRamp.fullCreditCookedGPerDay * (t.household?.scale ?? 1)));
+      const min = Math.min(nt.min * (1 + (t.ironRamp.maxFactor - 1) * lack), Math.max(nt.max ?? Infinity, nt.min));
+      if (min > nt.min + 0.05) nt = { ...nt, min: Math.round(min * 10) / 10, ruleIds: [...nt.ruleIds, "iron.meat_fish_ramp"] };
+    }
+    // Amount = food + the user's supplement dose (SPEC §5.13). Minimums count what's absorbed; limits count it all.
+    const dose = nt.supplementDose ?? 0;
+    let amount = dose;
+    let total = dose;
+    for (const f of foods) {
+      const g = gramsPerDay.get(f.id) ?? 0;
+      total += (g * f.per100g[nt.nutrient]) / 100;
+      amount += (g * f.per100g[nt.nutrient] * absorbFactor(f, nt.nutrient)) / 100;
+    }
     let status: CoverageRow["status"] = "met";
-    if (nt.max !== undefined && amount > nt.max * 1.001) status = "over";
+    if (nt.max !== undefined && total > nt.max * 1.001) status = "over";
     else if (nt.min !== undefined && amount < nt.min * 0.995) status = nt.basis === "AI" ? "below_ai" : "short";
-    const pct = nt.min ? amount / nt.min : nt.max ? amount / nt.max : 1;
-    return { nutrient: nt.nutrient, amount, target: nt, status, pct };
+    const pct = nt.min ? amount / nt.min : nt.max ? total / nt.max : 1;
+    return { nutrient: nt.nutrient, amount, ...(Math.abs(total - amount) > 1e-6 ? { totalAmount: total } : {}), target: nt, status, pct };
   });
 }
 

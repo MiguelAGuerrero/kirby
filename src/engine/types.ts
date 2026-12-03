@@ -166,6 +166,12 @@ export interface Targets {
   scopeMode: boolean;
   weeks: 1 | 2 | 4;
   household?: HouseholdTargets;
+  /** Iron minimum ramps with cooked meat, fish and poultry (SPEC §5.14): the iron target's min is the RDA, and the
+   *  optimizer and coverage raise it toward maxFactor × RDA as the basket has less. Absent for plant-based patterns
+   *  (already ×1.8), pregnancy, breastfeeding, children and households. */
+  ironRamp?: { maxFactor: number; fullCreditCookedGPerDay: number };
+  /** B12 per day that must come from fortified foods or a supplement (age 51+, SPEC §5.14). */
+  b12FortifiedMin?: number;
 }
 
 export interface TemplateTargets {
@@ -203,7 +209,10 @@ export interface BlueprintItem {
 
 export interface CoverageRow {
   nutrient: NutrientId;
+  /** Amount counted toward the minimum: absorbed amount where foods carry an absorption factor (SPEC §5.14). */
   amount: number;
+  /** Total amount in the food when it differs from the counted amount; upper limits are checked against it. */
+  totalAmount?: number;
   target: NutrientTarget;
   status: "met" | "short" | "below_ai" | "over" | "covered_by_supplement";
   pct: number;

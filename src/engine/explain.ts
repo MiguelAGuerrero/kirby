@@ -2,6 +2,7 @@
 import type { Food, NutrientId } from "../data/schema";
 import { NUTRIENT_LABEL } from "./labels";
 import { allowedFoods, plan, type PlanRequest } from "./optimize";
+import { absorbFactor, processedMeatAllowed } from "./knowhow";
 import { computeTargets } from "./targets";
 import type { Blueprint, Targets } from "./types";
 
@@ -18,13 +19,14 @@ export function whyIncluded(foodId: string, bp: Blueprint, foods: Food[]): Share
   const shares: Share[] = [];
   for (const row of bp.coverage) {
     if (!row.target.counted || row.amount <= 0) continue;
-    const mine = (item.gramsPerDay * f.per100g[row.nutrient]) / 100;
+    // Counted the same way as coverage: what's absorbed (SPEC §5.14).
+    const mine = (item.gramsPerDay * f.per100g[row.nutrient] * absorbFactor(f, row.nutrient)) / 100;
     if (mine > 0) shares.push({ nutrient: row.nutrient, share: mine / row.amount });
   }
   return shares.sort((a, b) => b.share - a.share).slice(0, 3);
 }
 
-export type WhyNotReason = "pattern" | "allergen" | "excluded" | "banned" | "pregnancy" | "cap" | "cheaper_alternatives" | "fits" | "unknown";
+export type WhyNotReason = "pattern" | "allergen" | "excluded" | "banned" | "pregnancy" | "default_off" | "cap" | "cheaper_alternatives" | "fits" | "unknown";
 
 export interface WhyNot {
   reason: WhyNotReason;
@@ -41,6 +43,7 @@ export async function whyNot(foodId: string, req: PlanRequest, bp: Blueprint): P
   if (f.tags.allergens.some((a) => p.allergens.includes(a))) return { reason: "allergen", message: "Left out because of your allergies." };
   if (p.bannedFoodIds.includes(foodId)) return { reason: "banned", message: "You banned this food." };
   if (p.excludeFoodIds.includes(foodId) || p.excludeGroups.includes(f.group)) return { reason: "excluded", message: "You chose to never include this." };
+  if (!processedMeatAllowed(p, f)) return { reason: "default_off", message: "Kirby leaves processed meats out unless you add them, following advice to eat very little of them (World Cancer Research Fund)." };
   if (!allowedFoods(p, [f]).length) return { reason: "pregnancy", message: "Left out during pregnancy." };
   if (bp.items.some((i) => i.foodId === foodId)) return { reason: "fits", message: "It's already in your week." };
   const forced = await plan({ ...req, profile: { ...p, likedFoods: [...p.likedFoods.filter((l) => l.foodId !== foodId), { foodId, locked: true }] } });
@@ -107,7 +110,7 @@ export function diagnoseShortfalls(req: PlanRequest, bp: Blueprint, stretch: Blu
         : { kind: "conflict", extraCost: extra, message: `This fits your budget: "Use more of your budget" covers ${label} for about ${perWeek}.` };
       continue;
     }
-    const potential = allowed.reduce((sum, f) => sum + (Math.min(f.caps.maxGPerDay, f.caps.maxGPerWeek ? f.caps.maxGPerWeek / 7 : Infinity) * f.per100g[row.nutrient]) / 100, 0);
+    const potential = allowed.reduce((sum, f) => sum + (Math.min(f.caps.maxGPerDay, f.caps.maxGPerWeek ? f.caps.maxGPerWeek / 7 : Infinity) * f.per100g[row.nutrient] * absorbFactor(f, row.nutrient)) / 100, 0);
     if (potential < row.target.min) {
       const best = req.foods
         .filter((f) => !allowed.includes(f))

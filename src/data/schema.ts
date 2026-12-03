@@ -130,6 +130,11 @@ export const FoodZ = z.object({
     liver: z.boolean().optional(),
   }),
   defaultPrice: PriceQuoteZ,
+  /** Share of a nutrient absorbed relative to the reference food (milk for calcium). The optimizer and coverage count
+   *  amount × factor toward a minimum; upper limits use the full amount (SPEC §5.14). Absent means 1. */
+  absorb: z.partialRecord(NutrientIdZ, z.number().positive().max(1.5)).optional(),
+  /** Inorganic arsenic, µg per g as bought, counted against the weekly arsenic budget (SPEC §5.14). */
+  iAsUgPerG: z.number().nonnegative().optional(),
   /** Protein quality note for the prices screen. */
   proteinQuality: z.enum(["complete", "plant"]).optional(),
   provenance: z.array(ProvenanceZ).min(1),

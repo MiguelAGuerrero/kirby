@@ -27,6 +27,10 @@
 #              The build moves it by the food's BLS CPI category index since October 2026 (scripts/lib/price-map.ts).
 #              When you re-estimate a price here, update ESTIMATE_OBSERVED and ESTIMATE_CPI_BASE there for ALL foods.
 #   pq:        protein quality: complete (animal, soy) | plant
+#   absorb:    share of a nutrient absorbed relative to the reference food (milk for calcium), e.g. spinach calcium 0.18.
+#              The optimizer counts amount × factor toward the minimum; upper limits use the full amount (SPEC §5.14).
+#   iAs:       inorganic arsenic, µg per g as bought (FDA 2016 rice risk assessment means); counted against the weekly
+#              arsenic budget (SPEC §5.14). Source and grades: reports/Conventional food wisdom catalogue.md.
 foods:
   # ---------------- poultry, meat, eggs ----------------
   - { id: chicken-breast, name: "Chicken breast, boneless skinless, raw", fdcId: 171077, group: protein,
@@ -66,7 +70,7 @@ foods:
 
   # ---------------- seafood (FDA/EPA Advice about Eating Fish categories) ----------------
   - { id: tuna-light-canned, name: "Tuna, canned light, in water", fdcId: 173709, group: protein,
-      units: [["5-oz can", 142, package]], refuse: 20, caps: [56, 170], shelf: 730,
+      units: [["5-oz can", 142, package]], refuse: 20, caps: [56, 170], capsExtra: { week: 340 }, shelf: 730,
       pat: pesc, allergens: [fish], fishMercury: best, eq: { seafood: 28.35 }, eqNote: "canned, drained: 1 oz = 1 oz-eq; refuse = packing water",
       price: [1.29, "5-oz can"], pq: complete }
   - { id: tuna-albacore-canned, name: "Tuna, canned albacore (white), in water", fdcId: 175158, group: protein,
@@ -120,42 +124,42 @@ foods:
       pat: veg, allergens: [milk], eq: { dairy: 452 }, eqStatus: estimate, eqNote: "FPED-style: 2 cups cottage cheese = 1 cup-eq (lower calcium); FDC 1 cup = 226 g",
       price: [2.99, "16-oz tub"], pq: complete }
   - { id: soy-milk-fortified, name: "Soy milk, fortified (calcium, vitamins A, D, B12)", fdcId: 172456, group: legume,
-      units: [["half gallon", 1944, volume], ["32-oz carton", 972, volume]], refuse: 0, caps: [120, 1000], shelf: 10,
+      units: [["half gallon", 1944, volume], ["32-oz carton", 972, volume]], refuse: 0, caps: [120, 1000], absorb: { calcium_mg: 0.8 }, shelf: 10,
       pat: all, allergens: [soy], plantKey: soy, fortified: [calcium_mg, vit_d_ug, vit_b12_ug, vit_a_ug],
       eq: { dairy: 243 }, eqNote: "DGA counts fortified soy beverage as dairy; FDC portion 1 cup = 243 g", sugar: 2.5,
       price: [3.29, "half gallon"], pq: complete }
 
   # ---------------- legumes and soy ----------------
   - { id: lentils-dry, name: "Lentils, dry", fdcId: 172420, group: legume,
-      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], absorb: { calcium_mg: 0.75 }, shelf: 365,
       pat: all, allergens: [], plantKey: lentil, eq: { legumes: 77 }, eqStatus: estimate, eqNote: "1 cup dry (192 g) yields ~2.5 cups cooked",
       price: [1.69, "1-lb bag"], pq: plant }
   - { id: black-beans-dry, name: "Black beans, dry", fdcId: 173734, group: legume,
-      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], absorb: { calcium_mg: 0.75 }, shelf: 365,
       pat: all, allergens: [], plantKey: black-bean, eq: { legumes: 70.5 }, eqStatus: estimate, eqNote: "1 cup dry (194 g) yields ~2.75 cups cooked",
       price: [1.79, "1-lb bag"], pq: plant }
   - { id: black-beans-canned, name: "Black beans, canned", fdcId: 175188, group: legume,
-      units: [["15-oz can", 425, package]], refuse: 0, caps: [120, 500], shelf: 730,
+      units: [["15-oz can", 425, package]], refuse: 0, caps: [120, 500], absorb: { calcium_mg: 0.75 }, shelf: 730,
       pat: all, allergens: [], plantKey: black-bean, eq: { legumes: 240 }, eqStatus: estimate, eqNote: "record is solids and liquid; FDC 1 cup = 240 g counted as 1 cup-eq",
       price: [1.09, "15-oz can"], pq: plant }
   - { id: chickpeas-dry, name: "Chickpeas (garbanzo beans), dry", fdcId: 173756, group: legume,
-      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], absorb: { calcium_mg: 0.75 }, shelf: 365,
       pat: all, allergens: [], plantKey: chickpea, eq: { legumes: 72.7 }, eqStatus: estimate, eqNote: "1 cup dry (200 g) yields ~2.75 cups cooked",
       price: [1.99, "1-lb bag"], pq: plant }
   - { id: chickpeas-canned, name: "Chickpeas (garbanzo beans), canned, drained", fdcId: 173800, group: legume,
-      units: [["15.5-oz can", 439, package]], refuse: 42, caps: [80, 400], shelf: 730,
+      units: [["15.5-oz can", 439, package]], refuse: 42, caps: [80, 400], absorb: { calcium_mg: 0.75 }, shelf: 730,
       pat: all, allergens: [], plantKey: chickpea, eq: { legumes: 164 }, eqStatus: estimate, eqNote: "FDC: 1 can drained = 253 g (~1.5 cups); refuse = can liquid",
       price: [1.19, "15.5-oz can"], pq: plant }
   - { id: kidney-beans-canned, name: "Kidney beans, canned, drained", fdcId: 174285, group: legume,
-      units: [["15.5-oz can", 439, package]], refuse: 39, caps: [80, 400], shelf: 730,
+      units: [["15.5-oz can", 439, package]], refuse: 39, caps: [80, 400], absorb: { calcium_mg: 0.75 }, shelf: 730,
       pat: all, allergens: [], plantKey: kidney-bean, eq: { legumes: 177 }, eqStatus: estimate, eqNote: "FDC: 1 can drained = 266 g (~1.5 cups); refuse = can liquid",
       price: [1.09, "15.5-oz can"], pq: plant }
   - { id: pinto-beans-dry, name: "Pinto beans, dry", fdcId: 175199, group: legume,
-      units: [["2-lb bag", 907, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      units: [["2-lb bag", 907, package]], refuse: 0, caps: [40, 200], absorb: { calcium_mg: 0.75 }, shelf: 365,
       pat: all, allergens: [], plantKey: pinto-bean, eq: { legumes: 70.2 }, eqStatus: estimate, eqNote: "1 cup dry (193 g) yields ~2.75 cups cooked",
       price: [2.99, "2-lb bag"], pq: plant }
   - { id: split-peas-dry, name: "Split peas, dry", fdcId: 172428, group: legume,
-      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], shelf: 365,
+      units: [["1-lb bag", 453.6, package]], refuse: 0, caps: [40, 200], absorb: { calcium_mg: 0.75 }, shelf: 365,
       pat: all, allergens: [], plantKey: pea, eq: { legumes: 81.7 }, eqStatus: estimate, eqNote: "1 cup dry (196 g) yields ~2.4 cups cooked",
       price: [1.49, "1-lb bag"], pq: plant }
   - { id: tofu-firm, name: "Tofu, firm (calcium-set)", fdcId: 172475, group: legume,
@@ -167,7 +171,7 @@ foods:
       pat: all, allergens: [soy], cross: [wheat], plantKey: soy, eq: { soy: 28.35 }, eqStatus: estimate, eqNote: "FPED-style: 1 oz tempeh = 1 oz-eq",
       price: [3.49, "8-oz package"], pq: complete }
   - { id: edamame-frozen, name: "Edamame, shelled, frozen", fdcId: 168410, group: legume,
-      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 300], shelf: 240,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 300], absorb: { calcium_mg: 0.75 }, shelf: 240,
       pat: all, allergens: [soy], plantKey: soy, eq: { legumes: 118 }, eqNote: "DGA lists edamame under beans, peas, lentils; FDC 1 cup = 118 g",
       price: [2.99, "12-oz bag"], pq: complete }
 
@@ -181,7 +185,7 @@ foods:
       pat: all, allergens: [peanut], cross: [tree_nut], plantKey: peanut, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
       price: [3.49, "16-oz jar"], pq: plant }
   - { id: almonds, name: "Almonds, raw, unsalted", fdcId: 170567, group: nut-seed,
-      units: [["16-oz bag", 454, package]], refuse: 0, caps: [14, 60], shelf: 180,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [14, 60], absorb: { calcium_mg: 0.7 }, shelf: 180,
       pat: all, allergens: [tree_nut], cross: [peanut], plantKey: almond, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
       price: [6.99, "16-oz bag"], pq: plant }
   - { id: walnuts, name: "Walnuts, English, unsalted", fdcId: 170187, group: nut-seed,
@@ -189,7 +193,7 @@ foods:
       pat: all, allergens: [tree_nut], cross: [peanut], plantKey: walnut, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
       price: [7.49, "16-oz bag"], pq: plant }
   - { id: sunflower-seeds, name: "Sunflower seed kernels, dry-roasted, unsalted", fdcId: 170563, group: nut-seed,
-      units: [["16-oz bag", 454, package]], refuse: 0, caps: [14, 60], shelf: 180,
+      units: [["16-oz bag", 454, package]], refuse: 0, caps: [14, 60], capsExtra: { week: 150 }, shelf: 180,
       pat: all, allergens: [], cross: [peanut, tree_nut], plantKey: sunflower, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
       price: [3.99, "16-oz bag"], pq: plant }
   - { id: pumpkin-seeds, name: "Pumpkin seed kernels (pepitas), unsalted", fdcId: 170556, group: nut-seed,
@@ -209,7 +213,7 @@ foods:
       pat: all, allergens: [tree_nut], cross: [peanut], plantKey: brazil-nut, eq: { nuts_seeds: 14.17 }, eqNote: "½ oz = 1 oz-eq",
       price: [5.99, "8-oz bag"], pq: plant }
   - { id: tahini, name: "Tahini (sesame seed butter)", fdcId: 170189, group: nut-seed,
-      units: [["16-oz jar", 454, package]], refuse: 0, caps: [15, 45], shelf: 180,
+      units: [["16-oz jar", 454, package]], refuse: 0, caps: [15, 45], absorb: { calcium_mg: 0.7 }, shelf: 180,
       pat: all, allergens: [sesame], cross: [peanut, tree_nut], plantKey: sesame, eq: { nuts_seeds: 15 }, eqNote: "1 tbsp seed butter = 1 oz-eq; FDC 1 tbsp = 15 g",
       price: [6.99, "16-oz jar"], pq: plant }
 
@@ -219,11 +223,11 @@ foods:
       pat: all, allergens: [], cross: [wheat], plantKey: oat, eq: { grain_whole: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
       price: [4.79, "42-oz canister"], pq: plant }
   - { id: brown-rice, name: "Brown rice, long-grain, dry", fdcId: 169703, group: grain,
-      units: [["2-lb bag", 907, package]], refuse: 0, caps: [45, 250], shelf: 180,
+      units: [["2-lb bag", 907, package]], refuse: 0, caps: [45, 250], iAs: 0.156, shelf: 180,
       pat: all, allergens: [], plantKey: rice, eq: { grain_whole: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
       price: [2.99, "2-lb bag"], pq: plant }
   - { id: white-rice-enriched, name: "White rice, long-grain, enriched, dry", fdcId: 168877, group: grain,
-      units: [["5-lb bag", 2268, package], ["2-lb bag", 907, package]], refuse: 0, caps: [45, 250], shelf: 730,
+      units: [["5-lb bag", 2268, package], ["2-lb bag", 907, package]], refuse: 0, caps: [45, 250], iAs: 0.102, shelf: 730,
       pat: all, allergens: [], plantKey: rice, fortified: [iron_mg, thiamin_mg, niacin_mg, folate_ug], eq: { grain_refined: 28.35 }, eqNote: "1 oz dry = 1 oz-eq",
       price: [4.99, "5-lb bag"], pq: plant }
   - { id: whole-wheat-bread, name: "Bread, 100% whole-wheat", fdcId: 172688, group: grain,
@@ -293,11 +297,11 @@ foods:
       pat: all, allergens: [], plantKey: broccoli, eq: { veg_dark_green: 156 }, eqNote: "FDC 1 cup = 156 g",
       price: [1.79, "12-oz bag"] }
   - { id: spinach-fresh, name: "Spinach, fresh (bagged)", fdcId: 168462, group: vegetable,
-      units: [["10-oz bag", 284, package]], refuse: 0, caps: [30, 300], shelf: 5, frozenAlt: spinach-frozen,
+      units: [["10-oz bag", 284, package]], refuse: 0, caps: [30, 300], capsExtra: { week: 350 }, absorb: { calcium_mg: 0.18 }, shelf: 5, frozenAlt: spinach-frozen,
       pat: all, allergens: [], plantKey: spinach, eq: { veg_dark_green: 60 }, eqNote: "2 cups leafy greens = 1 cup-eq; FDC 1 cup = 30 g",
       price: [3.49, "10-oz bag"] }
   - { id: spinach-frozen, name: "Spinach, frozen, chopped", fdcId: 169287, group: vegetable,
-      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 300], shelf: 240,
+      units: [["12-oz bag", 340, package]], refuse: 0, caps: [75, 300], absorb: { calcium_mg: 0.18 }, shelf: 240,
       pat: all, allergens: [], plantKey: spinach, eq: { veg_dark_green: 156 }, eqNote: "FDC 1 cup = 156 g",
       price: [1.79, "12-oz bag"] }
   - { id: kale, name: "Kale, fresh", fdcId: 168421, group: vegetable,

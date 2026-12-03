@@ -59,7 +59,7 @@ export function FoodLibrary() {
         )}
         {list.map(({ f, isIn, ex }) => {
           const w = why[f.id];
-          const canInclude = ex ? ex.kind === "banned" || ex.kind === "excluded" : w && typeof w === "object" && (w.reason === "cheaper_alternatives" || w.reason === "fits" || w.reason === "cap");
+          const canInclude = ex ? ex.kind === "banned" || ex.kind === "excluded" || ex.kind === "default_off" : w && typeof w === "object" && (w.reason === "cheaper_alternatives" || w.reason === "fits" || w.reason === "cap");
           return (
             <div key={f.id} style={{ borderTop: "1px solid var(--line-2)", padding: "8px 0" }}>
               <div className="row" style={{ minHeight: 44 }}>

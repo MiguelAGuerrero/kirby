@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useKirby } from "../store/store";
 import { Report } from "./Report";
 import { ShoppingList } from "./List";
 import { Kitchen } from "./Kitchen";
 import { FoodLibrary } from "./FoodLibrary";
 import type { TabId } from "./router";
+import { reloadApp, reloadOnce } from "./updates";
 
 export function ScanIcon({ size = 22 }: { size?: number }) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3" /><path d="M8 9v6M11 9v6M13.5 9v6M16 9v6" /></svg>;
@@ -40,6 +41,9 @@ const LABEL: Record<TabId, string> = { report: "Week", list: "List", kitchen: "K
 export function Shell({ tab, covered }: { tab: TabId; covered: boolean }) {
   const s = useKirby();
   const ready = Boolean(s.blueprint && s.profile && s.targets);
+  const stale = s.status === "error" && s.errorStale;
+  // The planner couldn't start, almost always because the app was updated while it was open: a reload fixes it, so do it once without asking.
+  useEffect(() => { if (stale) reloadOnce(); }, [stale]);
   const toGo = s.blueprint && !s.trip.done ? s.blueprint.items.filter((i) => !s.trip.checked.includes(i.foodId)).length : 0;
   const panel = (id: TabId, body: ReactNode) => (
     <section key={id} className={`tab-panel${tab === id ? "" : " off"}`} aria-hidden={tab !== id || undefined}>{body}</section>
@@ -50,9 +54,14 @@ export function Shell({ tab, covered }: { tab: TabId; covered: boolean }) {
         <div className="screen" style={{ justifyContent: "center", alignItems: "center", gap: 12 }} aria-busy="true">
           {s.status === "error" ? (
             <>
-              <h1>Something went wrong</h1>
-              <p className="muted">{s.error}</p>
-              <button type="button" className="btn" onClick={() => s.replan(false)}>Try again</button>
+              <h1>{stale ? "Kirby needs a reload" : "Something went wrong"}</h1>
+              <p className="muted" style={{ textAlign: "center" }}>{stale ? "Part of the app didn't load, most likely because it was updated while it was open. Your week and prices are saved on this device." : s.error}</p>
+              {stale
+                ? <button type="button" className="btn btn-primary" onClick={reloadApp}>Reload Kirby</button>
+                : <>
+                    <button type="button" className="btn" onClick={() => s.replan(false)}>Try again</button>
+                    <button type="button" className="btn btn-ghost" onClick={reloadApp}>Reload Kirby</button>
+                  </>}
             </>
           ) : (
             <>

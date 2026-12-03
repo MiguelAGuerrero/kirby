@@ -28,6 +28,8 @@ interface State {
   onboarded: boolean;
   status: PlanStatus;
   error: string | null;
+  /** The planner couldn't even start (see WorkerEvent): the person needs a reload, not a retry. */
+  errorStale: boolean;
   blueprint: Blueprint | null;
   targets: Targets | null;
   source: "matrix" | "full" | null;
@@ -65,6 +67,8 @@ interface State {
   undo: () => void;
   applyTradeoff: (mode: CompromiseOption["mode"]) => void;
   changeItUp: () => void;
+  /** A fresh basket from scratch: a new seed and no variation, with liked and locked foods kept. Undo restores the plan. */
+  shuffle: () => void;
   backToUsual: () => void;
   exportJson: () => string;
   importJson: (text: string) => void;
@@ -131,7 +135,7 @@ function diff(a: Blueprint | null, b: Blueprint): Change | null {
 
 export const useKirby = create<State>((set, get) => {
   subscribe((e: WorkerEvent) => {
-    if (e.kind === "error") set({ status: "error", error: e.message });
+    if (e.kind === "error") set({ status: "error", error: e.message, errorStale: Boolean(e.stale) });
     else if (e.kind === "first" || e.kind === "refined") {
       const change = userInitiated && e.kind === "refined" ? diff(previous, e.blueprint) : get().change;
       set({ blueprint: e.blueprint, targets: e.targets, source: e.source, status: e.kind === "first" ? "refining" : "ready", change, ...(e.kind === "first" ? { tradeoffs: [], causes: {}, costs: [], tradeoffsPending: true } : {}) });
@@ -162,6 +166,7 @@ export const useKirby = create<State>((set, get) => {
     onboarded: false,
     status: "idle",
     error: null,
+    errorStale: false,
     blueprint: null,
     targets: null,
     source: null,
@@ -275,7 +280,7 @@ export const useKirby = create<State>((set, get) => {
       if (!profile) return;
       userInitiated = isUser;
       previous = blueprint;
-      set({ status: "planning", error: null, ...(isUser ? {} : { change: null }) });
+      set({ status: "planning", error: null, errorStale: false, ...(isUser ? {} : { change: null }) });
       const data = get().data;
       pendingKey = data ? planKey(profile, userPrices, variation, data.foodsHash, seed, data.dishesHash) : null;
       requestPlan(profile, userPrices, variation ?? undefined, seed ?? undefined);
@@ -302,6 +307,13 @@ export const useKirby = create<State>((set, get) => {
       // A chosen option is a real change: it can be undone, and it survives a reload (audit round 3, R3).
       set({ blueprint: opt.blueprint, change: diff(previous, opt.blueprint), history: [...history.slice(-19), { profile, userPrices, variation, blueprint, targets, tradeoffs }] });
       if (pendingKey && targets) void saveKey("plan", { key: pendingKey, blueprint: opt.blueprint, targets, source: source ?? "full", tradeoffs, causes } satisfies CachedPlan);
+    },
+    shuffle() {
+      const { blueprint, profile, userPrices, history, variation, targets, tradeoffs } = get();
+      if (!profile) return;
+      set({ seed: newSeed(), variation: null, history: [...history.slice(-19), { profile, userPrices, variation, blueprint, targets, tradeoffs }] });
+      persist();
+      get().replan(true);
     },
     changeItUp() {
       const { blueprint, profile, userPrices, history, variation } = get();

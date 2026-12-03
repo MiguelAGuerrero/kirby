@@ -25,6 +25,14 @@ test("capture screens", async ({ page }, info) => {
   await page.getByRole("button", { name: "Continue" }).click();
   await shot("04-foods");
   await page.getByRole("button", { name: "Continue" }).click();
+  await shot("04b-foods-fork");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Oats" }).click();
+  await page.getByRole("button", { name: "Eggs" }).click();
+  await shot("04c-foods-breakfast");
+  await page.getByRole("button", { name: "Let Kirby pick the rest" }).click();
+  await shot("04d-foods-wrap-up");
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Or an exact amount").fill("60");
   await shot("05-budget");
   await page.getByRole("button", { name: "Build my week" }).click();

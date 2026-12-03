@@ -13,7 +13,8 @@ export type WorkerEvent =
   | { kind: "first" | "refined"; requestId: number; blueprint: Blueprint; targets: Targets; source: "matrix" | "full" }
   | { kind: "tradeoffs"; requestId: number; options: CompromiseOption[]; causes: Partial<Record<NutrientId, Cause>>; costs?: TargetCost[] }
   | { kind: "whyNot"; requestId: number; result: WhyNot }
-  | { kind: "error"; requestId: number; message: string };
+  /** `stale`: the worker died before running any of our code (its script or wasm is gone or blocked), typically because the app was updated while this page was open. Reloading fixes it. */
+  | { kind: "error"; requestId: number; message: string; stale?: boolean };
 
 let planWorker: Worker | null = null;
 let whyWorker: Worker | null = null;
@@ -51,7 +52,8 @@ function getPlanWorker(): Worker {
     planWorker.onerror = (e) => {
       running = false;
       e.preventDefault();
-      onEvent?.({ kind: "error", requestId: latestPlan, message: e.message || "The planner stopped unexpectedly." });
+      // A worker that fails to load reports no message at all.
+      onEvent?.({ kind: "error", requestId: latestPlan, message: e.message || "The planner stopped unexpectedly.", ...(e.message ? {} : { stale: true }) });
       planWorker?.terminate();
       planWorker = null;
     };

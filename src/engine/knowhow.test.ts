@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FoodsFileZ, ReferenceFileZ, type Food } from "../data/schema";
-import { aboutYourList, B12_FORTIFIED_SHARE_51, cookedMfpPerGram, FOLIC_ACID_UG, IRON_RAMP, knowHowNotes, RICE_IAS_UG_PER_WEEK } from "./knowhow";
+import { aboutYourList, B12_FORTIFIED_SHARE_51, cookedMfpPerGram, FOLIC_ACID_UG, IRON_RAMP, knowHowNotes, leftOut, RICE_IAS_UG_PER_WEEK, roundOutGaps } from "./knowhow";
 import { allowedFoods, coverageFor, plan } from "./optimize";
 import { computeTargets, defaultProfile } from "./targets";
 import type { Profile } from "./types";
@@ -154,4 +154,38 @@ describe("on-tap reasons (step 2)", () => {
     expect(lines).not.toContain("b12.fortified_51");
     expect(lines).not.toContain("zinc.plant_based_1.5x");
   }, 120_000);
+});
+
+describe("kind 3: round-outs (step 3)", () => {
+  const tmpl = { daily: { veg_dark_green: 0.3, veg_other: 1.5, fruit: 2, nuts_seeds: 0.5 } };
+  it("measures gaps: whole grains against half the grains (rice excluded), vegetables, fruit and nuts", () => {
+    const gaps = roundOutGaps([{ foodId: "brown-rice", gramsPerDay: 60 }, { foodId: "oats-rolled", gramsPerDay: 40 }, { foodId: "sunflower-seeds", gramsPerDay: 20 }], byId, tmpl);
+    const by = Object.fromEntries(gaps.map((g) => [g.id, g]));
+    expect(by.wholeGrain!.have).toBeCloseTo((40 * (food("oats-rolled").equiv.grain_whole ?? 0)) / 100, 3); // brown rice doesn't count
+    expect(by.nuts!.have).toBe(0); // sunflower seeds don't count (cadmium)
+    expect(by.fruit!.short).toBe(2);
+    expect(by.vegetables!.goal).toBeCloseTo(1.8, 5);
+  });
+  it("prices what a cheapest week leaves out, and leaves out nothing that's met", () => {
+    const gaps = roundOutGaps([{ foodId: "bananas", gramsPerDay: 300 }], byId, tmpl);
+    const out = leftOut(gaps, foods, (id) => byId.get(id)!.defaultPrice.amount / (byId.get(id)!.purchaseUnits[0]?.grams ?? 100));
+    expect(out.map((o) => o.id)).toEqual(expect.arrayContaining(["vegetables", "nuts"]));
+    expect(out.some((o) => o.id === "fruit")).toBe(false); // 300 g bananas covers 2 cup-eq
+    for (const o of out) expect(o.perWeek).toBeGreaterThan(0);
+  });
+  it("runs only for an ordinary Balanced plan, after nutrition and cost, without losing a target", async () => {
+    const p = defaultProfile({ ageYears: 40, sex: "male", weightKg: 75, heightCm: 178, eatingPattern: "vegetarian", budget: { amount: 200, period: "weekly" } });
+    const bal = await plan({ profile: p, foods, dri });
+    const names = bal.stages.map((s) => s.name);
+    expect(names).toContain("roundout");
+    expect(names.indexOf("roundout")).toBeGreaterThan(names.indexOf("cost"));
+    const cheap = await plan({ profile: { ...p, budgetMode: "cheapest" }, foods, dri });
+    expect(cheap.stages.some((s) => s.name === "roundout")).toBe(false);
+    expect(cheap.roundOut?.length).toBeGreaterThan(0);
+    const off = await plan({ profile: p, foods, dri, budgetTolerance: 0.25 });
+    expect(off.stages.some((s) => s.name === "roundout")).toBe(false);
+    expect(bal.targetsMet).toBeGreaterThanOrEqual(off.targetsMet);
+    const short = (bp: typeof bal) => bp.roundOut!.reduce((a, g) => a + g.short, 0);
+    expect(short(bal)).toBeLessThanOrEqual(short(off) + 1e-6);
+  }, 240_000);
 });

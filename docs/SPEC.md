@@ -22,16 +22,16 @@ Release plan: a personal tool first, then released free to the public once it's 
 - Swappable ingest adapters that all produce the same data shape (§3.4).
 - Safety, honesty and accuracy fixes from the persona review (`docs/design/persona-review.md`): §1.5, §2, §5, §6.
 
-**What changed in v0.8: food know-how** (steps 1–2 built, 3–4 proposed; `reports/Conventional food wisdom catalogue.md`). Each item is marked **[v0.8, proposed]** in its section.
+**What changed in v0.8: food know-how** (steps 1–3 built, 4 proposed; `reports/Conventional food wisdom catalogue.md`). Each item is marked **[v0.8, proposed]** in its section.
 - **Food know-how (§5.15):** Kirby accounts, while building the list, for considerations people usually learn from tradition or research. There are four kinds of rule:
   - **target correctness** (absorbable calcium, an iron target tied to meat and fish, zinc for phytate, fortified B12 at 51+, folic acid);
   - **risk limits** (rice arsenic, cadmium, light tuna, deli ham off);
-  - **round-outs** paid for with Balanced headroom;
+  - **round-outs** paid for with Balanced headroom (whole grains, vegetables, fruit, nuts), after the cuisine lean;
   - **explain-only** tips.
 
   The first two kinds apply in both budget modes. Measured cost: +$0.36 to +$1.65 a week outside pregnancy.
 - **Progressive disclosure (§5.15):** each rule is silent, on tap ("Why it's here", "About your list") or shown, and raised only when it changes what the person should do.
-- **Herbs, spices and aromatics (§5.16):** a seasoning group with no nutrient credit, pantry-aware, bought as a round-out. In the opt-in plant count, each spice counts ¼ plant, at most 2 a week.
+- **Herbs, spices and aromatics (§5.16):** the pantry kit (§5.14) is the seasoning layer. Know-how adds to it rather than duplicating it: why the kit is there, a cinnamon note for children, and, in the opt-in plant count, ¼ plant per spice, at most 2 a week.
 
 **What changed in v0.7: dishes, cuisines and pantry kits** (2026-12, `docs/research/cuisine-preferences.md`). Foundation built: cuisine, dish and pantry data with a build check (`public/data/dishes.v1.json`), four profile fields, and a pure engine module that names the dishes a basket makes, finds near misses, builds the one-time pantry kit and estimates its sodium (§5.14). Cuisine is a culinary preference, never nationality. Dish patterns are allowed; scheduling is not (§1.2). Onboarding, UI and the optimizer lean build on it.
 
@@ -975,7 +975,7 @@ Default values add nothing to the key (`planKeyProfile` in `src/store/store.ts`)
 
 **Not built yet:** the cost of each lean stop in Adjust (Moderately can use most of the 25% cost band), household scaling of the reserve, and added-sugar grams for pantry items.
 
-### 5.15 Food know-how: what Kirby takes care of [v0.8: steps 1–2 built, 3–4 proposed]
+### 5.15 Food know-how: what Kirby takes care of [v0.8: steps 1–3 built, 4 proposed]
 Most people shop without thinking about how much calcium spinach really gives, arsenic in rice, or whether a vegan week has enough lysine. Tradition and cooking habit cover some of this, and research covers the rest. **Kirby takes the opinionated position:** it accounts for these considerations while building the list within the budget, so the user doesn't need to know them in advance. It explains them only when that helps.
 
 Source: `reports/Conventional food wisdom catalogue.md`, which covers the evidence, grades and the measured cost of each rule. It builds on `reports/Food pairings and preparation tips.md` (`data/food-pairings.json`).
@@ -1023,19 +1023,38 @@ The 1.8× iron factor for vegetarians and vegans (§5.1) already allows for poor
 | **Canned light tuna** | Per-food weekly cap for every adult; the life-stage seafood cap (§5.2) still applies | 340 g/week |
 | **Red and processed meat** | Existing row (§5.2, `optimize.ts`): 350 g/week, stricter than WCRF's 350–500 g cooked | Unchanged |
 | **Deli ham** | Not offered unless the user likes or locks it; then the red meat row still applies | Off by default |
-| **Dried spices** *(if added, §5.16)* | No nutrient credit (so the optimizer never picks a spice for its iron or manganese); 2–3 g/day each; cinnamon ≤ ½ tsp/day when eaten daily (cassia coumarin, EFSA TDI) | As stated |
+| **Dried spices** *(pantry kit items, §5.14 and §5.16)* | No nutrient credit (so the optimizer never picks a spice for its iron or manganese); 2–3 g/day each; cinnamon ≤ ½ tsp/day when eaten daily (cassia coumarin, EFSA TDI) | As stated |
 
 Limits on food amounts are **enforced** caps: an alert about one is info, never a warning (§6.1).
 
-#### Kind 3: round-outs (Balanced headroom)
-Balanced may spend up to 25% above the cheapest week (§5.2). Today that headroom goes only to the template and liked foods. A **round-out stage** now runs before those stages. It spends headroom on helpers, in order of evidence grade, then by how much of a gap each closes:
-1. **Whole-grain share:** at least half the grain oz-eq from whole grains other than brown rice, so it doesn't collide with the arsenic budget. Measured: 64 of 108 vegan and 50 of 108 vegetarian lean baskets have no whole grain.
-2. **Fuller vegetables and fruit:** toward the template amount, not half of it.
-3. **Nuts other than sunflower seeds** (cadmium).
-4. **Unsalted forms** where the food set has them.
-5. **Seasoning kit** (§5.16).
+#### Kind 3: round-outs (Balanced headroom) **[built, step 3]**
+Balanced may spend up to 25% above the cheapest week (§5.2). A **`roundout` stage** spends what is left of that headroom after the cuisine lean's `dishes` stage (§5.14), before `shuffle`, `template` and `preferences`. It runs only for an ordinary Balanced plan: not Cheapest week, trade-off modes or matrix builds (any explicit `budgetTolerance`), so the matrix is unchanged.
 
-Each round-out food carries its reason. In Cheapest week, the report lists the round-outs it skipped and what each costs ("What the cheapest week leaves out").
+Each round-out is a shortfall column, valued in dollars a week per daily unit short (`ROUND_OUTS` in `src/engine/knowhow.ts`), the same currency as the dish rewards. The stage minimizes week cost plus those values and locks only the shortfalls:
+
+| Round-out | Goal (per day) | $/week per unit short |
+|---|---|---|
+| Whole grains | ≥ 50% of grain oz-eq, rice excluded (arsenic budget) | 1.50 per oz-eq |
+| Vegetables | the template's vegetable total | 3.50 per cup-eq |
+| Fruit | the template's fruit amount | 3.50 per cup-eq |
+| Nuts | the template's nuts and seeds, sunflower seeds excluded (cadmium) | 3.00 per oz-eq |
+
+- **Unsalted forms:** not modeled; the food set has no salted/unsalted pairs yet. The pantry sodium reserve (§5.14) covers seasoning salt.
+- **Seasonings:** not a round-out. The pantry kit (§5.14) is the seasoning layer: chosen by cuisine, one-time, outside the weekly budget (see §5.16).
+- **Order vs dishes.** One shared stage (dish rewards and round-outs together, so a food serving both wins) was built and measured first. Under the app's work limit it completed fewer dishes (Italian man 2 → 1, vegetarian Mexican 4 → 3) and so did a hybrid (dish stage scoring round-outs, locking dishes only). Round-outs therefore run after dishes, on the dish basket; with a cuisine picked they found nothing more in the two profiles measured.
+- **Measured** (`plan` via the app's firstResult + refine, work-limited), Balanced before → after, every target still met:
+
+  | Profile | Cost | Vegetables (cup-eq/day) | Fruit |
+  |---|---|---|---|
+  | Omnivore man 30 | $40.99 → $43.38 | 1.3 → 2.0 of 2.3 | 1.0 → 2.2 of 1.9 |
+  | Woman 30, could become pregnant | $33.77 → $35.85 | 1.2 → 2.1 of 2.3 | 0.8 → 1.6 of 1.6 |
+  | Vegetarian man 40 | $34.01 → $34.01 | 1.3 → 2.3 of 2.3 | 1.0 → 1.9 of 1.9 |
+  | Vegan woman 26 | $35.99 → $37.32 | 2.5 → 2.3 of 2.3 | 0.8 → 1.1 of 1.5 |
+  | Woman 68 | $36.22 → $34.27 | 2.0 → 1.8 of 1.8 | 1.1 → 1.5 of 1.5 |
+
+  Whole grains stay short for the woman who could become pregnant: enriched refined grain is where her folic acid comes from (kind 1 outranks kind 3).
+
+**What the cheapest week leaves out** (Cheapest week only, collapsed on the Week dashboard): each round-out gap of at least 10% of its goal, with an estimated weekly cost from the cheapest allowed food that closes it (whole grains: the extra over refined), and a "Switch to Balanced" button. Estimates, not a solve. `Blueprint.roundOut` carries the gaps for every plan; "About your list" says which round-outs a Balanced week reached.
 
 #### Disclosure: silent, on tap, shown
 Most of this stays out of sight: Kirby applies it while building the list. Every rule has a **default disclosure level** and the **conditions that raise it**.
@@ -1098,9 +1117,9 @@ Most of this stays out of sight: Kirby applies it while building the list. Every
      - `folic.before_pregnancy`: replaces the generic folic acid shortfall, so the fact appears once. Its "I take a prenatal" action appears unless a prenatal or multivitamin is already listed.
      - `rice.arsenic.locked`: only when a locked rice takes the week over 14 µg.
    - **Citations** (verified): `nasem-appj-b12-older`, `nasem-appj-folic-acid`, `fda-arsenic-food`.
-   - **Deferred:** `spice.cinnamon.child` waits for the spice group (step 4).
-3. **Round-out stage** and "What the cheapest week leaves out".
-4. **Phase 2:** amino acids and ALA (ingest), then the herbs and spices food group (§5.16).
+   - **Deferred:** `spice.cinnamon.child` waits for step 4, on the pantry kit's cinnamon (§5.16).
+3. **Round-out stage and "What the cheapest week leaves out". Built** (kind 3 above). Per-food round-out reasons are not shown: a food often serves several goals at once, so the reason is given once, for the list.
+4. **Phase 2:** amino acids and ALA (ingest), then the pantry-kit additions in §5.16 (why seasoning is there, cinnamon for children, ¼-plant spices).
 
 ### 5.16 Herbs, spices and aromatics [v0.8, proposed]
 **Why they're added.** Spices and herbs earn their place in a basket because they make low-salt, vegetable- and legume-heavy food taste good. Grades:
@@ -1113,18 +1132,14 @@ The reason is **not** a health effect of the spice itself:
 - most culinary-dose trials are McCormick-funded;
 - the best of those trials was null on its primary outcome.
 
-Today the set has no dried herbs or spices. Garlic and onions are in only 3 of 835 precomputed baskets, because at culinary doses they add almost nothing to tracked nutrients.
+The food set has no dried herbs or spices; the pantry kit (§5.14) holds them. Garlic and onions are foods, in only 3 of 835 precomputed baskets because at culinary doses they add almost nothing to tracked nutrients; dishes now give them a reason to be bought.
 
-**Design:**
-- **Food set:** a new `seasoning` group with about 12 items: black pepper, garlic powder, onion powder, cumin, chili powder, paprika, oregano or Italian seasoning, cinnamon, curry powder, ginger, thyme or bay, plus vinegar and lemon or lime. They have **no nutrient credit**, the kind-2 caps in §5.16, and pantry pricing: a first-trip cost, with the weekly share at the amount used.
-- **How they're chosen:**
-  - **Pantry question first:** "Which of these do you already have?" (most homes have black pepper, garlic and cinnamon), so owned items cost nothing.
-  - **Round-out:** a kit of 2–3 seasonings chosen to match the basket's main foods. Beans and corn tortillas get cumin, chili powder and lime; cabbage and rice get ginger and garlic. These cost about $0.25–0.50 a week once owned, or $15–20 for a first stock.
-  - **Cheapest week:** lists the kit as left out.
-  - **No cuisine input in v0.6.** Matching is per food (a `pairsWith` list).
-- **Garlic and onions** stay vegetables and can also be round-out picks as aromatics.
-- **Plant variety (opt-in, §5.1):** each distinct herb or spice counts ¼ plant, at most 2 plants a week, and the app says this is Kirby's counting rule. The American Gut question behind "30 plants" didn't mention herbs or spices. The ¼-point rule is a UK convention with no published validation.
-- **Disclosure:** on tap ("Cumin: pairs with your black beans; seasoning helps cut salt"). Cinnamon is raised to an alert only under the child condition in §5.16.
+**Design (revised for v0.7's pantry kit, §5.14):** the pantry kit already is the seasoning layer: seasonings and sauces chosen by the picked cuisines (Basics for Anything), one-time, outside the weekly cost and budget, with ownership tracked and their sodium reserved inside the sodium limit. The earlier proposal (a `seasoning` food group priced as a weekly round-out, matched to foods by a `pairsWith` list) is **dropped**: it would price the same jars twice and pick them without the cuisine the person chose. Know-how adds only what the kit doesn't do:
+- **Why it's there** (on tap, the kit's rows): "Seasoning lets you use less salt" for herbs, spices, vinegar and citrus (grade A advice). No health claim for the spice itself.
+- **Cinnamon and children** (step 4, kind 2): when the kit includes cinnamon and the household has a child, an info alert (`spice.cinnamon.child`): cassia coumarin, EFSA TDI; at most ½ tsp a day when eaten daily.
+- **Plant variety** (opt-in, §5.1): each distinct herb or spice in the kit the person owns or buys counts ¼ plant, at most 2 plants a week, and the app says this is Kirby's counting rule. The American Gut question behind "30 plants" didn't mention herbs or spices. The ¼-point rule is a UK convention with no published validation.
+- **Garlic, onions and fresh herbs** stay vegetables (foods), where dishes already use them as aromatics.
+- **No nutrient credit**, ever: the kit is never optimized for nutrients (§5.14).
 
 ## 6. Alerts: built-in nutrition knowledge
 
@@ -1315,6 +1330,7 @@ For every profile, assert the selected `seedCellKey` and record repair vs cold t
   - cadmium handled by per-food caps first;
   - spices count ¼ plant each, at most 2 a week;
   - B12 at 51+: at least 50% from fortified sources.
+- **Cuisine lean with know-how (§5.14–5.15):** with the know-how food data and rebuilt matrix, the work-limited lean completes fewer dishes in some omnivore profiles. Across 4 profiles × 3 cuisines the gain was 13 dishes vs 19 on v0.7's data (vegetarian profiles unchanged or better). `cuisine.test.ts` "an Italian basket … makes more Italian dishes" gets +1 instead of +2 and fails; it passes with v0.7's food data or with any one of the absorption, rice or cap rules undone, and more solver nodes don't help. Not loosened: options are a dish-completion dive that can also swap protein foods, a multi-profile test, or accepting the trade.
 - ~~Pregnancy cost of know-how~~ **Resolved:** the $8.55 a week estimate included the iron ramp at its 1.8× upper bound. With pregnancy excluded from the ramp, as built, the pregnant pescatarian profile costs +$2.30 a week.
 - **Protein default vs the 2025–2030 DGA** (1.2–1.6 g/kg): keep the RDA-based default for now, and offer 1.0–1.2 g/kg from 65. Revisit once the DGA text itself is verified (only secondary sources were reachable).
 

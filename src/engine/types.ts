@@ -261,5 +261,7 @@ export interface Blueprint {
    * Foods were planned against the limit minus `mgPerDay`; the coverage row counts food only. For the Nutrients tab:
    * "≈ X mg/day from your pantry kit (estimated)".
    */
+  /** Round-out goals and where the basket stands, per day (SPEC §5.15). Goals other than whole grains need a template. */
+  roundOut?: Array<{ id: "wholeGrain" | "vegetables" | "fruit" | "nuts"; have: number; goal: number; short: number; unit: string }>;
   pantrySodium?: { mgPerDay: number; mgPerWeek: number; estimatedMgPerWeek: number; capped: boolean; dishIds: string[] };
 }

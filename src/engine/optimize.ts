@@ -6,7 +6,7 @@ import type { DriRow, Food, FoodGroup, NutrientId, TemplateGroupId } from "../da
 import { loadHighs } from "./highs";
 import { LpBuilder } from "./lp";
 import { computeTargets } from "./targets";
-import { absorbFactor, cookedMfpPerGram, processedMeatAllowed, RICE_IAS_UG_PER_WEEK } from "./knowhow";
+import { absorbFactor, cookedMfpPerGram, processedMeatAllowed, RICE_IAS_UG_PER_WEEK, ROUND_OUTS, roundOutCoef, roundOutGaps, roundOutGoals, type RoundOutId } from "./knowhow";
 import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
 import { formPrefFor, formWeight, formOf } from "./forms";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
@@ -194,6 +194,10 @@ interface Built {
   dishTerms: Array<[number, number]>;
   /** The "dishes" stage objective: dishTerms plus the week's cost, so a dish is worth only so many dollars of the band. */
   dishObjTerms: Array<[number, number]>;
+  /** Round-out shortfall columns valued in dollars a week (SPEC §5.15); Balanced default plans only. */
+  roundOutTerms: Array<[number, number]>;
+  roundOutObjTerms: Array<[number, number]>;
+  roundOutCols: Partial<Record<RoundOutId, number>>;
   /** Sodium the pantry reservation had to give up (mg/day), minimized right after the nutrition stages (SPEC §5.14). */
   reserveTerms: Array<[number, number]>;
   /** One per dish binary: its column and, per required slot, the columns that can fill it (for the completion dive). */
@@ -602,12 +606,38 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
       }
     }
   }
-  // Rewards are in dollars a week (LEAN_WEIGHTS); the cost terms are per day.
-  const dishObjTerms: Array<[number, number]> = dishTerms.length ? [...dishTerms, ...costObjTerms.map(([c, v]) => [c, v * 7] as [number, number])] : [];
+  // Round-outs (SPEC §5.15, kind 3): Balanced headroom in an ordinary plan only (not "Cheapest week", trade-off modes
+  // or matrix builds, which pass their own tolerance). Shortfalls in dollars a week per daily unit, like dish rewards.
+  const roundOutTerms: Array<[number, number]> = [];
+  const roundOutCols: Partial<Record<RoundOutId, number>> = {};
+  if (mode === "default" && req.budgetTolerance === undefined && p.budgetMode !== "cheapest") {
+    const coef = new Map(foods.map((f) => [f.id, roundOutCoef(f)]));
+    const goals = roundOutGoals(req.template);
+    const add = (id: RoundOutId, row: Array<[number, number]>, lo: number) => {
+      const s = lp.addCol(`ro_${id}`, 0, Infinity);
+      lp.addRow(`ro_${id}`, [...row, [s, 1]], lo, Infinity);
+      roundOutTerms.push([s, ROUND_OUTS[id].dollarsPerUnit]);
+      roundOutCols[id] = s;
+    };
+    for (const id of ["vegetables", "fruit", "nuts"] as const) {
+      const goal = goals[id];
+      const row = foods.filter((f) => coef.get(f.id)![id] > 0).map((f) => [x.get(f.id)!, coef.get(f.id)![id]] as [number, number]);
+      if (goal && row.length) add(id, row, goal);
+    }
+    // Whole grains (rice excluded) ≥ half of all grains: Σ (whole − share·grain)·x + s ≥ 0.
+    const share = ROUND_OUTS.wholeGrain.share;
+    const wg = foods.filter((f) => coef.get(f.id)!.grain > 0).map((f) => [x.get(f.id)!, coef.get(f.id)!.wholeGrain - share * coef.get(f.id)!.grain] as [number, number]);
+    if (wg.some(([, v]) => v > 0)) add("wholeGrain", wg, 0);
+  }
+
+  // Rewards are in dollars a week (LEAN_WEIGHTS, ROUND_OUTS); the cost terms are per day.
+  const weekCost = costObjTerms.map(([c, v]) => [c, v * 7] as [number, number]);
+  const dishObjTerms: Array<[number, number]> = dishTerms.length ? [...dishTerms, ...weekCost] : [];
+  const roundOutObjTerms: Array<[number, number]> = roundOutTerms.length ? [...roundOutTerms, ...weekCost] : [];
 
   const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
 
-  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, dishTerms, dishObjTerms, dishCols, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
+  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, dishTerms, roundOutTerms, roundOutObjTerms, roundOutCols, dishObjTerms, dishCols, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -685,6 +715,9 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   // Cuisine lean (SPEC §5.14): after "Change it up", which is asked for this one plan, and before the seeded shuffle,
   // which is only a random pick among baskets the real stages found equal. Nutrition, diversity and cost/trip are locked.
   if (b.dishTerms.length) inserted.push({ name: "dishes", terms: b.dishObjTerms, lockTerms: b.dishTerms, relTol: 0, absTol: 0.01 });
+  // Round-outs (SPEC §5.15) spend what headroom the dishes left, on the dish basket. One shared stage was tried and
+  // completed fewer dishes under the app's work limit (Italian 2 → 1, vegetarian Mexican 4 → 3), so they come after.
+  if (b.roundOutTerms.length) inserted.push({ name: "roundout", terms: b.roundOutObjTerms, lockTerms: b.roundOutTerms, relTol: 0, absTol: 0.01 });
   // Seeded variety goes last among these, so it only chooses among baskets the earlier stages found equal.
   if (b.shuffleTerms.length) inserted.push({ name: "shuffle", terms: b.shuffleTerms, relTol: 0, absTol: 0.01 });
   stages.splice(at, 0, ...inserted);
@@ -1019,6 +1052,8 @@ function toBlueprint(req: PlanRequest, t: Targets, foods: Food[], prices: Map<st
     templateDrift: drift,
     solveMs: Math.round(performance.now() - t0),
     stages: r.stages,
+    // Round-out gaps (SPEC §5.15): what the headroom closed, or in "Cheapest week" what it leaves out.
+    roundOut: roundOutGaps(items, new Map(foods.map((f) => [f.id, f])), req.template),
     ...(cm?.reserve ? { pantrySodium: { mgPerDay: cm.reserve.sodiumMgPerDay, mgPerWeek: cm.reserve.sodiumMgPerWeek, estimatedMgPerWeek: cm.reserve.estimatedSodiumMgPerWeek, capped: cm.reserve.capped, dishIds: cm.reserve.dishIds } } : {}),
   };
 }

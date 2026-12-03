@@ -4,7 +4,9 @@ import { EvidencePips, Icon, MacroBar, RangeBar, SeverityMarker, Sheet } from ".
 import { NumberField } from "../components/NumberField";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
 import type { CoverageRow, Profile } from "../engine/types";
-import { aboutYourList } from "../engine/knowhow";
+import { aboutYourList, leftOut } from "../engine/knowhow";
+import { allowedFoods, priceTable } from "../engine/optimize";
+import { activePrices } from "../store/persist";
 import { evaluateAlerts, groupAlerts, type FiredAlert } from "../rules/alerts";
 import { useKirby } from "../store/store";
 import { defaultSourcesLabel, money, PERIOD_LABEL, proteinRate, shortName, sourceLine } from "./format";
@@ -33,6 +35,7 @@ export function Report() {
   const [metOpen, setMetOpen] = useState(false);
   const foods = useMemo(() => new Map(data!.foods.map((f) => [f.id, f])), [data]);
 
+  const livePrices = useMemo(() => priceTable(data!.foods, activePrices(s.userPrices)), [data, s.userPrices]);
   const alerts = useMemo(() => {
     if (!bp || !profile || !targets) return [];
     const causeMsgs = Object.fromEntries(Object.entries(causes).map(([k, v]) => [k, v!.message])) as Partial<Record<NutrientId, string>>;
@@ -104,6 +107,7 @@ export function Report() {
   const stillFresh = eatFirst.filter((b) => b.useWithinDays! >= day);
   const costStage = bp.stages.find((st) => st.name === "cost");
   const cheapestWeek = costStage && Number.isFinite(costStage.objective) ? costStage.objective * 7 : undefined;
+  const cheapestLeaves = profile.budgetMode === "cheapest" && bp.roundOut ? leftOut(bp.roundOut, allowedFoods(profile, data!.foods), (id) => livePrices.get(id)?.perGram) : [];
   const showCheapest = !(profile.budgetMode === "cheapest" || cheapestWeek === undefined || cheapestWeek <= 0 || spend - cheapestWeek * bp.weeks < 2);
 
   return (
@@ -184,6 +188,24 @@ export function Report() {
               <span className="small num" style={{ color: "var(--text-2)" }}>The cheapest week with the same targets is about {money(cheapestWeek!)}.</span>
               <button type="button" className="btn" style={{ fontSize: 13, flex: "none" }} aria-label="Switch to Cheapest week" onClick={() => s.updateProfile({ budgetMode: "cheapest" })}>Switch</button>
             </div>
+          )}
+          {cheapestLeaves.length > 0 && (
+            // Cheapest week (SPEC §5.15): what Balanced would round out, with an estimated cost. On tap only.
+            <details className="card-sep">
+              <summary className="row small" style={{ minHeight: 44, cursor: "pointer" }}>What the cheapest week leaves out · about +{money(cheapestLeaves.reduce((a, l) => a + l.perWeek, 0))}/week</summary>
+              <div className="stack" style={{ gap: 10, paddingBottom: 8 }}>
+                {cheapestLeaves.map((l) => (
+                  <div key={l.id} className="stack" style={{ gap: 2 }}>
+                    <span className="between small"><span style={{ fontWeight: 600 }}>{l.title}</span><span className="num" style={{ color: "var(--text-2)" }}>≈ +{money(l.perWeek)}</span></span>
+                    <span className="xsmall muted">{l.why} {l.short}.</span>
+                  </div>
+                ))}
+                <div className="between" style={{ gap: 8 }}>
+                  <span className="xsmall muted">Estimates. Every nutrient target is still met.</span>
+                  <button type="button" className="btn" style={{ fontSize: 13, flex: "none" }} aria-label="Switch to Balanced basket" onClick={() => s.updateProfile({ budgetMode: "balanced" })}>Switch to Balanced</button>
+                </div>
+              </div>
+            </details>
           )}
           {costs[0] && <button type="button" className="link-btn small" style={{ alignSelf: "flex-start", padding: 0, minHeight: 32, textAlign: "left" }} onClick={() => setSheet("nutrients")}>Biggest cost driver: {costLabel(costs[0])} (≈ +{money(costs[0].perWeek)}/week)</button>}
           {priceLabel && <a href="#/settings" className="xsmall muted">Prices: {priceLabel}</a>}

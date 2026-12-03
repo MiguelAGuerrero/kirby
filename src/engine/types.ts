@@ -233,7 +233,7 @@ export interface Blueprint {
   period: Period;
   weeks: 1 | 2 | 4;
   items: BlueprintItem[];
-  totals: { cost: number; checkoutCost: number; kcal: number; proteinG: number; carbG: number; fatG: number; satFatG: number; spoilageCost: number; firstTripCost?: number };
+  totals: { cost: number; checkoutCost: number; kcal: number; proteinG: number; carbG: number; fatG: number; satFatG: number; spoilageCost: number; firstTripCost?: number; /** Pantry-kit sodium reserved inside the sodium limit (SPEC §5.14), only with cuisines picked; same as `pantrySodium.mgPerDay`. */ pantrySodiumMgPerDay?: number };
   tripsPerWeek: 1 | 2;
   /** Set when the plan is a "Change it up" variation. */
   variation?: { avoided: string[] };
@@ -247,4 +247,10 @@ export interface Blueprint {
   templateDrift: Partial<Record<TemplateGroupId, { actual: number; target: number; ratio: number }>>;
   solveMs: number;
   stages: Array<{ name: string; objective: number; ms: number; status: string }>;
+  /**
+   * Pantry-kit sodium reserved inside the sodium limit before the solve (SPEC §5.14), only when cuisines are picked.
+   * Foods were planned against the limit minus `mgPerDay`; the coverage row counts food only. For the Nutrients tab:
+   * "≈ X mg/day from your pantry kit (estimated)".
+   */
+  pantrySodium?: { mgPerDay: number; mgPerWeek: number; estimatedMgPerWeek: number; capped: boolean; dishIds: string[] };
 }

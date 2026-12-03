@@ -867,7 +867,7 @@ Kirby used to mark a supplemented nutrient "covered" and stop counting it, becau
 - **Algae or fish oil** makes EPA+DHA a counted target even for plant-based patterns.
 - **Households:** doses add up, and each person's food share stays under (their UL − their dose).
 
-### 5.14 Food know-how: what Kirby takes care of [v0.6, proposed]
+### 5.14 Food know-how: what Kirby takes care of [v0.6: step 1 built, steps 2–4 proposed]
 Most people shop without thinking about how much calcium spinach really gives, arsenic in rice, or whether a vegan week has enough lysine. Tradition and cooking habit cover some of this, and research covers the rest. **Kirby takes the opinionated position:** it accounts for these considerations while building the list within the budget, so the user doesn't need to know them in advance. It explains them only when that helps.
 
 Source: `reports/Conventional food wisdom catalogue.md`, which covers the evidence, grades and the measured cost of each rule. It builds on `reports/Food pairings and preparation tips.md` (`data/food-pairings.json`).
@@ -965,10 +965,22 @@ Most of this stays out of sight: Kirby applies it while building the list. Every
 - **Matrix:** kinds 1 and 2 change which foods are optimal, so `npm run matrix` must be rebuilt, and the build gate re-checks `driMet` and HEI.
 
 #### Rollout
-1. **Kind 1 (absorbable calcium, iron ramp, zinc, B12 at 51+, folic acid) and kind 2 (rice, cadmium, tuna, deli ham)**, silent, plus the rebuilt matrix. Tests:
-   - each rule binds on a fixture built to trigger it, and is a no-op on one that isn't;
-   - each golden profile (§11) still meets its targets;
-   - the cheapest-week cost moves by no more than the measured amounts.
+1. **Built.** Kind 1 (absorbable calcium, iron ramp, zinc, B12 at 51+, folic acid) and kind 2 (rice, cadmium, tuna, deli ham), silent, plus the rebuilt matrix.
+   - **Code:** `src/engine/knowhow.ts` holds the constants. Rules are applied in `targets.ts` and `optimize.ts` (the rows, `coverageFor`). Tests are in `knowhow.test.ts`.
+   - **Coverage:** a coverage row's `amount` is the absorbed amount, and `totalAmount` keeps the full amount for upper limits. The iron row carries the basket's effective minimum (rule `iron.meat_fish_ramp`).
+   - **Deli ham:** has its own reasons in "Why not?" and the food library, and "Include it" likes it.
+   - **Matrix:** median lean variant +$1.05–1.10 a week. Full variants missing a target: 19, unchanged. Brown rice left every basket (the arsenic budget), with oats, whole-wheat pasta and quinoa taking its place. Sunflower seeds dropped from 643 to 441 variants.
+   - **Cheapest week by profile:**
+
+     | Profile | Before | After |
+     |---|---|---|
+     | Omnivore woman, could become pregnant | $28.29 | $30.50 |
+     | Vegan woman | $28.33 | $28.94 |
+     | Vegetarian man | $31.66 | $32.53 |
+     | Pregnant pescatarian | $34.86 | $37.16 |
+
+     All targets are met. The lifter and retiree profiles came out cheaper ($41.30 → $37.05 and $30.18 → $29.64) because the rebuilt matrix seeds a better plan, not because of the rules.
+   - **Households:** the iron ramp is off (per-person meat shares aren't modeled), and members' fortified-B12 amounts are summed.
 2. **On-tap reasons** in "Why it's here" and "About your list"; the new alerts (`b12.fortified_51`, `folic.before_pregnancy`, `rice.arsenic.locked`, `spice.cinnamon.child`).
 3. **Round-out stage** and "What the cheapest week leaves out".
 4. **Phase 2:** amino acids and ALA (ingest), then the herbs and spices food group (§5.15).
@@ -1186,7 +1198,7 @@ For every profile, assert the selected `seedCellKey` and record repair vs cold t
   - cadmium handled by per-food caps first;
   - spices count ¼ plant each, at most 2 a week;
   - B12 at 51+: at least 50% from fortified sources.
-- **Pregnancy cost of know-how:** all rules together added $8.55 a week (+25%) for the pregnant pescatarian test profile, against at most $2.03 for any one rule. Find which rules interact before shipping kinds 1–2 for pregnancy.
+- ~~Pregnancy cost of know-how~~ **Resolved:** the $8.55 a week estimate included the iron ramp at its 1.8× upper bound. With pregnancy excluded from the ramp, as built, the pregnant pescatarian profile costs +$2.30 a week.
 - **Protein default vs the 2025–2030 DGA** (1.2–1.6 g/kg): keep the RDA-based default for now, and offer 1.0–1.2 g/kg from 65. Revisit once the DGA text itself is verified (only secondary sources were reachable).
 
 ---

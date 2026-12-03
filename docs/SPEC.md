@@ -6,7 +6,7 @@
 > a weekly list of generic foods and amounts. Take it to the store, or to any recipe app.
 > Kirby gives general nutrition information, not medical advice.
 
-Status: draft v0.5 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
+Status: draft v0.6 · Audience: the coding agents and humans building v1 · Platform: mobile-friendly web app (installable, works offline), US only, English
 Release plan: a personal tool first, then released free to the public once it's good enough. No accounts, no ads, no supplement sales.
 
 **What changed in v0.4** (`reports/Adjacent features round 2.md`):
@@ -36,6 +36,17 @@ Release plan: a personal tool first, then released free to the public once it's 
   - **Published prices for the 40 foods still on estimates** (seafood, nuts, soy foods, oils, some grains): no current government series (§3.2).
   - Range bands (§3.1).
 - **Competitive context:** retailer AI cart builders (Kroger, Jul 2026; Instacart "Clementine", Sep 2026; Walmart Sparky) turn a budget prompt into one store's cart. None enforces nutrient targets, and reports link them to bigger baskets. Closest indie peers are Optimised Eats, CostBite and MealZo (Kroger API prices). Snippet-level evidence only.
+
+**What changed in v0.6 (proposed): food know-how** (`reports/Conventional food wisdom catalogue.md`). Each item is marked **[v0.6, proposed]** in its section.
+- **Food know-how (§5.14):** Kirby accounts, while building the list, for considerations people usually learn from tradition or research. There are four kinds of rule:
+  - **target correctness** (absorbable calcium, an iron target tied to meat and fish, zinc for phytate, fortified B12 at 51+, folic acid);
+  - **risk limits** (rice arsenic, cadmium, light tuna, deli ham off);
+  - **round-outs** paid for with Balanced headroom;
+  - **explain-only** tips.
+
+  The first two kinds apply in both budget modes. Measured cost: +$0.36 to +$1.65 a week outside pregnancy.
+- **Progressive disclosure (§5.14):** each rule is silent, on tap ("Why it's here", "About your list") or shown, and raised only when it changes what the person should do.
+- **Herbs, spices and aromatics (§5.15):** a seasoning group with no nutrient credit, pantry-aware, bought as a round-out. In the opt-in plant count, each spice counts ¼ plant, at most 2 a week.
 
 Related docs:
 - `docs/design/ui-audit.md`: the visual vocabulary.
@@ -856,6 +867,136 @@ Kirby used to mark a supplemented nutrient "covered" and stop counting it, becau
 - **Algae or fish oil** makes EPA+DHA a counted target even for plant-based patterns.
 - **Households:** doses add up, and each person's food share stays under (their UL − their dose).
 
+### 5.14 Food know-how: what Kirby takes care of [v0.6, proposed]
+Most people shop without thinking about how much calcium spinach really gives, arsenic in rice, or whether a vegan week has enough lysine. Tradition and cooking habit cover some of this, and research covers the rest. **Kirby takes the opinionated position:** it accounts for these considerations while building the list within the budget, so the user doesn't need to know them in advance. It explains them only when that helps.
+
+Source: `reports/Conventional food wisdom catalogue.md`, which covers the evidence, grades and the measured cost of each rule. It builds on `reports/Food pairings and preparation tips.md` (`data/food-pairings.json`).
+
+**Four kinds of rule:**
+
+| Kind | What it does | Cheapest week | Balanced basket |
+|---|---|---|---|
+| **1. Target correctness** | Changes whether a target is really met (absorption, amino acids, the form a nutrient must come in) | Applies | Applies |
+| **2. Risk limit** | Caps or rotates foods that carry a contaminant or a known risk | Applies | Applies |
+| **3. Round-out** | Buys helper foods with the headroom Balanced is allowed to spend (§5.2) | Listed as left out, with its cost | Applies |
+| **4. Explain only** | Preparation and cooking know-how; no cost | On tap | On tap |
+
+Kinds 1 and 2 are correctness, not extras. A cheapest week that counts spinach calcium at face value claims a target it doesn't meet. "Cheapest" must never mean quietly worse.
+
+**Evidence bar:**
+- **To change what the optimizer buys** (kinds 1–3), a rule needs grade A or B, on the catalogue's A/B/C scale (the same scale as `data/food-pairings.json`).
+- **Grade C** items are explain-only.
+- **Contested or myth items** are never adopted; the catalogue lists them.
+
+**Measured cost.** The rules were priced on six profiles in Cheapest week mode with `scripts/experiments/wisdom-costs.ts` (catalogue, "What the rules cost").
+- **Kinds 1 and 2 together:** +$0.36 to +$1.65 a week outside pregnancy, with all targets still met.
+- **Pregnancy (pescatarian, 2nd trimester):** all rules together added +$8.55 a week, against at most +$2.03 for any one rule. This must be re-measured before it ships (see Open questions).
+
+#### Kind 1: target correctness
+
+| Rule | Who | How it's modeled | Default |
+|---|---|---|---|
+| **Absorbable calcium** | Everyone | Per-food factor relative to milk, applied to the calcium coefficient in the LP and in coverage. Coverage shows absorbable calcium. | Spinach 0.18; beans, lentils, split peas and edamame 0.75; fortified soy milk 0.8 (the label doesn't say which calcium salt); almonds and tahini 0.7 (unverified); dairy, calcium-set tofu, kale, collards, broccoli and cabbage 1.0 |
+| **Iron by meat, fish and poultry** | Omnivore and pescatarian; **not** pregnant or breastfeeding | The iron minimum ramps from 1.8× the RDA (no meat, fish or poultry) to 1.0× at 50 g cooked per day. Fish counts. Linear: helper `m ≤ 50`, `m ≤ Σ cookedYield_f · x_f` over meat, poultry and fish; row `Σ iron_f · x_f + 0.8 · RDA · m / 50 ≥ 1.8 · RDA`. The target never goes above the UL. | Ramp as described. Eggs and whey don't count. |
+| **Zinc for phytate** | Vegetarian and vegan | Zinc minimum × 1.5 (NASEM: "up to 50%" more), kept under the UL. A phytate model (EFSA 2014 requirements by phytate intake) can replace it later. | × 1.5 |
+| **B12 from fortified sources** | Age 51+ | Fortified foods (`tags.fortified` includes `vit_b12_ug`) plus any B12 supplement dose must supply ≥ 50% of the B12 RDA (NASEM: "mainly" from fortified foods or supplements). | 50% |
+| **Folic acid** | Could become pregnant, or pregnant | `folic_acid_ug` minimum of 400 µg (CDC). A prenatal or multivitamin dose (§5.13) counts toward it. | 400 µg |
+| **Lysine and sulfur amino acids** *(phase 2)* | Vegetarian and vegan | Weekly floors on digestible lysine and methionine + cysteine. Digestible amount = FDC amino acid amount × a digestibility factor by food class (FAO 2013 reference pattern). Needs: FDC nutrients 501–512 in ingest (83 of 95 foods have them), and checks on fortified soy milk, cheddar and ground beef, whose SR values look wrong. | Phase 2 |
+| **ALA** *(phase 2)* | Everyone | Adequate Intake 1.1 g (women) / 1.6 g (men). Needs ALA in ingest. | Phase 2 |
+
+The 1.8× iron factor for vegetarians and vegans (§5.1) already allows for poorer plant-iron absorption. **No rule may also discount bean or grain iron food by food**, which would count the same penalty twice. Oxalate is not modeled for iron: it doesn't measurably reduce iron absorption.
+
+#### Kind 2: risk limits
+
+| Rule | How | Default |
+|---|---|---|
+| **Rice arsenic** | One shared row: Σ inorganic arsenic per gram × grams of rice ≤ the weekly budget. FDA means: white 0.102 µg/g dry, brown 0.156. | 14 µg/week, which allows about 135 g dry white rice or 90 g brown. Pregnancy is the same. |
+| **Cadmium** | Per-food weekly caps (`caps.maxGPerWeek`). A weekly cadmium total from FDA Total Diet Study means can replace them later. | Sunflower seeds 150 g/week; fresh spinach 350 g/week |
+| **Canned light tuna** | Per-food weekly cap for every adult; the life-stage seafood cap (§5.2) still applies | 340 g/week |
+| **Red and processed meat** | Existing row (§5.2, `optimize.ts`): 350 g/week, stricter than WCRF's 350–500 g cooked | Unchanged |
+| **Deli ham** | Not offered unless the user likes or locks it; then the red meat row still applies | Off by default |
+| **Dried spices** *(if added, §5.15)* | No nutrient credit (so the optimizer never picks a spice for its iron or manganese); 2–3 g/day each; cinnamon ≤ ½ tsp/day when eaten daily (cassia coumarin, EFSA TDI) | As stated |
+
+Limits on food amounts are **enforced** caps: an alert about one is info, never a warning (§6.1).
+
+#### Kind 3: round-outs (Balanced headroom)
+Balanced may spend up to 25% above the cheapest week (§5.2). Today that headroom goes only to the template and liked foods. A **round-out stage** now runs before those stages. It spends headroom on helpers, in order of evidence grade, then by how much of a gap each closes:
+1. **Whole-grain share:** at least half the grain oz-eq from whole grains other than brown rice, so it doesn't collide with the arsenic budget. Measured: 64 of 108 vegan and 50 of 108 vegetarian lean baskets have no whole grain.
+2. **Fuller vegetables and fruit:** toward the template amount, not half of it.
+3. **Nuts other than sunflower seeds** (cadmium).
+4. **Unsalted forms** where the food set has them.
+5. **Seasoning kit** (§5.15).
+
+Each round-out food carries its reason. In Cheapest week, the report lists the round-outs it skipped and what each costs ("What the cheapest week leaves out").
+
+#### Disclosure: silent, on tap, shown
+Most of this stays out of sight: Kirby applies it while building the list. Every rule has a **default disclosure level** and the **conditions that raise it**.
+
+| Level | Where | Default for |
+|---|---|---|
+| **Silent** | Applied, never mentioned | Absorbable calcium, the iron ramp, zinc × 1.5, the rice and cadmium caps, deli ham off |
+| **On tap** | A food's "Why it's here" panel (`FoodDetail.tsx`), as one line next to its nutrient shares, or the optional **"About your list"** section on the report | Round-out reasons ("Kale: calcium your body absorbs well"), preparation tips (rinse rice and cook it in extra water; crush garlic and let it stand), what a swap avoided ("Pasta instead of more rice: keeps arsenic low") |
+| **Shown** | On the report, as an alert (§6) | Only when it changes what this person should do or is a real risk for them |
+
+**Raised to shown when:**
+- **B12 at 51+:** the basket can't meet the fortified share within budget (`b12.fortified_51`).
+- **Folic acid:** the basket can't meet 400 µg within budget and no prenatal or multivitamin is selected (`folic.before_pregnancy`).
+- **Rice above the cap:** a locked rice staple goes over the arsenic budget (`rice.arsenic.locked`); the lock wins, and the alert says by how much.
+- **Daily cinnamon:** in a household with a child (`spice.cinnamon.child`).
+- **Cheapest week:** the "What the cheapest week leaves out" line appears only in that mode.
+
+**Each fact appears once** (§2.2). When a rule is raised to an alert, its on-tap line is removed. Personal rules use the catalogue's `applies_to` and `can_ignore` populations, as `data/food-pairings.json` does: vitamin C with plant iron is on tap for a vegan and silent for an omnivore man.
+
+**Wording** follows §6.1 and §7.5. Say what Kirby did and why, in terms of nutrients and foods ("kept rice to 3 servings a week to limit arsenic"), never as an outcome claim. No disease words.
+
+#### Data and code
+- **Food data:** `data/foods.curated.yaml` gains:
+  - `absorb: { calcium_mg: 0.18 }` (per-nutrient factors, default 1);
+  - `iAsUgPerG` for rice;
+  - `cookedYield` for meat, poultry and fish (from existing `eqNote` values).
+  
+  Weekly caps use the existing `caps.maxGPerWeek`.
+- **Rules:** `data/know-how.json` holds the catalogue in the shape of `data/food-pairings.json`: `id`, `kind`, `grade`, `rule`, `disclosure { default, raiseWhen }`, `applies_to`, `can_ignore`, `foods`, `source_ids`. Tips already in `food-pairings.json` are referenced by ID, not copied.
+- **Engine:**
+  - Kind-1 rows are built in `buildModel` with the nutrient minimums.
+  - Kind-2 rows are built with the existing red meat and seafood rows.
+  - The round-out stage goes in `stagesFor` after cost and before "Change it up" (§5.11).
+  - `whyIncluded` (`explain.ts`) returns typed reasons, not only nutrient shares.
+- **Matrix:** kinds 1 and 2 change which foods are optimal, so `npm run matrix` must be rebuilt, and the build gate re-checks `driMet` and HEI.
+
+#### Rollout
+1. **Kind 1 (absorbable calcium, iron ramp, zinc, B12 at 51+, folic acid) and kind 2 (rice, cadmium, tuna, deli ham)**, silent, plus the rebuilt matrix. Tests:
+   - each rule binds on a fixture built to trigger it, and is a no-op on one that isn't;
+   - each golden profile (§11) still meets its targets;
+   - the cheapest-week cost moves by no more than the measured amounts.
+2. **On-tap reasons** in "Why it's here" and "About your list"; the new alerts (`b12.fortified_51`, `folic.before_pregnancy`, `rice.arsenic.locked`, `spice.cinnamon.child`).
+3. **Round-out stage** and "What the cheapest week leaves out".
+4. **Phase 2:** amino acids and ALA (ingest), then the herbs and spices food group (§5.15).
+
+### 5.15 Herbs, spices and aromatics [v0.6, proposed]
+**Why they're added.** Spices and herbs earn their place in a basket because they make low-salt, vegetable- and legume-heavy food taste good. Grades:
+- **B:** they raise liking and choice of vegetables.
+- **B, one small coached trial:** the SPICE program cut sodium by about 950 mg/day.
+- **A:** AHA and NIDDK advise using herbs and spices instead of salt.
+
+The reason is **not** a health effect of the spice itself:
+- polyphenol and anti-inflammatory claims at culinary doses are grade C or unverified;
+- most culinary-dose trials are McCormick-funded;
+- the best of those trials was null on its primary outcome.
+
+Today the set has no dried herbs or spices. Garlic and onions are in only 3 of 835 precomputed baskets, because at culinary doses they add almost nothing to tracked nutrients.
+
+**Design:**
+- **Food set:** a new `seasoning` group with about 12 items: black pepper, garlic powder, onion powder, cumin, chili powder, paprika, oregano or Italian seasoning, cinnamon, curry powder, ginger, thyme or bay, plus vinegar and lemon or lime. They have **no nutrient credit**, the kind-2 caps in §5.14, and pantry pricing: a first-trip cost, with the weekly share at the amount used.
+- **How they're chosen:**
+  - **Pantry question first:** "Which of these do you already have?" (most homes have black pepper, garlic and cinnamon), so owned items cost nothing.
+  - **Round-out:** a kit of 2–3 seasonings chosen to match the basket's main foods. Beans and corn tortillas get cumin, chili powder and lime; cabbage and rice get ginger and garlic. These cost about $0.25–0.50 a week once owned, or $15–20 for a first stock.
+  - **Cheapest week:** lists the kit as left out.
+  - **No cuisine input in v0.6.** Matching is per food (a `pairsWith` list).
+- **Garlic and onions** stay vegetables and can also be round-out picks as aromatics.
+- **Plant variety (opt-in, §5.1):** each distinct herb or spice counts ¼ plant, at most 2 plants a week, and the app says this is Kirby's counting rule. The American Gut question behind "30 plants" didn't mention herbs or spices. The ¼-point rule is a UK convention with no published validation.
+- **Disclosure:** on tap ("Cumin: pairs with your black beans; seasoning helps cut salt"). Cinnamon is raised to an alert only under the child condition in §5.14.
+
 ## 6. Alerts: built-in nutrition knowledge
 
 Alerts are `Rule`s with `kind: "alert"`. They are evaluated after each solve against the profile and the blueprint. Each alert has a citation and, where possible, a one-tap action. Starter catalog for v1 (agents add more using the same format; every alert needs a verified citation):
@@ -1039,6 +1180,14 @@ For every profile, assert the selected `seedCellKey` and record repair vs cold t
 - **Release:** a personal tool first, then released free (decided). Revisit how to keep it running (hosting is just a static site, so cost is near zero) and whether to accept donations at public launch.
 - **Demand validation:** before launch, test the positioning with real users (e.g. Reddit communities, a few interviews). The persona review (`docs/design/persona-review.md`) is a projection, not research.
 - Name and branding.
+- **Food know-how defaults (§5.14–5.15), proposed and open to change:**
+  - the iron ramp reaches full credit at 50 g cooked meat, fish or poultry a day, fish counts, and pregnancy and breastfeeding are excluded;
+  - rice arsenic budget of 14 µg a week;
+  - cadmium handled by per-food caps first;
+  - spices count ¼ plant each, at most 2 a week;
+  - B12 at 51+: at least 50% from fortified sources.
+- **Pregnancy cost of know-how:** all rules together added $8.55 a week (+25%) for the pregnant pescatarian test profile, against at most $2.03 for any one rule. Find which rules interact before shipping kinds 1–2 for pregnancy.
+- **Protein default vs the 2025–2030 DGA** (1.2–1.6 g/kg): keep the RDA-based default for now, and offer 1.0–1.2 g/kg from 65. Revisit once the DGA text itself is verified (only secondary sources were reachable).
 
 ---
 

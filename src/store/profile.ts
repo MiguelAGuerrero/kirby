@@ -88,6 +88,7 @@ const ProfileFieldsZ = z.object({
   // "usual" (v0.5 before the balanced default) is read and migrated to "balanced" below.
   budgetMode: z.enum(["balanced", "cheapest", "usual"]),
   plantsGoal: z.boolean(),
+  eatingRhythm: z.enum(["same", "variety"]),
   members: MembersZ,
   shopping: z.object({ tripsPerWeek: z.union([z.literal(1), z.literal(2)]), freezer: z.boolean() }),
   formPrefs: FormPrefsZ,

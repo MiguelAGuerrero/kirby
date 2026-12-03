@@ -11,6 +11,8 @@ export interface Onboard {
   pattern?: "Everything" | "Pescatarian" | "Vegetarian" | "Vegan";
   /** Chip labels in "What do you like to cook and eat?" (Step 4). */
   cuisines?: string[];
+  /** "Same things most days" or "I like variety" (the default). */
+  rhythm?: string;
   allergies?: string[];
   supplements?: string[];
   budget?: number;
@@ -50,6 +52,7 @@ export async function onboard(page: Page, o: Onboard = {}, planTimeout?: number)
   if (o.pattern) await page.getByRole("group", { name: "Eating pattern" }).getByRole("button", { name: o.pattern }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   for (const c of o.cuisines ?? []) await page.getByRole("group", { name: "What do you like to cook and eat?" }).getByRole("button", { name: new RegExp(`^${c.replace(/[&()]/g, "\\$&")}:`) }).click();
+  if (o.rhythm) await page.getByRole("group", { name: "Do you eat the same things every day, or like variety?" }).getByRole("button", { name: new RegExp(`^${o.rhythm}:`) }).click();
   for (const a of o.allergies ?? []) await page.getByRole("group", { name: "Allergies" }).getByRole("button", { name: a }).click();
   for (const s of o.supplements ?? []) await page.getByRole("group", { name: "Supplements" }).getByRole("button", { name: s }).click();
   await page.getByRole("button", { name: "Continue" }).click();

@@ -51,6 +51,11 @@ export interface Profile {
   budgetMode?: BudgetMode;
   /** Opt-in 30-plants-a-week target (graded emerging). Off: the plant count is shown but not pursued. */
   plantsGoal?: boolean;
+  /**
+   * "Do you eat the same things every day, or like variety?" (SPEC §5.18). "same": calories and protein come from
+   * foods eaten every day, with at most a few extras, and no minimum number of different foods. Absent = "variety".
+   */
+  eatingRhythm?: "same" | "variety";
   /** Other people this basket feeds (SPEC §5.10). The profile itself is the primary person. */
   members?: HouseholdMember[];
   /** Shopping trips and storage (SPEC §5.9). */

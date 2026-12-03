@@ -21,6 +21,7 @@ import { kitchenDay } from "../store/trip";
 import { go } from "./router";
 import { isoDay } from "./format";
 import { DishesCard } from "./Dishes";
+import { DailyGuideCard } from "./DailyGuide";
 import { pantryReserveFor } from "./dishes";
 
 type WeekSheet = "adjust" | "nutrients" | "plants" | "tradeoffs" | "notes" | null;
@@ -239,6 +240,7 @@ export function Report() {
           </div>
         </section>
 
+        <DailyGuideCard />
         <DishesCard />
 
         <div className="grid2">

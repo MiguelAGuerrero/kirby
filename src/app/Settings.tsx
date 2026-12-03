@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Sheet } from "../components/visuals";
-import { CuisineQuestion, cuisineOptions, cuisineSummary, ListPreview } from "./Cuisines";
+import { CuisineQuestion, cuisineOptions, cuisineSummary, ListPreview, RhythmQuestion, rhythmSummary } from "./Cuisines";
 import { useKirby } from "../store/store";
 import { isMemoryOnly, MAX_IMPORT_BYTES, parseImport, subscribeStorage } from "../store/persist";
 import { backHref, go } from "./router";
@@ -132,7 +132,7 @@ export function Settings() {
           <a href="#/start/1" className="nav-row"><span className="stack" style={{ flex: 1, gap: 2 }}><b>About you, goal and how you eat</b><span className="small muted">Redo the setup questions</span></span><span aria-hidden="true">›</span></a>
           {cuisines.length > 0 && (
             <button type="button" className="nav-row" style={{ width: "100%", border: 0, textAlign: "left", cursor: "pointer", font: "inherit" }} aria-haspopup="dialog" onClick={() => setCooking(true)}>
-              <span className="stack" style={{ flex: 1, gap: 2 }}><b>What you like to cook</b><span className="small muted">{cuisineSummary(p.cuisines, cuisines)}</span></span><span aria-hidden="true">›</span>
+              <span className="stack" style={{ flex: 1, gap: 2 }}><b>What you like to cook</b><span className="small muted">{cuisineSummary(p.cuisines, cuisines)} · {rhythmSummary(p.eatingRhythm)}</span></span><span aria-hidden="true">›</span>
             </button>
           )}
           <a href="#/foods" className="nav-row"><span className="stack" style={{ flex: 1, gap: 2 }}><b>Locked and banned foods</b><span className="small muted">{plural((p.likedFoods ?? []).filter((l) => l.locked).length, "food")} locked · {p.bannedFoodIds.length} banned · review them in Foods</span></span><span aria-hidden="true">›</span></a>
@@ -186,6 +186,7 @@ export function Settings() {
         <Sheet title="What you like to cook" onClose={() => setCooking(false)}>
           {/* Each tap saves and re-solves, like the Adjust controls (research doc §4.3). */}
           <CuisineQuestion value={p.cuisines} onChange={(v) => s.updateProfile({ cuisines: v })} options={cuisines} anythingHint={data.dishes?.anything.hint} />
+          <RhythmQuestion value={p.eatingRhythm} onChange={(v) => s.updateProfile({ eatingRhythm: v })} />
           <ListPreview profile={p} foods={data.foods} dishes={data.dishes} />
         </Sheet>
       )}

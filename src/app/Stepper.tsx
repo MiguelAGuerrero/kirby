@@ -14,7 +14,7 @@ import { FEATURES } from "../features";
 import { FormPrefsEditor } from "./FormPrefs";
 import { allowedFoods } from "../engine/optimize";
 import { SupplementDoses } from "./SupplementDoses";
-import { CuisineQuestion, cuisineOptions, ListPreview } from "./Cuisines";
+import { CuisineQuestion, cuisineOptions, ListPreview, RhythmQuestion } from "./Cuisines";
 
 /**
  * Draft profile while onboarding. Age, sex, height, weight and activity start empty: they're required entries, never
@@ -506,6 +506,7 @@ function StepFoods({ d, set }: StepProps) {
     <>
       <h1 id="step-title" tabIndex={-1}>Your foods</h1>
       <CuisineQuestion value={d.cuisines} onChange={(v) => set({ cuisines: v })} options={cuisines} anythingHint={dishes?.anything.hint} />
+      <RhythmQuestion value={d.eatingRhythm} onChange={(v) => set({ eatingRhythm: v })} />
       <ListPreview profile={draftProfile} foods={foods} dishes={dishes} />
       <div className="stack">
         <span className="field">Allergies</span>

@@ -90,6 +90,32 @@ export function ListPreview({ profile, foods, dishes }: { profile: Profile; food
   );
 }
 
+export const RHYTHM_QUESTION = "Do you eat the same things every day, or like variety?";
+const RHYTHM_OPTIONS = [
+  { id: "same", label: "Same things most days", hint: "a short list, eaten daily" },
+  { id: "variety", label: "I like variety", hint: "more foods, some a few times a week" },
+] as const;
+
+/** "Same things most days" or "I like variety" (Settings summary). */
+export const rhythmSummary = (v: Profile["eatingRhythm"]) => (v === "same" ? RHYTHM_OPTIONS[0].label : RHYTHM_OPTIONS[1].label);
+
+/**
+ * Eating rhythm (SPEC §5.18). "Same": calories and protein come from foods eaten every day, with a few extras, and
+ * the list can be short. "Variety" (the default, stored as absent): more foods, some eaten a few times a week. Either
+ * way, protein is reached by foods eaten daily.
+ */
+export function RhythmQuestion({ value, onChange }: { value: Profile["eatingRhythm"]; onChange: (v: "same" | "variety") => void }) {
+  const current = value ?? "variety";
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <span className="field">{RHYTHM_QUESTION}</span>
+      <div className="chips-2col" role="group" aria-label={RHYTHM_QUESTION}>
+        {RHYTHM_OPTIONS.map((o) => <Chip key={o.id} label={o.label} hint={o.hint} pressed={current === o.id} onClick={() => onChange(o.id)} />)}
+      </div>
+    </div>
+  );
+}
+
 /** Question, helper line and chips, as Step 4 and Settings show them. */
 export function CuisineQuestion(props: Parameters<typeof CuisineChips>[0]) {
   if (!props.options.length) return null;

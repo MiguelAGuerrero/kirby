@@ -19,6 +19,10 @@ test.describe("cuisine preferences", () => {
     const group = page.getByRole("group", { name: QUESTION });
     await expect(group.getByRole("button")).toHaveCount(12);
     await expect(chip(page, "Anything")).toHaveAttribute("aria-pressed", "true");
+    // Same things or variety (SPEC §5.18): variety by default.
+    const rhythm = page.getByRole("group", { name: "Do you eat the same things every day, or like variety?" });
+    await expect(rhythm.getByRole("button", { name: /^I like variety:/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(rhythm.getByRole("button", { name: /^Same things most days:/ })).toHaveAttribute("aria-pressed", "false");
     // The preview of what the list starts from (SPEC §5.17): everyday foods, by meal.
     const preview = page.getByRole("region", { name: "Your list starts from foods like these" });
     await expect(preview).toContainText("Breakfast:");

@@ -34,7 +34,7 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
     const scale = targets.household?.scale ?? 1;
     const perPerson = templateFor(data.reference.patterns, { eatingPattern: msg.profile.eatingPattern, kcal: targets.kcalBasket / scale, carbShare: msg.profile.macro.carbShareOfRemainder });
     const template = scale !== 1 ? { ...perPerson, daily: Object.fromEntries(Object.entries(perPerson.daily).map(([g, v]) => [g, (v ?? 0) * scale])) } : perPerson;
-    const req: PlanRequest = { profile: msg.profile, foods: data.foods, dri: data.reference.dri, userPrices: msg.userPrices, template, targets, ...(msg.reproducible ? { workLimit: REPRODUCIBLE } : { timeLimitSec: 6 }), ...(msg.vary ? { vary: msg.vary } : {}), ...(msg.seed !== undefined ? { seed: msg.seed } : {}) };
+    const req: PlanRequest = { profile: msg.profile, foods: data.foods, dri: data.reference.dri, userPrices: msg.userPrices, template, targets, ...(msg.reproducible ? { workLimit: REPRODUCIBLE } : { timeLimitSec: 6 }), ...(msg.vary ? { vary: msg.vary } : {}), ...(msg.seed !== undefined ? { seed: msg.seed } : {}), ...(data.dishes ? { dishes: data.dishes } : {}) };
     if (msg.kind === "whyNot") {
       const first = await firstResult(req, data.matrix);
       ctx.postMessage({ kind: "whyNot", requestId: msg.requestId, result: await whyNot(msg.foodId, req, first.blueprint) });

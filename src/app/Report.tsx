@@ -41,8 +41,10 @@ export function Report() {
   // Pantry sodium the plan keeps inside the sodium limit (SPEC §5.14): only when cuisines are picked, like the optimizer.
   const pantrySodium = useMemo(() => {
     if (!bp || !profile || !data) return null;
-    const r = pantryReserve(data.dishes, profile, data.foods, bp.coverage.find((c) => c.nutrient === "sodium_mg")?.target.max);
-    return r ? `≈ ${r.sodiumMgPerDay.toLocaleString("en-US")} mg/day from your pantry kit (estimated)${r.capped ? ", capped at half the limit" : ""}. Kirby keeps room for it under the limit.` : null;
+    // Prefer what the optimizer actually reserved; fall back to the same estimate for plans cached before it existed.
+    const est = bp.pantrySodium ? null : pantryReserve(data.dishes, profile, data.foods, bp.coverage.find((c) => c.nutrient === "sodium_mg")?.target.max);
+    const r = bp.pantrySodium ? { sodiumMgPerDay: bp.pantrySodium.mgPerDay, capped: bp.pantrySodium.capped } : est ? { sodiumMgPerDay: est.sodiumMgPerDay, capped: est.capped } : null;
+    return r && r.sodiumMgPerDay > 0 ? `≈ ${Math.round(r.sodiumMgPerDay).toLocaleString("en-US")} mg/day from your pantry kit (estimated)${r.capped ? ", capped at half the limit" : ""}. Kirby keeps room for it under the limit.` : null;
   }, [bp, profile, data]);
 
   if (!bp || !profile || !targets) return null;

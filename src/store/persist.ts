@@ -19,6 +19,8 @@ export interface SavedState {
   onboarded: boolean;
   /** The current "Change it up" variation, if any (SPEC §5.11). Device-only; not exported. */
   variation?: Variation | null;
+  /** Seed for this plan's variety shuffle; new per fresh profile, kept across edits. Device-only; not exported. */
+  seed?: number | null;
 }
 
 const VariationZ = z.object({ avoid: z.array(z.object({ foodId: z.string().max(80), weight: z.number().finite().min(0).max(10) })).max(200), basis: z.array(z.string().max(80)).max(200).optional() });
@@ -201,5 +203,5 @@ export function reviveSaved(raw: unknown): SavedState | null {
   const { prices } = cleanPrices(r.userPrices);
   const profile = sanitizeProfile(r.profile);
   const variation = VariationZ.safeParse(r.variation);
-  return { profile, userPrices: prices, onboarded: r.onboarded === true && profile !== null, variation: variation.success ? variation.data : null };
+  return { profile, userPrices: prices, onboarded: r.onboarded === true && profile !== null, variation: variation.success ? variation.data : null, seed: typeof r.seed === "number" && Number.isInteger(r.seed) && r.seed >= 0 && r.seed < 2 ** 32 ? r.seed : null };
 }

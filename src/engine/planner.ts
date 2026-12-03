@@ -15,8 +15,8 @@ export interface PlanResult {
 
 export async function firstResult(req: PlanRequest, matrix: MatrixFile | null): Promise<PlanResult> {
   const targets = req.targets ?? computeTargets(req.profile, req.dri);
-  // "Change it up" needs the full candidate list, not the cached set (SPEC §5.11).
-  const sel = matrix && !req.vary ? selectCell(matrix, req.profile, targets) : null;
+  // "Change it up" (SPEC §5.11) and seeded variety need the full candidate list, not the cached set.
+  const sel = matrix && !req.vary && req.seed === undefined ? selectCell(matrix, req.profile, targets) : null;
   if (matrix && sel) {
     const set = adaptSet(sel.foodIds, req.profile, req.foods, substitutesMap(matrix));
     if (set.length >= 6) {

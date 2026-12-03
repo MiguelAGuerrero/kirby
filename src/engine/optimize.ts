@@ -40,6 +40,22 @@ export interface PlanRequest {
   workLimit?: { nodes: number; backstopSec?: number };
   /** "Change it up" (SPEC §5.11): foods to avoid, with weights. Locked foods are never avoided. */
   vary?: { avoid: Array<{ foodId: string; weight: number }> };
+  /**
+   * Seeded variety: after nutrition, diversity and cost/trip are settled, a "shuffle" stage uses weights drawn from
+   * this seed to choose among baskets that are equally good, so a fresh plan isn't always the same one. The same
+   * seed and inputs give the same plan. Absent means no shuffle (matrix builds and tests stay exact).
+   */
+  seed?: number;
+}
+
+/** mulberry32-style hash of (seed, id) → [0, 1). Per-food, so the draw doesn't depend on candidate order. */
+export function seededUnit(seed: number, id: string): number {
+  let h = (seed ^ 0x9e3779b9) >>> 0;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193) >>> 0;
+  h = (h + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(h ^ (h >>> 15), h | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
 export interface PriceInfo {
@@ -156,6 +172,7 @@ interface Built {
   prefTerms: Array<[number, number]>;
   tripTerms: Array<[number, number]>;
   varyTerms: Array<[number, number]>;
+  shuffleTerms: Array<[number, number]>;
   /** One term per included food whose form the user would rather avoid (SPEC §5.12). */
   avoidFormTerms: Array<[number, number]>;
   /** Packages-per-trip columns for trip-bound packaged foods, one per package size (SPEC §5.9). */
@@ -465,9 +482,14 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     ? (req.vary?.avoid ?? []).filter((a) => y.has(a.foodId) && !locked.has(a.foodId) && !p.likedFoods.some((l) => l.foodId === a.foodId)).map((a) => [y.get(a.foodId)!, a.weight] as [number, number])
     : [];
 
+  // Seeded variety: a random reward or penalty (−0.5…0.5) per unlocked, un-liked food. Runs after every real stage is locked.
+  const shuffleTerms: Array<[number, number]> = integer && req.seed !== undefined
+    ? foods.filter((f) => !locked.has(f.id) && !p.likedFoods.some((l) => l.foodId === f.id)).map((f) => [y.get(f.id)!, seededUnit(req.seed!, f.id) - 0.5] as [number, number])
+    : [];
+
   const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
 
-  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, packs, budgetDay, foods, integer };
+  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -532,6 +554,8 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   const inserted: Stage[] = [];
   if (b.avoidFormTerms.length) inserted.push({ name: "forms", terms: b.avoidFormTerms, relTol: 0, absTol: 0.01 });
   if (b.varyTerms.length) inserted.push({ name: "variation", terms: b.varyTerms, relTol: 0, absTol: 0.01 });
+  // Seeded variety goes last among these, so it only chooses among baskets the earlier stages found equal.
+  if (b.shuffleTerms.length) inserted.push({ name: "shuffle", terms: b.shuffleTerms, relTol: 0, absTol: 0.01 });
   stages.splice(at, 0, ...inserted);
   if (b.templateTerms.length) stages.push({ name: "template", terms: b.templateTerms, relTol: 0.02, absTol: 1e-3 });
   stages.push({ name: "preferences", terms: b.prefTerms, relTol: 0, absTol: 0 });
@@ -621,7 +645,7 @@ function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Tar
       // only as a backstop. It's 4–6× slower than the interactive time limits, so builds and tests use it, not the UI.
       if (req.workLimit) model.options.set({ time_limit: req.workLimit.backstopSec ?? 120, mip_max_nodes: req.workLimit.nodes, mip_rel_gap: gap });
       // The user-requested stages ("Change it up", avoided forms) get adequacy time too: they're the point of the request.
-      else model.options.set({ time_limit: ADEQUACY.includes(st.name) || st.name === "variation" || st.name === "forms" ? adequacyTime : st.name === "cost" ? Math.max(1.5, perStage * 3) : perStage, mip_rel_gap: gap });
+      else model.options.set({ time_limit: ADEQUACY.includes(st.name) || st.name === "variation" || st.name === "forms" || st.name === "shuffle" ? adequacyTime : st.name === "cost" ? Math.max(1.5, perStage * 3) : perStage, mip_rel_gap: gap });
       if (last) model.setSolution({ colValue: padTo(last, cost.length) });
       let r = model.run();
       let statusName = Object.entries(highs.constants.modelStatus).find(([, v]) => v === r.modelStatus)?.[0] ?? String(r.modelStatus);

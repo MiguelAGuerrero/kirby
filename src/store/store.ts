@@ -42,6 +42,8 @@ interface State {
   history: Array<{ profile: Profile; userPrices: UserPriceSource[]; variation?: Variation | null; blueprint?: Blueprint | null; targets?: Targets | null; tradeoffs?: CompromiseOption[] }>;
   /** The current "Change it up" variation (SPEC §5.11). */
   variation: Variation | null;
+  /** Seed for the plan's variety shuffle; a fresh one per new or cleared profile, so the same inputs can give a different basket. */
+  seed: number | null;
   /** The shopping trip, scans and kitchen state (device-only). */
   trip: Trip;
   toggleChecked: (foodId: string) => void;
@@ -69,13 +71,16 @@ interface State {
   reset: () => Promise<void>;
 }
 
+/** A fresh 32-bit seed for the variety shuffle. */
+const newSeed = (): number => Math.floor(Math.random() * 2 ** 32);
+
 let userInitiated = false;
 /** Key of the inputs the current plan was solved for (SPEC §5.2 notes: cached plan for unchanged inputs). */
 let pendingKey: string | null = null;
 
 /** FNV-1a over the plan inputs. Same profile, prices, variation and data → same key → show the saved plan. */
-export function planKey(profile: Profile, userPrices: UserPriceSource[], variation: Variation | null, foodsHash: string): string {
-  const text = JSON.stringify({ profile, userPrices, variation, foodsHash, v: STATE_VERSION });
+export function planKey(profile: Profile, userPrices: UserPriceSource[], variation: Variation | null, foodsHash: string, seed: number | null = null): string {
+  const text = JSON.stringify({ profile, userPrices, variation, seed, foodsHash, v: STATE_VERSION });
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return `${h.toString(16)}-${text.length}`;
@@ -127,8 +132,8 @@ export const useKirby = create<State>((set, get) => {
   };
 
   const persist = () => {
-    const { profile, userPrices, onboarded, variation } = get();
-    void saveKey("state", { v: STATE_VERSION, profile, userPrices, onboarded, variation });
+    const { profile, userPrices, onboarded, variation, seed } = get();
+    void saveKey("state", { v: STATE_VERSION, profile, userPrices, onboarded, variation, seed });
   };
 
   return {
@@ -149,6 +154,7 @@ export const useKirby = create<State>((set, get) => {
     change: null,
     history: [],
     variation: null,
+    seed: null,
     trip: EMPTY_TRIP,
     toast: null,
     setToast(t) {
@@ -201,12 +207,14 @@ export const useKirby = create<State>((set, get) => {
       try {
         const [data, raw, cachedRaw, tripRaw] = await Promise.all([loadData(), loadKey<unknown>("state"), loadKey<unknown>("plan"), loadKey<unknown>("trip")]);
         const saved = reviveSaved(raw);
-        set({ data, loadError: null, ...(saved ?? {}), trip: reviveTrip(tripRaw) });
+        // Saves from before seeded variety get a seed now, so their next re-solve varies like a fresh plan's.
+        const seed = saved?.onboarded ? (saved.seed ?? newSeed()) : (saved?.seed ?? null);
+        set({ data, loadError: null, ...(saved ?? {}), seed, trip: reviveTrip(tripRaw) });
         if (saved?.onboarded && saved.profile) {
           // Same inputs as last time → show the saved plan instead of re-solving (solves are time-limited, so a
           // re-solve on a busy device could differ for no visible reason).
           const cached = cachedRaw as CachedPlan | undefined;
-          const key = planKey(saved.profile, saved.userPrices, saved.variation ?? null, data.foodsHash);
+          const key = planKey(saved.profile, saved.userPrices, saved.variation ?? null, data.foodsHash, seed);
           if (cached && cached.key === key && Array.isArray(cached.blueprint?.items) && cached.targets) {
             pendingKey = key;
             set({ blueprint: cached.blueprint, targets: cached.targets, source: cached.source, status: "ready", tradeoffs: cached.tradeoffs ?? [], causes: cached.causes ?? {}, costs: cached.costs ?? [], tradeoffsPending: false });
@@ -218,7 +226,7 @@ export const useKirby = create<State>((set, get) => {
     },
     finishOnboarding(p) {
       if (!FEATURES.household) p = { ...p, members: [] };
-      set({ profile: p, onboarded: true, change: null, history: [], variation: null });
+      set({ profile: p, onboarded: true, change: null, history: [], variation: null, seed: newSeed() });
       persist();
       get().replan(false);
     },
@@ -245,14 +253,14 @@ export const useKirby = create<State>((set, get) => {
       get().replan(true);
     },
     replan(isUser = false) {
-      const { profile, userPrices, blueprint, variation } = get();
+      const { profile, userPrices, blueprint, variation, seed } = get();
       if (!profile) return;
       userInitiated = isUser;
       previous = blueprint;
       set({ status: "planning", error: null, ...(isUser ? {} : { change: null }) });
       const data = get().data;
-      pendingKey = data ? planKey(profile, userPrices, variation, data.foodsHash) : null;
-      requestPlan(profile, userPrices, variation ?? undefined);
+      pendingKey = data ? planKey(profile, userPrices, variation, data.foodsHash, seed) : null;
+      requestPlan(profile, userPrices, variation ?? undefined, seed ?? undefined);
     },
     undo() {
       const { history, data } = get();
@@ -263,7 +271,7 @@ export const useKirby = create<State>((set, get) => {
       // Restore the exact plan that was showing, instead of re-solving (time-limited solves can differ).
       if (last.blueprint && last.targets && data) {
         if (debounce) { clearTimeout(debounce); debounce = null; }
-        pendingKey = planKey(last.profile, last.userPrices, last.variation ?? get().variation, data.foodsHash);
+        pendingKey = planKey(last.profile, last.userPrices, last.variation ?? get().variation, data.foodsHash, get().seed);
         set({ blueprint: last.blueprint, targets: last.targets, tradeoffs: last.tradeoffs ?? [], costs: [], status: "ready", tradeoffsPending: false });
         void saveKey("plan", { key: pendingKey, blueprint: last.blueprint, targets: last.targets, source: get().source ?? "full", tradeoffs: last.tradeoffs ?? [] } satisfies CachedPlan);
       } else get().replan(false);
@@ -305,7 +313,7 @@ export const useKirby = create<State>((set, get) => {
     },
     importJson(text) {
       const s = importState(text);
-      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], variation: null, trip: EMPTY_TRIP });
+      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], variation: null, seed: newSeed(), trip: EMPTY_TRIP });
       void saveKey("trip", EMPTY_TRIP);
       persist();
       if (s.onboarded && s.profile) get().replan(false);
@@ -314,7 +322,7 @@ export const useKirby = create<State>((set, get) => {
       await clearAll();
       if (debounce) clearTimeout(debounce);
       debounce = null;
-      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], variation: null, status: "idle", trip: EMPTY_TRIP });
+      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], variation: null, seed: null, status: "idle", trip: EMPTY_TRIP });
     },
   };
 });

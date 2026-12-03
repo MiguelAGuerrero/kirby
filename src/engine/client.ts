@@ -84,7 +84,7 @@ export function subscribe(fn: (e: WorkerEvent) => void) {
   onEvent = fn;
 }
 
-export function requestPlan(profile: Profile, userPrices: UserPriceSource[], vary?: { avoid: Array<{ foodId: string; weight: number }> }): number {
+export function requestPlan(profile: Profile, userPrices: UserPriceSource[], vary?: { avoid: Array<{ foodId: string; weight: number }> }, seed?: number): number {
   if (running && planWorker) {
     planWorker.terminate();
     planWorker = null;
@@ -92,14 +92,14 @@ export function requestPlan(profile: Profile, userPrices: UserPriceSource[], var
   const id = ++seq;
   latestPlan = id;
   running = true;
-  getPlanWorker().postMessage({ kind: "plan", requestId: id, profile, userPrices, ...(vary ? { vary } : {}), ...(reproducible() ? { reproducible: true } : {}) });
+  getPlanWorker().postMessage({ kind: "plan", requestId: id, profile, userPrices, ...(vary ? { vary } : {}), ...(seed !== undefined ? { seed } : {}), ...(reproducible() ? { reproducible: true } : {}) });
   return id;
 }
 
-export function requestWhyNot(profile: Profile, userPrices: UserPriceSource[], foodId: string, vary?: { avoid: Array<{ foodId: string; weight: number }> }): Promise<WhyNot> {
+export function requestWhyNot(profile: Profile, userPrices: UserPriceSource[], foodId: string, vary?: { avoid: Array<{ foodId: string; weight: number }> }, seed?: number): Promise<WhyNot> {
   const id = ++seq;
   return new Promise((resolve) => {
     whyNotWaiters.set(id, resolve);
-    getWhyWorker().postMessage({ kind: "whyNot", requestId: id, profile, userPrices, foodId, ...(vary ? { vary } : {}), ...(reproducible() ? { reproducible: true } : {}) });
+    getWhyWorker().postMessage({ kind: "whyNot", requestId: id, profile, userPrices, foodId, ...(vary ? { vary } : {}), ...(seed !== undefined ? { seed } : {}), ...(reproducible() ? { reproducible: true } : {}) });
   });
 }

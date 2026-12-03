@@ -847,6 +847,14 @@ A one-tap fresh variation for repetition fatigue:
 - **State:** the avoid list is saved with the plan (`variation`, plus `basis`, the foods of the plan it moved away from). Pressing again avoids the current plan and that basis only, so the list never grows beyond two plans. Changing the profile keeps the variation. "Back to my usual plan" clears it.
 - **Diff card:** "9 new foods · 6 kept · +$2.10/week · 24/24 targets". Undo restores the previous plan.
 
+### 5.11b Seeded variety
+Without this, the same profile always gave the same basket, because every stage's tie-break was fixed.
+- **Seed:** the store keeps a random 32-bit `seed`, saved on this device (not exported) and part of the plan-cache key. A new or cleared profile, an import and the first load of an older save get a fresh one. Editing the profile keeps it, so the list doesn't reshuffle on every tweak. Reloading gives the same plan.
+- **Stage:** `PlanRequest.seed` adds a **shuffle** stage after nutrition, diversity, cost, trip, forms and "Change it up" are locked. It minimizes Σ (u_f − 0.5) · y_f, with u_f drawn per (seed, food id). Locked and liked foods are exempt. It can only choose among baskets those stages already found equal, so targets, budget, locks and avoided forms hold.
+- **Band:** the existing cost tolerance (25% over the minimum on "Balanced basket"). "Cheapest week" keeps its 2% lock, so it varies little by design.
+- **Matrix:** a seeded plan skips the cached food set, like "Change it up", so it solves from the full list.
+- **Tests:** unseeded requests (matrix builds, tests) stay exact.
+
 **Unit prices (food detail):** $ per 100 g edible, plus $ per 10 g protein for protein foods (≥ 10 g protein per 100 kcal), or $ per 5 g fiber for foods with ≥ 3 g fiber per 100 g.
 
 ### 5.12 Food forms: fresh, frozen, canned, dried

@@ -42,7 +42,7 @@ export function FoodLibrary() {
 
   const ask = async (id: string) => {
     setWhy((w) => ({ ...w, [id]: "loading" }));
-    const r = await requestWhyNot(p, s.userPrices, id, s.variation ?? undefined); // explain the plan the user sees
+    const r = await requestWhyNot(p, s.userPrices, id, s.variation ?? undefined, s.seed ?? undefined); // explain the plan the user sees
     setWhy((w) => ({ ...w, [id]: r }));
   };
   // "Include it" undoes what keeps the food out: a ban is lifted (not turned into a lock), a "never include" is

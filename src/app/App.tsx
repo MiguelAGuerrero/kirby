@@ -9,6 +9,7 @@ import { StoreSheet } from "./StoreSheet";
 import { Settings } from "./Settings";
 import { Shell } from "./Shell";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { UpdateNotice } from "./UpdateNotice";
 
 // The scanner (camera, barcode reader) loads only when someone opens it.
 const Scan = lazy(() => import("./Scan").then((m) => ({ default: m.Scan })));
@@ -71,6 +72,7 @@ export function App() {
   if (onboarded && r0 !== "start")
     return (
       <main className="app">
+        <UpdateNotice />
         <ErrorBoundary>
           <Shell tab={shownTab} covered={Boolean(page)} />
           {page && <div className="page"><div className="page-in">{page}</div></div>}
@@ -79,6 +81,7 @@ export function App() {
     );
   return (
     <main className="app">
+      <UpdateNotice />
       <ErrorBoundary>{page}</ErrorBoundary>
     </main>
   );

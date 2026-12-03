@@ -9,7 +9,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: "autoUpdate",
+      // "prompt": a new version waits until the person taps Update (see src/app/updates.ts). With "autoUpdate" it took over at
+      // once and deleted the old cached files, so an open page could no longer load its own planner worker.
+      registerType: "prompt",
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       workbox: {
         // Everything the app needs is precached, so a plan, the list and the kitchen all work with no connection.

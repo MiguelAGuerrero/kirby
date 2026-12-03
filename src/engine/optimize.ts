@@ -171,6 +171,39 @@ function countedPerGram(f: Food, n: NutrientId, bound: "mid" | "low" | "high"): 
   return nutrientPerGram(f, n, bound) * absorbFactor(f, n);
 }
 
+/**
+ * Protein-dense foods (grams of protein per gram) whose protein counts toward the daily protein target only when they
+ * are eaten every day (SPEC §5.18). Below this, a food's protein always counts: eaten a few times a week it adds at
+ * most a few grams on those days.
+ */
+export const DAILY_PROTEIN_DENSE = 0.05;
+
+/**
+ * Daily protein (SPEC §5.18): protein targets are met every day, not only on average, because the body keeps no
+ * protein store and training outcomes follow a consistent daily intake. So a protein-dense food counts only when it is
+ * eaten at least one serving a day (`daily_f` binary, x_f ≥ serving · daily_f, counted protein q_f ≤ protein · x_f and
+ * ≤ protein · max · daily_f). Foods eaten a few times a week (fish twice a week) are extra on those days. Eating each
+ * daily food's daily amount then reaches the target on every day.
+ */
+function dailyProteinTerms(lp: LpBuilder, foods: Food[], x: Map<string, number>, ub: Map<string, number>, scale: number, bound: "mid" | "low"): Array<[number, number]> {
+  const terms: Array<[number, number]> = [];
+  for (const f of foods) {
+    const pg = countedPerGram(f, "protein_g", bound);
+    if (pg <= 0) continue;
+    const xi = x.get(f.id)!;
+    if (pg < DAILY_PROTEIN_DENSE) { terms.push([xi, pg]); continue; }
+    const daily = f.caps.minServingG * scale, max = ub.get(f.id)!;
+    if (daily > max) continue; // can't be eaten every day (shelf life, weekly caps): never counts
+    const d = lp.addCol(`daily_${f.id}`, 0, 1, true);
+    const q = lp.addCol(`dprot_${f.id}`, 0, pg * max);
+    lp.addRow(`daily_${f.id}`, [[xi, 1], [d, -daily]], 0, Infinity);
+    lp.addRow(`dprot_x_${f.id}`, [[q, 1], [xi, -pg]], -Infinity, 0);
+    lp.addRow(`dprot_d_${f.id}`, [[q, 1], [d, -pg * max]], -Infinity, 0);
+    terms.push([q, 1]);
+  }
+  return terms;
+}
+
 interface Built {
   lp: LpBuilder;
   x: Map<string, number>;
@@ -289,7 +322,9 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     if (ntMin !== undefined && ntMin > 0 && nt.counted && hasSource) {
       const s = lp.addCol(`s_${nt.nutrient}`, 0, 1);
       slackBy.set(nt.nutrient, s);
-      const amount = sumBy((f) => countedPerGram(f, nt.nutrient, conservative ? "low" : "mid"));
+      const amount = nt.nutrient === "protein_g" && integer
+        ? dailyProteinTerms(lp, foods, x, ub, scale, conservative ? "low" : "mid")
+        : sumBy((f) => countedPerGram(f, nt.nutrient, conservative ? "low" : "mid"));
       if (nt.nutrient === "iron_mg" && t.ironRamp) {
         // Iron ramp (SPEC §5.15): need = R − c·m, where R is the no-meat requirement (maxFactor × RDA, under the UL)
         // and m ≤ full is the cooked meat, fish and poultry credited, so m = full brings the need back to the RDA.

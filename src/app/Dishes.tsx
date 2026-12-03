@@ -40,7 +40,7 @@ const DishIcon = ({ size = 22, color = "currentColor" }: { size?: number; color?
   </svg>
 );
 
-/** Week dashboard card: "Dishes you can make" with a count and the first few names; opens the dishes sheet. */
+/** Week dashboard card: "Dish ideas" with a count and the first few names; opens the dishes sheet. */
 export function DishesCard() {
   const matches = useWeekDishes();
   const [open, setOpen] = useState(false);
@@ -49,7 +49,7 @@ export function DishesCard() {
   const groups = nearMissGroups(matches.nearMisses, 1);
   if (!shown.length && !groups.length) return null;
   const count = Math.min(matches.complete.length, MAX_DISHES_SHOWN);
-  const title = shown.length ? `${count}${matches.complete.length > MAX_DISHES_SHOWN ? "+" : ""} dish${count === 1 ? "" : "es"} you can make` : "Dishes you can make";
+  const title = shown.length ? `${count}${matches.complete.length > MAX_DISHES_SHOWN ? "+" : ""} dish idea${count === 1 ? "" : "s"} from your list` : "Dish ideas";
   const sub = shown.length ? dishNamesSummary(shown.map((m) => m.displayName)) : `One food away: ${dishNamesSummary(groups[0]!.dishes, 2)}`;
   return (
     <>
@@ -85,9 +85,9 @@ export function DishesSheet({ matches, onClose }: { matches: DishMatches; onClos
   const hide = (id: string) => s.updateProfile({ hiddenDishIds: [...new Set([...(p.hiddenDishIds ?? []), id])] });
 
   return (
-    <Sheet title="Dishes you can make" onClose={onClose}>
+    <Sheet title="Dish ideas" onClose={onClose}>
       <div className="stack-lg" role="region" aria-label="Dishes">
-        <p className="small" style={{ color: "var(--text-2)", lineHeight: 1.45 }}>Dishes these groceries can make. Names only: cook them your way, whenever you like.{p.cuisines?.length ? "" : " Shown from every cuisine."}</p>
+        <p className="small" style={{ color: "var(--text-2)", lineHeight: 1.45 }}>Ideas these groceries fit. Not a plan: your list is sized for the week's nutrition, not for any one dish. Cook them your way, whenever you like.{p.cuisines?.length ? "" : " Shown from every cuisine."}</p>
         {busy && <span className="row small muted" role="status"><span className="spinner" aria-hidden="true" />Updating your week…</span>}
         {shown.length === 0 && <p className="small muted">No complete dishes in this week's basket yet.</p>}
         {shown.length > 0 && (

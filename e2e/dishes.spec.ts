@@ -5,11 +5,11 @@ import { onboard, openTab, waitForPlan } from "./helpers";
 test.describe("dishes and the pantry kit", () => {
   test("the dishes sheet names dishes and adds a near-miss food", async ({ page }) => {
     await onboard(page, { budget: 70 });
-    const card = page.getByRole("button", { name: /(dish(es)? you can make|Dishes you can make).*See dishes/ });
+    const card = page.getByRole("button", { name: /(dish ideas? from your list|Dish ideas).*See dishes/ });
     await expect(card).toBeVisible();
     await card.click();
-    const sheet = page.getByRole("dialog", { name: "Dishes you can make" });
-    await expect(sheet.getByText("Dishes these groceries can make.", { exact: false })).toBeVisible();
+    const sheet = page.getByRole("dialog", { name: "Dish ideas" });
+    await expect(sheet.getByText("Ideas these groceries fit.", { exact: false })).toBeVisible();
     // No recipe text, no days, never "meal plan".
     await expect(sheet.getByText(/meal plan|monday|tuesday|breakfast|dinner/i)).toHaveCount(0);
     const dishes = sheet.getByRole("list", { name: "Complete dishes" }).getByRole("listitem");

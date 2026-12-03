@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import type { NutrientId } from "../data/schema";
+import type { Food, NutrientId } from "../data/schema";
 import { loadData, type AppData } from "../data/load";
-import { requestPlan, subscribe, type WorkerEvent } from "../engine/client";
+import { requestPlan, setExtraFoods, subscribe, type WorkerEvent } from "../engine/client";
 import type { Cause, CompromiseOption, TargetCost } from "../engine/explain";
 import type { Blueprint, Profile, Targets, UserPriceSource } from "../engine/types";
 import { clearAll, exportState, importState, loadKey, reviveSaved, saveKey, type Variation } from "./persist";
@@ -25,6 +25,8 @@ interface State {
   loadError: string | null;
   profile: Profile | null;
   userPrices: UserPriceSource[];
+  /** Foods added from scanned nutrition labels; they are also in `data.foods`. */
+  customFoods: Food[];
   onboarded: boolean;
   status: PlanStatus;
   error: string | null;
@@ -50,8 +52,10 @@ interface State {
   newList: () => void;
   setOpened: (foodId: string, opened: boolean) => void;
   /** Saves a scanned package. Its price, if any, updates the week now, or at "Done shopping" when a trip is under way. */
-  saveScan: (scan: ScanRecord) => void;
+  saveScan: (scan: ScanRecord, newFood?: Food) => void;
   removeScan: (id: string) => void;
+  /** Removes a food that was added from a scanned label, with its prices and any lock or ban on it. */
+  removeFood: (foodId: string) => void;
   /** A short confirmation shown above the tab bar; `scanId` adds Undo. Not saved. */
   toast: { text: string; scanId?: string } | null;
   setToast: (t: { text: string; scanId?: string } | null) => void;
@@ -90,6 +94,21 @@ interface CachedPlan {
   causes?: Partial<Record<NutrientId, Cause>>;
   costs?: TargetCost[];
 }
+/** The data as bundled, before scanned-label foods are added. */
+let bundled: AppData | null = null;
+
+/** The bundled foods plus the person's own; the hash changes with them so a saved plan isn't reused across a change. */
+function withFoods(custom: Food[]): AppData | null {
+  setExtraFoods(custom);
+  if (!bundled) return null;
+  const own = custom.filter((f) => !bundled!.foods.some((b) => b.id === f.id));
+  if (!own.length) return bundled;
+  const text = JSON.stringify(own);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return { ...bundled, foods: [...bundled.foods, ...own], foodsHash: `${bundled.foodsHash}+${h.toString(16)}-${text.length}` };
+}
+
 let previous: Blueprint | null = null;
 let debounce: ReturnType<typeof setTimeout> | null = null;
 
@@ -127,8 +146,8 @@ export const useKirby = create<State>((set, get) => {
   };
 
   const persist = () => {
-    const { profile, userPrices, onboarded, variation } = get();
-    void saveKey("state", { v: STATE_VERSION, profile, userPrices, onboarded, variation });
+    const { profile, userPrices, onboarded, variation, customFoods } = get();
+    void saveKey("state", { v: STATE_VERSION, profile, userPrices, onboarded, variation, customFoods });
   };
 
   return {
@@ -136,6 +155,7 @@ export const useKirby = create<State>((set, get) => {
     loadError: null,
     profile: null,
     userPrices: [],
+    customFoods: [],
     onboarded: false,
     status: "idle",
     error: null,
@@ -176,7 +196,12 @@ export const useKirby = create<State>((set, get) => {
       else delete next[foodId];
       setTrip({ opened: next });
     },
-    saveScan(scan) {
+    saveScan(scan, newFood) {
+      if (newFood) {
+        const customFoods = [...get().customFoods.filter((f) => f.id !== newFood.id), newFood];
+        set({ customFoods, data: withFoods(customFoods) });
+        persist();
+      }
       const { trip, userPrices } = get();
       const price: UserPriceSource | null = scan.foodId && scan.price && scan.grams
         ? { id: `scan-${scan.id}`, foodId: scan.foodId, storeLabel: scan.store, amount: scan.price, unitLabel: scan.sizeLabel, source: "user", observedDate: scan.date, available: true, grams: scan.grams }
@@ -190,18 +215,47 @@ export const useKirby = create<State>((set, get) => {
         ...(price && active ? { pendingPrices: [...trip.pendingPrices.filter((x) => x.id !== price.id), price] } : {}),
       });
       if (price && !active) get().setPrices([...userPrices.filter((x) => x.id !== price.id), price]);
+      else if (newFood) get().replan(true);
     },
     removeScan(id) {
       const { trip, userPrices } = get();
       const scan = trip.scans.find((x) => x.id === id);
       setTrip({ scans: trip.scans.filter((x) => x.id !== id), pendingPrices: trip.pendingPrices.filter((x) => x.id !== `scan-${id}`), ...(scan?.foodId ? { checked: trip.checked.filter((x) => x !== scan.foodId) } : {}) });
-      if (userPrices.some((x) => x.id === `scan-${id}`)) get().setPrices(userPrices.filter((x) => x.id !== `scan-${id}`));
+      if (scan?.newFood && scan.foodId) get().removeFood(scan.foodId);
+      else if (userPrices.some((x) => x.id === `scan-${id}`)) get().setPrices(userPrices.filter((x) => x.id !== `scan-${id}`));
+    },
+    removeFood(foodId) {
+      const { customFoods, userPrices, profile, blueprint, trip } = get();
+      if (!customFoods.some((f) => f.id === foodId)) return;
+      const left = customFoods.filter((f) => f.id !== foodId);
+      setTrip({
+        // Its scans stay as reference-only records; its barcode is forgotten so the next scan asks again.
+        scans: trip.scans.map((x) => (x.foodId === foodId ? { ...x, foodId: null, newFood: false } : x)),
+        barcodes: Object.fromEntries(Object.entries(trip.barcodes).filter(([, b]) => b.foodId !== foodId)),
+        checked: trip.checked.filter((x) => x !== foodId),
+        bought: trip.bought.filter((b) => b.foodId !== foodId),
+        pendingPrices: trip.pendingPrices.filter((x) => x.foodId !== foodId),
+      });
+      set({
+        customFoods: left,
+        data: withFoods(left),
+        userPrices: userPrices.filter((u) => u.foodId !== foodId),
+        ...(profile ? { profile: { ...profile, likedFoods: profile.likedFoods.filter((l) => l.foodId !== foodId), bannedFoodIds: profile.bannedFoodIds.filter((b) => b !== foodId), excludeFoodIds: profile.excludeFoodIds.filter((b) => b !== foodId) } } : {}),
+        // The plan on screen must not name a food that no longer exists while the new one is solved.
+        ...(blueprint ? { blueprint: { ...blueprint, items: blueprint.items.filter((i) => i.foodId !== foodId) } } : {}),
+        history: [],
+      });
+      persist();
+      get().replan(true);
     },
     async init() {
       try {
-        const [data, raw, cachedRaw, tripRaw] = await Promise.all([loadData(), loadKey<unknown>("state"), loadKey<unknown>("plan"), loadKey<unknown>("trip")]);
+        const [loaded, raw, cachedRaw, tripRaw] = await Promise.all([loadData(), loadKey<unknown>("state"), loadKey<unknown>("plan"), loadKey<unknown>("trip")]);
         const saved = reviveSaved(raw);
-        set({ data, loadError: null, ...(saved ?? {}), trip: reviveTrip(tripRaw) });
+        bundled = loaded;
+        const customFoods = saved?.customFoods ?? [];
+        const data = withFoods(customFoods)!;
+        set({ data, loadError: null, ...(saved ?? {}), customFoods, trip: reviveTrip(tripRaw) });
         if (saved?.onboarded && saved.profile) {
           // Same inputs as last time → show the saved plan instead of re-solving (solves are time-limited, so a
           // re-solve on a busy device could differ for no visible reason).
@@ -300,12 +354,13 @@ export const useKirby = create<State>((set, get) => {
       get().replan(true);
     },
     exportJson() {
-      const { profile, userPrices, onboarded } = get();
-      return exportState({ profile, userPrices, onboarded });
+      const { profile, userPrices, onboarded, customFoods } = get();
+      return exportState({ profile, userPrices, onboarded, ...(customFoods.length ? { customFoods } : {}) });
     },
     importJson(text) {
       const s = importState(text);
-      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], variation: null, trip: EMPTY_TRIP });
+      const customFoods = s.customFoods ?? [];
+      set({ ...s, customFoods, data: withFoods(customFoods) ?? get().data, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], variation: null, trip: EMPTY_TRIP });
       void saveKey("trip", EMPTY_TRIP);
       persist();
       if (s.onboarded && s.profile) get().replan(false);
@@ -314,7 +369,7 @@ export const useKirby = create<State>((set, get) => {
       await clearAll();
       if (debounce) clearTimeout(debounce);
       debounce = null;
-      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], variation: null, status: "idle", trip: EMPTY_TRIP });
+      set({ profile: null, userPrices: [], customFoods: [], data: withFoods([]) ?? get().data, onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], variation: null, status: "idle", trip: EMPTY_TRIP });
     },
   };
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Food } from "../data/schema";
-import { lookupProduct, matchFoods, parseQuantity, sizeLabel, sizeToGrams } from "./lookup";
+import { labelIsPlannable, lookupProduct, matchFoods, parseNutriments, parseQuantity, similarFoods, sizeLabel, sizeToGrams } from "./lookup";
 
 const foods = (JSON.parse(readFileSync("public/data/foods.v1.json", "utf8")) as { foods: Food[] }).foods;
 const food = (id: string) => {
@@ -120,7 +120,7 @@ describe("lookupProduct", () => {
     });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, init] = fetchImpl.mock.calls[0]!;
-    expect(url).toBe("https://world.openfoodfacts.org/api/v2/product/737628064502.json?fields=product_name,brands,quantity,categories_tags");
+    expect(url).toBe("https://world.openfoodfacts.org/api/v2/product/737628064502.json?fields=product_name,brands,quantity,categories_tags,nutriments,serving_size,serving_quantity,serving_quantity_unit,allergens_tags,traces_tags,ingredients_analysis_tags");
     expect(init?.credentials).toBe("omit");
     expect(init?.referrerPolicy).toBe("no-referrer");
     expect(init?.headers).toBeUndefined();
@@ -267,5 +267,59 @@ describe("matchFoods (real foods file)", () => {
       expect(got.length).toBeLessThanOrEqual(5);
       expect(new Set(got).size).toBe(got.length);
     }
+  });
+});
+
+describe("parseNutriments", () => {
+  // Trimmed from a real Open Food Facts record (Great Value Light Greek Vanilla Yogurt).
+  const yogurt = { "energy-kcal_100g": 53.3333, proteins_100g: 8, fat_100g: 0, "saturated-fat_100g": 0, carbohydrates_100g: 6.67, fiber_100g: 0, "added-sugars_100g": 11.25, calcium_100g: 0.067, iron_100g: 0, potassium_100g: 0.12, sodium_100g: 0.027, "vitamin-d_100g": 1e-6, "nova-group_100g": 4 };
+  it("turns grams per 100 g into Kirby's units", () => {
+    const n = parseNutriments(yogurt, { quantity: 150, unit: "g", text: "1 CONTAINER (150 g)" })!;
+    expect(n.per100g).toMatchObject({ energy_kcal: 53.33, protein_g: 8, carb_g: 6.67, added_sugar_g: 6.67, calcium_mg: 67, potassium_mg: 120, sodium_mg: 27, vit_d_ug: 1, iron_mg: 0 });
+    expect(n.servingG).toBe(150);
+    expect(n.servingText).toBe("1 CONTAINER (150 g)");
+    expect(labelIsPlannable(n)).toBe(true);
+  });
+  it("leaves out what the label doesn't list, rather than calling it zero", () => {
+    const n = parseNutriments(yogurt)!;
+    expect("vit_b12_ug" in n.per100g).toBe(false);
+    expect("iodine_ug" in n.per100g).toBe(false);
+    expect(n.per100g.iron_mg).toBe(0); // listed as 0 is known
+  });
+  it("uses per-serving values when that is all there is, and kJ or salt as fallbacks", () => {
+    const n = parseNutriments({ proteins_serving: 12, "energy-kj_100g": 418.4, salt_100g: 0.25, "vitamin-b12_serving": "1.5e-6" }, { quantity: "150", unit: "g" })!;
+    expect(n.per100g).toEqual({ protein_g: 8, energy_kcal: 100, sodium_mg: 100, vit_b12_ug: 1 });
+    expect(labelIsPlannable(n)).toBe(false);
+  });
+  it("never counts more added sugar than the label's sugars or carbohydrate", () => {
+    expect(parseNutriments({ ...yogurt, sugars_100g: 5.33 })!.per100g.added_sugar_g).toBe(5.33);
+    expect(parseNutriments(yogurt)!.per100g.added_sugar_g).toBe(6.67);
+  });
+  it("drops impossible values and empty records", () => {
+    expect(parseNutriments({ proteins_100g: 250, fat_100g: -1, carbohydrates_100g: "abc", "energy-kcal_100g": 5000 })).toBeUndefined();
+    expect(parseNutriments({})).toBeUndefined();
+    expect(parseNutriments(null)).toBeUndefined();
+  });
+});
+
+describe("similarFoods", () => {
+  it("finds the food a flavoured product is most like, where matchFoods rightly finds none", () => {
+    const product = { name: "Light Vanilla Non Fat Yogurt", categories: ["en:dairies", "en:yogurts"] };
+    expect(matchFoods(product, foods)).toEqual([]);
+    expect(similarFoods(product, foods)[0]?.id).toBe("yogurt-plain-lowfat");
+  });
+  it("still refuses a different kind of food", () => {
+    expect(similarFoods({ name: "Tomato Ketchup", categories: [] }, foods).map((f) => f.id)).not.toContain("tomatoes-canned");
+  });
+});
+
+describe("lookupProduct nutrition", () => {
+  it("reads the label, allergens and ingredient analysis", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ status: 1, product: { product_name: "Strawberry Yogurt", nutriments: { "energy-kcal_100g": 76, proteins_100g: 2.9, fat_100g: 0.9, carbohydrates_100g: 15 }, serving_quantity: 170, serving_quantity_unit: "g", allergens_tags: ["en:milk", "en:gelatin"], traces_tags: ["en:nuts", "en:milk"], ingredients_analysis_tags: ["en:non-vegan", "en:non-vegetarian"] } }))) as unknown as typeof fetch;
+    const p = await lookupProduct("078742143385", fetchImpl);
+    expect(p?.nutrition?.per100g.protein_g).toBe(2.9);
+    expect(p?.allergens).toEqual(["milk"]);
+    expect(p?.traces).toEqual(["tree_nut"]);
+    expect(p?.diet).toBe("non-vegetarian");
   });
 });

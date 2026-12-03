@@ -11,12 +11,13 @@ import { firstResult, refine } from "./planner";
 import { computeTargets } from "./targets";
 import { templateFor } from "./templates";
 import { whyNot } from "./explain";
+import type { Food } from "../data/schema";
 import type { Profile, UserPriceSource } from "./types";
 import type { PlanRequest } from "./optimize";
 
 export type WorkerRequest =
-  | { kind: "plan"; requestId: number; profile: Profile; userPrices: UserPriceSource[]; vary?: PlanRequest["vary"]; reproducible?: boolean }
-  | { kind: "whyNot"; requestId: number; profile: Profile; userPrices: UserPriceSource[]; foodId: string; vary?: PlanRequest["vary"]; reproducible?: boolean };
+  | { kind: "plan"; requestId: number; profile: Profile; userPrices: UserPriceSource[]; extraFoods?: Food[]; vary?: PlanRequest["vary"]; reproducible?: boolean }
+  | { kind: "whyNot"; requestId: number; profile: Profile; userPrices: UserPriceSource[]; foodId: string; extraFoods?: Food[]; vary?: PlanRequest["vary"]; reproducible?: boolean };
 
 /** Node caps for reproducible solves (see client.ts); the same caps the matrix build uses. */
 const REPRODUCIBLE: PlanRequest["workLimit"] = { nodes: 2, backstopSec: 60 };
@@ -28,7 +29,10 @@ ctx.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   try {
     await loadHighs({ locateFile: () => wasmUrl });
     // Under GitHub Pages the app lives at /kirby/, so data paths follow the build's base URL.
-    const data = await loadData(import.meta.env.BASE_URL);
+    const bundled = await loadData(import.meta.env.BASE_URL);
+    // Foods added from scanned labels come with the request; an id the bundled data already has is ignored.
+    const own = (msg.extraFoods ?? []).filter((f) => !bundled.foods.some((b) => b.id === f.id));
+    const data = own.length ? { ...bundled, foods: [...bundled.foods, ...own] } : bundled;
     const targets = computeTargets(msg.profile, data.reference.dri);
     // Households: the template is read at the primary person's kcal and scaled up (SPEC §5.10).
     const scale = targets.household?.scale ?? 1;

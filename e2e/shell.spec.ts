@@ -86,12 +86,55 @@ test.describe("scanning", () => {
     await expect(page.getByText("Saved: Peanut butter, 28 oz")).toBeVisible();
     // Privacy: one request, the barcode in the path, no cookies, no referrer.
     expect(requests).toHaveLength(1);
-    expect(requests[0]!.url).toBe("https://world.openfoodfacts.org/api/v2/product/012345678905.json?fields=product_name,brands,quantity,categories_tags");
+    expect(requests[0]!.url).toBe("https://world.openfoodfacts.org/api/v2/product/012345678905.json?fields=product_name,brands,quantity,categories_tags,nutriments,serving_size,serving_quantity,serving_quantity_unit,allergens_tags,traces_tags,ingredients_analysis_tags");
     expect(requests[0]!.headers.cookie).toBeUndefined();
     expect(requests[0]!.headers.referer).toBeUndefined();
     await openTab(page, "Foods");
     await page.getByRole("group", { name: "Filter foods" }).getByRole("button", { name: "Scanned · 1" }).click();
     await expect(page.getByRole("region", { name: "Scanned packages" })).toContainText(/28 oz · \$3\.98/);
+  });
+
+  test("a product that isn't one of Kirby's foods becomes a food of its own, from its nutrition label", async ({ page }) => {
+    // A real Open Food Facts record, trimmed: masses are grams per 100 g, and the milk allergen is missing.
+    const product = {
+      product_name: "Light Greek Vanilla Yogurt", brands: "Great Value", quantity: "32 oz", categories_tags: ["en:dairies", "en:yogurts", "en:greek-style-yogurts"],
+      serving_size: "1 CONTAINER (150 g)", serving_quantity: 150, serving_quantity_unit: "g", allergens_tags: [], ingredients_analysis_tags: ["en:vegetarian-status-unknown"],
+      nutriments: { "energy-kcal_100g": 53.33, proteins_100g: 8, fat_100g: 0, "saturated-fat_100g": 0, carbohydrates_100g: 6.67, fiber_100g: 0, "added-sugars_100g": 3.3, calcium_100g: 0.067, sodium_100g: 0.027, potassium_100g: 0.12, "vitamin-d_100g": 1e-6 },
+    };
+    await page.route("https://world.openfoodfacts.org/**", (route) => route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ status: 1, product }) }));
+    await onboard(page, { budget: 70 });
+    await page.goto("/#/scan");
+    await page.getByLabel("Number under the barcode").fill("078742100173");
+    await page.getByRole("button", { name: "Look up" }).click();
+    // The label comes up, in the label's own units and per serving.
+    await expect(page.getByRole("heading", { name: "Its nutrition label" })).toBeVisible();
+    const label = page.getByRole("region", { name: "Nutrition label" });
+    await expect(label).toContainText("Protein12 g");
+    await expect(label).toContainText("Calcium101 mg");
+    await expect(label).toContainText("Vitamin D1.5 µg");
+    await expect(label).toContainText("counts them as zero");
+    // It is most like plain Greek yogurt, which brings the milk allergen the lookup missed.
+    await expect(page.getByLabel("Most like")).toHaveValue("greek-yogurt-nonfat");
+    await expect(page.getByRole("group", { name: "Allergens it contains" }).getByRole("button", { name: "Milk" })).toHaveAttribute("aria-pressed", "true");
+    expect(await serious(page)).toEqual([]);
+    await page.getByRole("button", { name: "Next: size and price" }).click();
+    await expect(page.locator("#scan-size")).toHaveValue("32");
+    await page.locator("#scan-price").fill("3.64");
+    await page.getByRole("button", { name: "Add to my foods" }).click();
+    await expect(page.getByText("Added to your foods: Light Greek Vanilla Yogurt")).toBeVisible();
+    // It is a food like any other: in the library, with its label, and the planner can be asked about it.
+    await openTab(page, "Foods");
+    await page.getByLabel(/search/i).first().fill("vanilla");
+    await page.getByRole("link", { name: "Light Greek Vanilla Yogurt" }).click();
+    await expect(page.getByRole("region", { name: "Its nutrition label" })).toContainText("Protein12 g");
+    await expect(page.getByRole("region", { name: "Its nutrition label" })).toContainText("counts them as zero");
+    // It survives a reload, and removing it takes it out of the library.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Light Greek Vanilla Yogurt" })).toBeVisible();
+    await page.getByRole("button", { name: "Remove this food" }).click();
+    await openTab(page, "Foods");
+    await page.getByLabel(/search/i).first().fill("vanilla");
+    await expect(page.getByRole("link", { name: "Light Greek Vanilla Yogurt" })).toHaveCount(0);
   });
 
   test("when the lookup can't be reached, you say what it is and type the rest", async ({ page }) => {

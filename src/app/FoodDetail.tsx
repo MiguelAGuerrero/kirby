@@ -5,7 +5,8 @@ import { PriceSheet } from "./Prices";
 import { ScanIcon } from "./Shell";
 import { EvidencePips, Icon, PriceDot } from "../components/visuals";
 import { whyIncluded } from "../engine/explain";
-import { NUTRIENT_LABEL } from "../engine/labels";
+import { formatAmount, NUTRIENT_LABEL } from "../engine/labels";
+import { NUTRIENTS } from "../data/schema";
 import { priceTable } from "../engine/optimize";
 import { substitutesMap } from "../engine/matrix";
 import { activePrices } from "../store/persist";
@@ -37,7 +38,9 @@ export function FoodDetail({ foodId }: { foodId: string }) {
   const unitOf = (grams: number) => f.purchaseUnits.find((u) => u.grams === grams)?.label ?? pr.label ?? "unit";
   const priceLine = used
     ? `${mine.length > 1 ? `Cheapest of your ${mine.length} prices` : "Your price"}${used.storeLabel ? `: ${used.storeLabel},` : ":"} ${money(pr.packagePrice)} per ${unitOf(pr.packageGrams)}`
-    : `${money(pr.packagePrice)} per ${unitOf(pr.packageGrams)} · ${defaultPriceLabel(f.defaultPrice)}`;
+    : f.custom
+      ? `${money(pr.packagePrice)} per ${unitOf(pr.packageGrams)} · ${f.custom.priceBorrowed ? `estimated from ${shortName(data.foods.find((x) => x.id === f.custom!.likeId)?.name ?? "a similar food").toLowerCase()}'s US average. Add your price to make it exact` : `your price${f.defaultPrice.source !== "your price" ? ` at ${f.defaultPrice.source}` : ""}`}`
+      : `${money(pr.packagePrice)} per ${unitOf(pr.packageGrams)} · ${defaultPriceLabel(f.defaultPrice)}`;
   const basis = swapBasis(f);
   const subsIds = data.matrix ? substitutesMap(data.matrix).get(foodId) ?? [] : data.foods.filter((g) => g.group === f.group && g.id !== f.id).slice(0, 3).map((g) => g.id);
   const subs = subsIds.map((id) => data.foods.find((g) => g.id === id)).filter((g): g is NonNullable<typeof g> => Boolean(g) && g!.tags.patternOk.includes(p.eatingPattern) && !g!.tags.allergens.some((a) => p.allergens.includes(a)));
@@ -60,6 +63,15 @@ export function FoodDetail({ foodId }: { foodId: string }) {
     goBack();
   };
   const pack = item ? packFor(f, item, pr) : null;
+  const own = f.custom;
+  const likeFood = own?.likeId ? data.foods.find((x) => x.id === own.likeId) : undefined;
+  const unknown = own ? NUTRIENTS.filter((n) => !own.known.includes(n)) : [];
+  const per = own?.servingG ?? 100;
+  const remove = () => {
+    s.removeFood(foodId);
+    s.setToast({ text: `Removed: ${shortName(f.name)}` });
+    goBack();
+  };
 
   return (
     <div className="screen">
@@ -90,6 +102,28 @@ export function FoodDetail({ foodId }: { foodId: string }) {
           <a href={`#/scan/${encodeURIComponent(foodId)}`} className="btn" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}><ScanIcon size={18} />Scan the package</a>
         </div>
       </div>
+
+      {own && (
+        <section className="stack" aria-label="Its nutrition label" style={{ gap: 8 }}>
+          <h2 style={{ fontSize: 16 }}>From its nutrition label</h2>
+          <p className="small muted" style={{ lineHeight: 1.45 }}>{[own.brand, own.code ? `barcode ${own.code}` : "", "label from Open Food Facts"].filter(Boolean).join(" · ")}. {likeFood ? `Food group, serving size and shelf life are borrowed from ${likeFood.name.toLowerCase()}.` : "It doesn't count toward a food group."}</p>
+          <div className="card-b" style={{ gap: 0, padding: "10px 14px" }}>
+            <span className="xsmall muted" style={{ paddingBottom: 6 }}>Per {own.servingG ? own.servingText ?? `${own.servingG} g` : "100 g"}</span>
+            {own.known.map((n) => (
+              <div key={n} className="between small" style={{ padding: "6px 0", borderTop: "1px solid var(--line-2)" }}>
+                <span>{NUTRIENT_LABEL[n]}</span>
+                <span className="num">{formatAmount(n, (f.per100g[n] * per) / 100)}</span>
+              </div>
+            ))}
+          </div>
+          {unknown.length > 0 && (
+            <p className="panel small" role="note" style={{ background: "var(--warn-soft)", color: "var(--short-ink)", lineHeight: 1.45 }}>
+              <b>{unknown.length} nutrients aren't on the label, so Kirby counts them as zero for this food:</b> {unknown.map((n) => NUTRIENT_LABEL[n].toLowerCase()).join(", ")}. Your week may get more of these than it shows{unknown.some((n) => n === "sodium_mg" || n === "satfat_g" || n === "added_sugar_g") ? ", including ones Kirby limits" : ""}.
+            </p>
+          )}
+          <button type="button" className="btn" style={{ alignSelf: "flex-start", color: "var(--short-ink)" }} onClick={remove}>Remove this food</button>
+        </section>
+      )}
 
       {reasons.length > 0 && (
         <section className="stack" aria-label="Why it's here">

@@ -133,6 +133,22 @@ export const FoodZ = z.object({
   /** Protein quality note for the prices screen. */
   proteinQuality: z.enum(["complete", "plant"]).optional(),
   provenance: z.array(ProvenanceZ).min(1),
+  /**
+   * Present on a food the person added by scanning a package: its nutrients come from that product's label, not
+   * from USDA data. Never in the bundled foods file.
+   */
+  custom: z.object({
+    code: z.string().max(20).optional(),
+    brand: z.string().max(80).optional(),
+    /** Nutrients the label lists. Every other nutrient is unknown and counted as 0. */
+    known: z.array(NutrientIdZ),
+    /** The Kirby food its food group, serving size, shelf life and (without a typed price) price were borrowed from. */
+    likeId: z.string().max(80).optional(),
+    servingG: z.number().positive().optional(),
+    servingText: z.string().max(60).optional(),
+    /** True while the price is the borrowed food's average rather than one the person typed. */
+    priceBorrowed: z.boolean().optional(),
+  }).optional(),
 });
 export type Food = z.infer<typeof FoodZ>;
 

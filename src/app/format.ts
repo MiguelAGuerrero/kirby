@@ -120,7 +120,7 @@ export function swapDelta(from: Food, fromPerGram: number, to: Food, toPerGram: 
 
 export type ExclusionKind = "pattern" | "allergen" | "banned" | "excluded" | "group" | "safety";
 const PATTERN_WORD: Record<Profile["eatingPattern"], string> = { omnivore: "for everyone", pescatarian: "pescatarian", vegetarian: "vegetarian", vegan: "vegan" };
-const GROUP_WORD: Record<Food["group"], string> = { protein: "meat, fish and eggs", dairy: "dairy", grain: "grains", vegetable: "vegetables", fruit: "fruit", legume: "beans and lentils", "nut-seed": "nuts and seeds", "fat-oil": "oils", other: "other foods" };
+export const GROUP_WORD: Record<Food["group"], string> = { protein: "meat, fish and eggs", dairy: "dairy", grain: "grains", vegetable: "vegetables", fruit: "fruit", legume: "beans and lentils", "nut-seed": "nuts and seeds", "fat-oil": "oils", other: "other foods" };
 
 /** Why the planner can't use this food at all, from simple local checks that mirror allowedFoods; null when it can. */
 export function exclusionReason(p: Profile, f: Food): { kind: ExclusionKind; text: string } | null {

@@ -7,7 +7,7 @@
  */
 import type { WhyNot, CompromiseOption, Cause, TargetCost } from "./explain";
 import type { Blueprint, Profile, Targets, UserPriceSource } from "./types";
-import type { NutrientId } from "../data/schema";
+import type { Food, NutrientId } from "../data/schema";
 
 export type WorkerEvent =
   | { kind: "first" | "refined"; requestId: number; blueprint: Blueprint; targets: Targets; source: "matrix" | "full" }
@@ -80,6 +80,13 @@ function getWhyWorker(): Worker {
   return whyWorker;
 }
 
+/** Foods the person added from scanned labels; sent with every request, since the worker loads only the bundled foods. */
+let extraFoods: Food[] = [];
+export function setExtraFoods(foods: Food[]) {
+  extraFoods = foods;
+}
+const extra = () => (extraFoods.length ? { extraFoods } : {});
+
 export function subscribe(fn: (e: WorkerEvent) => void) {
   onEvent = fn;
 }
@@ -92,7 +99,7 @@ export function requestPlan(profile: Profile, userPrices: UserPriceSource[], var
   const id = ++seq;
   latestPlan = id;
   running = true;
-  getPlanWorker().postMessage({ kind: "plan", requestId: id, profile, userPrices, ...(vary ? { vary } : {}), ...(reproducible() ? { reproducible: true } : {}) });
+  getPlanWorker().postMessage({ kind: "plan", requestId: id, profile, userPrices, ...extra(), ...(vary ? { vary } : {}), ...(reproducible() ? { reproducible: true } : {}) });
   return id;
 }
 
@@ -100,6 +107,6 @@ export function requestWhyNot(profile: Profile, userPrices: UserPriceSource[], f
   const id = ++seq;
   return new Promise((resolve) => {
     whyNotWaiters.set(id, resolve);
-    getWhyWorker().postMessage({ kind: "whyNot", requestId: id, profile, userPrices, foodId, ...(vary ? { vary } : {}), ...(reproducible() ? { reproducible: true } : {}) });
+    getWhyWorker().postMessage({ kind: "whyNot", requestId: id, profile, userPrices, foodId, ...extra(), ...(vary ? { vary } : {}), ...(reproducible() ? { reproducible: true } : {}) });
   });
 }

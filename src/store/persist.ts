@@ -4,6 +4,7 @@
  */
 import Dexie, { type Table } from "dexie";
 import { z } from "zod";
+import { FoodZ, type Food } from "../data/schema";
 import type { Profile, UserPriceSource } from "../engine/types";
 import { sanitizeProfile, STATE_VERSION } from "./profile";
 
@@ -19,6 +20,20 @@ export interface SavedState {
   onboarded: boolean;
   /** The current "Change it up" variation, if any (SPEC §5.11). Device-only; not exported. */
   variation?: Variation | null;
+  /** Foods the person added from scanned nutrition labels. */
+  customFoods?: Food[];
+}
+
+export const MAX_CUSTOM_FOODS = 300;
+/** Keeps the scanned-label foods that validate (they must carry `custom` and a "my-" id, so none can replace a bundled food). */
+export function cleanFoods(raw: unknown): Food[] {
+  if (!Array.isArray(raw)) return [];
+  const out = new Map<string, Food>();
+  for (const r of raw.slice(0, MAX_CUSTOM_FOODS)) {
+    const p = FoodZ.safeParse(r);
+    if (p.success && p.data.custom && p.data.id.startsWith("my-") && p.data.purchaseUnits.some((u) => u.label === p.data.defaultPrice.unitLabel)) out.set(p.data.id, p.data);
+  }
+  return [...out.values()];
 }
 
 const VariationZ = z.object({ avoid: z.array(z.object({ foodId: z.string().max(80), weight: z.number().finite().min(0).max(10) })).max(200), basis: z.array(z.string().max(80)).max(200).optional() });
@@ -154,6 +169,7 @@ const ExportZ = z.object({
   profile: z.unknown().optional(),
   userPrices: z.array(z.unknown()),
   onboarded: z.boolean(),
+  customFoods: z.array(z.unknown()).optional(),
 });
 
 export function exportState(s: SavedState): string {
@@ -187,7 +203,8 @@ export function parseImport(text: string): ImportResult {
   // A profile that is present but doesn't validate would silently send the user back to Welcome (audit P0).
   if (parsed.data.profile != null && profile === null) throw new Error("The profile in this backup isn't valid, so nothing was imported.");
   const { prices, skipped } = cleanPrices(parsed.data.userPrices);
-  return { state: { profile, userPrices: prices, onboarded: parsed.data.onboarded && profile !== null }, skippedPrices: skipped };
+  const foods = cleanFoods(parsed.data.customFoods);
+  return { state: { profile, userPrices: prices, onboarded: parsed.data.onboarded && profile !== null, ...(foods.length ? { customFoods: foods } : {}) }, skippedPrices: skipped };
 }
 
 export function importState(text: string): SavedState {
@@ -201,5 +218,5 @@ export function reviveSaved(raw: unknown): SavedState | null {
   const { prices } = cleanPrices(r.userPrices);
   const profile = sanitizeProfile(r.profile);
   const variation = VariationZ.safeParse(r.variation);
-  return { profile, userPrices: prices, onboarded: r.onboarded === true && profile !== null, variation: variation.success ? variation.data : null };
+  return { profile, userPrices: prices, onboarded: r.onboarded === true && profile !== null, variation: variation.success ? variation.data : null, ...(cleanFoods(r.customFoods).length ? { customFoods: cleanFoods(r.customFoods) } : {}) };
 }

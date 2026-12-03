@@ -2,17 +2,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pack } from "../components/Pack";
 import { priceTable } from "../engine/optimize";
 import { normalizeBarcode, ScanError, startScanner, type Scanner } from "../scan/barcode";
-import { lookupProduct, matchFoods, sizeLabel, sizeToGrams, type PackageSize, type ScannedProduct, type SizeUnit } from "../scan/lookup";
+import { ALLERGENS, NUTRIENTS, type Allergen, type Food } from "../data/schema";
+import { formatAmount, NUTRIENT_LABEL } from "../engine/labels";
+import { buildCustomFood } from "../scan/custom";
+import { labelIsPlannable, lookupProduct, matchFoods, similarFoods, sizeLabel, sizeToGrams, type PackageSize, type ScannedProduct, type SizeUnit } from "../scan/lookup";
 import { knownStores } from "./storeSheet";
 import { useKirby } from "../store/store";
-import { isoDay, matchesFood, money, parsePrice, shortName } from "./format";
+import { GROUP_WORD, isoDay, matchesFood, money, parsePrice, shortName } from "./format";
 import { packFor, packKind } from "./pack";
 import { backHref, go, goBack } from "./router";
 import { ScanIcon } from "./Shell";
 
 const UNITS: SizeUnit[] = ["oz", "lb", "g", "ct"];
 const G_PER_OZ = 28.3495;
-type Step = "camera" | "details" | "picker";
+type Step = "camera" | "details" | "picker" | "label";
+const ALLERGEN_WORD: Record<Allergen, string> = { milk: "Milk", egg: "Egg", fish: "Fish", shellfish: "Shellfish", tree_nut: "Tree nuts", peanut: "Peanuts", wheat: "Wheat", soy: "Soy", sesame: "Sesame" };
 /** How the barcode lookup went: found on Open Food Facts, not listed there, or unreachable (offline). */
 type Lookup = "found" | "missing" | "offline" | "none";
 
@@ -37,6 +41,10 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
   const [foodId, setFoodId] = useState<string | null>(preset);
   const [newName, setNewName] = useState("");
   const [isNew, setIsNew] = useState(false);
+  /** The product is being added as a food of its own, from its nutrition label. */
+  const [own, setOwn] = useState(false);
+  const [likeId, setLikeId] = useState<string | null>(null);
+  const [allergens, setAllergens] = useState<Allergen[]>([]);
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState<SizeUnit>("oz");
   const [count, setCount] = useState(1);
@@ -47,7 +55,22 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
   const defaults = useMemo(() => priceTable(foods), [foods]);
   const stores = useMemo(() => knownStores(s.userPrices), [s.userPrices]);
 
-  const food = isNew ? null : foods.find((f) => f.id === foodId) ?? null;
+  const food = isNew || own ? null : foods.find((f) => f.id === foodId) ?? null;
+  const like = own ? foods.find((f) => f.id === likeId) ?? null : null;
+  /** The label says enough to plan with, and the product isn't already one of the person's own foods. */
+  const canOwn = !preset && labelIsPlannable(product?.nutrition) && !food?.custom;
+  const pickLike = (id: string | null, base: Allergen[] = allergens) => {
+    setLikeId(id);
+    // Borrowing from a food brings its allergens: a missed one is worse than one to untick.
+    setAllergens([...new Set([...base, ...(foods.find((f) => f.id === id)?.tags.allergens ?? [])])]);
+  };
+  const startOwn = () => {
+    // Coming from a matched food, that food is the one it's most like.
+    if (food && !food.custom) pickLike(food.id);
+    setOwn(true);
+    setIsNew(false);
+    setStep("label");
+  };
   const item = food ? bp?.items.find((i) => i.foodId === food.id) : undefined;
   const onList = Boolean(item) && !trip.done;
 
@@ -74,19 +97,28 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
     setLookup(how);
     setProduct(found);
     applySize(found?.size);
-    const match = preset ?? remembered?.foodId ?? (found ? matchFoods(found, foods)[0]?.id : undefined) ?? null;
+    const known = remembered?.foodId && foods.some((f) => f.id === remembered.foodId) ? remembered.foodId : undefined;
+    const match = preset ?? known ?? (found ? matchFoods(found, foods)[0]?.id : undefined) ?? null;
+    setOwn(false);
+    if (found) {
+      setNewName(found.name);
+      // Scanned-label foods aren't offered as the food to borrow from: borrow from Kirby's own.
+      pickLike(similarFoods(found, foods.filter((f) => !f.custom))[0]?.id ?? null, found.allergens ?? []);
+    }
     if (match) {
       setFoodId(match);
       setIsNew(false);
       setStep("details");
+    } else if (found && labelIsPlannable(found.nutrition)) {
+      // Not one of Kirby's foods, but its label is there: bring the label up.
+      setOwn(true);
+      setIsNew(false);
+      setStep("label");
     } else if (remembered && remembered.foodId === null) {
       setIsNew(true);
       setNewName(remembered.name);
       setStep("details");
-    } else {
-      if (found) setNewName(found.name);
-      setStep("picker");
-    }
+    } else setStep("picker");
   };
 
   const close = () => (window.history.length > 1 ? window.history.back() : goBack());
@@ -104,22 +136,32 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
   );
 
   if (step === "picker") {
-    const pick = (id: string) => { setFoodId(id); setIsNew(false); setStep("details"); setQ(""); };
-    const left = (bp?.items ?? []).filter((i) => !trip.checked.includes(i.foodId)).map((i) => foods.find((f) => f.id === i.foodId)!).filter(Boolean);
-    const rows = q.trim() ? foods.filter((f) => matchesFood(f.name, q)).slice(0, 8) : (product ? matchFoods(product, foods) : []).concat(left).filter((f, i, a) => a.indexOf(f) === i).slice(0, 6);
+    const pick = (id: string) => { setFoodId(id); setIsNew(false); setOwn(false); setStep("details"); setQ(""); };
+    const likely = product ? [...matchFoods(product, foods), ...similarFoods(product, foods)].filter((f, i, a) => a.indexOf(f) === i).slice(0, 5) : [];
+    // With no barcode match to go on, the foods still to buy are the best guess. They are listed as that, not as likely matches.
+    const left = likely.length ? [] : (bp?.items ?? []).filter((i) => !trip.checked.includes(i.foodId)).map((i) => foods.find((f) => f.id === i.foodId)!).filter(Boolean).slice(0, 6);
+    const rows = q.trim() ? foods.filter((f) => matchesFood(f.name, q)).slice(0, 8) : likely.length ? likely : left;
+    const heading = q.trim() ? "Matches" : likely.length ? "Closest foods" : "Still on your list";
     return (
       <div className="screen" style={{ paddingTop: 0, gap: 18 }}>
-        <div style={{ margin: "0 -20px" }}>{title("What is it?", () => setStep(foodId || isNew ? "details" : "camera"))}</div>
+        <div style={{ margin: "0 -20px" }}>{title("What is it?", () => setStep(own ? "label" : foodId || isNew ? "details" : "camera"))}</div>
         {lookup !== "found" && lookup !== "none" && (
           <div className="panel stack" role="status" style={{ gap: 4, background: "var(--warn-soft)", border: "1px solid #e8c9a3" }}>
             <b style={{ fontSize: 15, fontWeight: 600 }}>{lookup === "offline" ? "Kirby couldn't look this barcode up" : "Kirby hasn't seen this barcode"}</b>
             <span className="small" style={{ color: "#6b3a0a", lineHeight: 1.45 }}>{lookup === "offline" ? "You may be offline. Say what it is and carry on; the details are yours to fill in." : `${code} isn't in Open Food Facts yet. Say what it is once and this phone remembers it.`}</span>
           </div>
         )}
-        {lookup === "found" && product && <p className="small" style={{ color: "var(--text-2)" }}>Found <b>{product.name}</b>{product.brand ? ` (${product.brand})` : ""}, but Kirby isn't sure which food it counts as.</p>}
+        {lookup === "found" && product && <p className="small" style={{ color: "var(--text-2)" }}>Found <b>{product.name || `barcode ${code}`}</b>{product.brand ? ` (${product.brand})` : ""}. {canOwn ? "Plan with its own nutrition label, or count it as one of Kirby's foods." : "Kirby isn't sure which food it counts as."}</p>}
+        {canOwn && (
+          <section className="card-b" aria-label="Its own food" style={{ gap: 8, padding: 14 }}>
+            <b style={{ fontSize: 15, fontWeight: 600 }}>Its own food</b>
+            <span className="small muted" style={{ lineHeight: 1.45 }}>Kirby plans with this product's own nutrition label instead of a generic food's.</span>
+            <button type="button" className="btn btn-dark" style={{ height: 48 }} onClick={startOwn}>Use its nutrition label</button>
+          </section>
+        )}
         <input className="input" type="search" placeholder="Search foods" aria-label="Find the food it counts as" value={q} onChange={(e) => setQ(e.target.value)} />
         <section aria-label="Foods">
-          <h2 style={{ fontSize: 14, marginBottom: 4 }}>{q.trim() ? "Matches" : "Likely foods"}</h2>
+          <h2 style={{ fontSize: 14, marginBottom: 4 }}>{heading}</h2>
           {rows.map((f) => (
             <button key={f.id} type="button" className="list-row" style={{ width: "100%", minHeight: 56, border: 0, borderTop: "1px solid var(--line-2)", background: "transparent", textAlign: "left", cursor: "pointer" }} onClick={() => pick(f.id)}>
               <span className="stack" style={{ flex: 1, gap: 2 }}>
@@ -131,15 +173,74 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
           ))}
           {rows.length === 0 && <p className="small muted" role="status">{q.trim() ? "No foods match. Save it as a new item below." : "Search for the food it counts as, or save it as a new item below."}</p>}
         </section>
-        <section className="card-b" aria-label="Something else" style={{ gap: 8, padding: 14 }}>
+        {!canOwn && <section className="card-b" aria-label="Something else" style={{ gap: 8, padding: 14 }}>
           <label className="field" style={{ fontSize: 15, fontWeight: 600 }}>Something else
             <span className="row" style={{ gap: 8 }}>
               <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Name it" maxLength={80} value={newName} onChange={(e) => setNewName(e.target.value)} />
               <button type="button" className="btn btn-dark" style={{ height: 48, flex: "none" }} disabled={!newName.trim()} onClick={() => { setIsNew(true); setStep("details"); }}>Add new</button>
             </span>
           </label>
-          <span className="small muted" style={{ lineHeight: 1.45 }}>New items are kept for reference with their size and price. Kirby can't plan with one until it's matched to a food.</span>
+          <span className="small muted" style={{ lineHeight: 1.45 }}>{lookup === "found" ? "Open Food Facts has no usable nutrition label for this product, so Kirby can't plan with it as its own food. " : ""}New items are kept for reference with their size and price. Kirby can't plan with one until it's matched to a food.</span>
+        </section>}
+      </div>
+    );
+  }
+
+  // ---- Its nutrition label ----
+  if (step === "label" && product?.nutrition) {
+    const label = product.nutrition;
+    const listed = NUTRIENTS.filter((n) => label.per100g[n] !== undefined);
+    const missing = NUTRIENTS.filter((n) => label.per100g[n] === undefined);
+    const per = label.servingG ?? 100;
+    const groups = new Map<string, Food[]>();
+    for (const f of foods) if (!f.custom) groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
+    return (
+      <div className="screen" style={{ paddingTop: 0, gap: 20 }}>
+        <div style={{ margin: "0 -20px" }}>{title("Its nutrition label", () => setStep("camera"))}</div>
+        <label className="field">Name
+          <input className="input" maxLength={80} value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <span className="small muted" style={{ fontWeight: 400 }}>{[product.brand, `barcode ${code}`, "from Open Food Facts"].filter(Boolean).join(" · ")}</span>
+        </label>
+
+        <section className="card-b" aria-label="Nutrition label" style={{ gap: 0, padding: "12px 14px" }}>
+          <div className="between" style={{ paddingBottom: 8, borderBottom: "2px solid var(--ink)" }}>
+            <b style={{ fontSize: 16 }}>Nutrition facts</b>
+            <span className="small muted">per {label.servingG ? label.servingText ?? `${label.servingG} g` : "100 g"}</span>
+          </div>
+          {listed.map((n) => (
+            <div key={n} className="between small" style={{ padding: "7px 0", borderBottom: "1px solid var(--line-2)" }}>
+              <span>{NUTRIENT_LABEL[n]}</span>
+              <span className="num">{formatAmount(n, (label.per100g[n]! * per) / 100)}</span>
+            </div>
+          ))}
+          <p className="small" style={{ margin: "10px 0 0", lineHeight: 1.45, color: "var(--text-2)" }}>
+            The label lists {listed.length} of the {NUTRIENTS.length} nutrients Kirby tracks. {missing.length > 0 && <>Kirby doesn't know the rest for this product and <b>counts them as zero</b>: {missing.map((n) => NUTRIENT_LABEL[n].toLowerCase()).join(", ")}.</>}
+          </p>
+          <p className="xsmall muted" style={{ margin: "6px 0 0", lineHeight: 1.45 }}>Open Food Facts is filled in by volunteers. Check these against the package.</p>
         </section>
+
+        <label className="field">Most like
+          <select className="input" value={likeId ?? ""} onChange={(e) => pickLike(e.target.value || null)}>
+            <option value="">Nothing Kirby has</option>
+            {[...groups].map(([g, list]) => (
+              <optgroup key={g} label={GROUP_WORD[g as Food["group"]].replace(/^./, (c) => c.toUpperCase())}>{list.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>
+            ))}
+          </select>
+          <span className="small muted" style={{ fontWeight: 400, lineHeight: 1.45 }}>{like ? `Kirby borrows ${shortName(like.name).toLowerCase()}'s food group, serving size and shelf life. Its nutrients are not borrowed.` : "Without one, it counts toward your nutrients but not toward any food group, and Kirby assumes it keeps for a month."}</span>
+        </label>
+
+        <div className="stack" style={{ gap: 6 }}>
+          <span className="small" style={{ fontWeight: 600, color: "var(--text-2)" }}>Contains</span>
+          <div role="group" aria-label="Allergens it contains" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {ALLERGENS.map((a) => <button key={a} type="button" className="chip" aria-pressed={allergens.includes(a)} onClick={() => setAllergens(allergens.includes(a) ? allergens.filter((x) => x !== a) : [...allergens, a])}>{ALLERGEN_WORD[a]}</button>)}
+          </div>
+          <span className="small muted" style={{ lineHeight: 1.45 }}>Check these against the package: the lookup can miss one. Kirby keeps this food out of the week of anyone allergic to what's selected.</span>
+        </div>
+
+        <div style={{ position: "sticky", bottom: 0, background: "#fff", padding: "10px 0", marginTop: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+          <button type="button" className="btn btn-primary" style={{ width: "100%", height: 52 }} disabled={!newName.trim()} onClick={() => setStep("details")}>Next: size and price</button>
+          <button type="button" className="link-btn" onClick={() => setStep("picker")}>Count it as one of Kirby's foods instead</button>
+        </div>
       </div>
     );
   }
@@ -148,22 +249,24 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
   const amt = Number(amount.replace(",", "."));
   const sizeOk = /^\d+([.,]\d+)?$/.test(amount.trim()) && amt > 0 && amt < 100000;
   const size: PackageSize | null = sizeOk ? { amount: amt, unit } : null;
-  const grams = size ? sizeToGrams(size, food ?? undefined) : null;
+  const grams = size ? sizeToGrams(size, food ?? like ?? undefined) : null;
   const val = price.trim() ? parsePrice(price) : null;
   const priceOk = val !== null && val >= 0.01 && val <= 1000;
   const def = food ? defaults.get(food.id)! : null;
   const planned = food && item ? packFor(food, item, def ?? undefined) : null;
   const kind = planned && planned.kind !== "weight" && planned.kind !== "whole" ? planned.kind : food ? packKind(food, { label: "package", kind: "package" }) : "container";
-  const name = isNew ? newName.trim() || "New item" : food?.name ?? "";
+  const name = isNew || own ? newName.trim() || "New item" : food?.name ?? "";
   const units = UNITS.includes(unit) ? UNITS : [...UNITS, unit];
   const perOz = grams && priceOk ? val / (grams / G_PER_OZ) : null;
   const avgPerOz = def && grams ? (def.packagePrice / def.packageGrams) * G_PER_OZ : null;
   const sizeNote = !sizeOk ? "Enter the size printed on the package."
+    : own ? (grams === null ? "Enter the size as a weight (oz, lb or g) so Kirby can plan with it." : "Kirby plans with packages of this size.")
     : food && grams === null ? "Kirby can't turn this size into a weight for this food, so the price is kept for reference and not used in your plan."
     : item && onList ? `Your list planned ${item.buyQty ?? item.displayQty}. Kirby will use ${sizeLabel(size!)} for this one, and updates your week when you tap Done shopping.`
     : "Saved with the item, so its unit price stays right.";
   const priceNote = perOz !== null
     ? `${money(perOz)} per oz${avgPerOz ? ` · the national average is ${money(avgPerOz)} per oz` : ""}`
+    : own ? (like ? `Leave it empty and Kirby uses ${shortName(like.name).toLowerCase()}'s national average per ounce until you add one.` : "Kirby needs the price to plan with this food.")
     : "Leave it empty to keep the national average. You can add it later.";
 
   const save = () => {
@@ -171,10 +274,17 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
     if (price.trim() && !priceOk) return setErr("Enter a price in dollars and cents, like 3.49, or leave it empty.");
     const id = `${Date.now().toString(36)}${Math.round(Math.random() * 1e6).toString(36)}`;
     const label = sizeLabel(size);
+    let made: Food | null = null;
+    if (own && product) {
+      if (!grams) return setErr("Enter the size as a weight (oz, lb or g) so Kirby can plan with this food.");
+      if (!priceOk && !like) return setErr("Enter the price so Kirby can plan with this food.");
+      made = buildCustomFood({ product, name, like, allergens, sizeLabel: label, grams: Math.round(grams * 10) / 10, ...(priceOk ? { price: Math.round(val * 100) / 100 } : {}), store, date: isoDay(), takenIds: foods.map((f) => f.id) });
+      if (!made) return setErr("Kirby couldn't make a food from this label.");
+    }
     s.saveScan({
       id,
       ...(code ? { code } : {}),
-      foodId: food?.id ?? null,
+      foodId: made?.id ?? food?.id ?? null,
       name,
       ...(product?.brand ? { brand: product.brand.slice(0, 80) } : {}),
       sizeLabel: label,
@@ -183,15 +293,16 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
       ...(priceOk ? { price: Math.round(val * 100) / 100 } : {}),
       store: store.trim().slice(0, 40),
       date: isoDay(),
-    });
-    s.setToast({ text: `Saved: ${shortName(name)}, ${label}`, scanId: id });
+      ...(made ? { newFood: true } : {}),
+    }, made ?? undefined);
+    s.setToast({ text: made ? `Added to your foods: ${shortName(name)}. Your week is updating.` : `Saved: ${shortName(name)}, ${label}`, scanId: id });
     if (onList) go("list");
     else goBack();
   };
 
   return (
     <div className="screen" style={{ paddingTop: 0, gap: 20 }}>
-      <div style={{ margin: "0 -20px" }}>{title("Check the details", () => setStep("camera"))}</div>
+      <div style={{ margin: "0 -20px" }}>{title("Check the details", () => setStep(own ? "label" : "camera"))}</div>
       <div className="row panel" style={{ gap: 12, background: "var(--surface)" }}>
         <span style={{ flex: "none", width: 44, height: 44, borderRadius: 10, background: "#fff", border: "1px solid var(--line)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-2)" }}><ScanIcon /></span>
         <span className="stack" style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -207,10 +318,11 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
           <Pack info={{ kind, count, size: size ? sizeLabel(size) : "" }} />
           <span className="stack" style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <span style={{ fontSize: 16, fontWeight: 600 }}>{name}</span>
-            <span className="small muted">{isNew ? "New item · kept for reference" : item && !trip.done ? "On your list this week" : "Not on this week's list · kept for reference"}</span>
+            <span className="small muted">{own ? `Its own food · ${product?.nutrition ? Object.keys(product.nutrition.per100g).length : 0} nutrients from its label` : isNew ? "New item · kept for reference" : item && !trip.done ? "On your list this week" : "Not on this week's list · kept for reference"}</span>
           </span>
-          <button type="button" className="btn" style={{ flex: "none" }} onClick={() => setStep("picker")}>Change</button>
+          <button type="button" className="btn" style={{ flex: "none" }} onClick={() => setStep(own ? "label" : "picker")}>Change</button>
         </div>
+        {canOwn && !own && <button type="button" className="link-btn" style={{ alignSelf: "flex-start", textAlign: "left" }} onClick={startOwn}>Use this product's own nutrition label instead</button>}
       </div>
 
       <div className="stack" style={{ gap: 6 }}>
@@ -234,8 +346,8 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
       </div>
 
       <div className="stack" style={{ gap: 6 }}>
-        <label htmlFor="scan-price" className="small" style={{ fontWeight: 600, color: "var(--text-2)" }}>Price for one, from the shelf tag (optional)</label>
-        <input id="scan-price" className="input num" inputMode="decimal" placeholder="$ — use the national average" value={price} onChange={(e) => { setPrice(e.target.value); setErr(null); }} />
+        <label htmlFor="scan-price" className="small" style={{ fontWeight: 600, color: "var(--text-2)" }}>Price for one, from the shelf tag{own && !like ? "" : " (optional)"}</label>
+        <input id="scan-price" className="input num" inputMode="decimal" placeholder={own ? "$" : "$ — use the national average"} value={price} onChange={(e) => { setPrice(e.target.value); setErr(null); }} />
         <span className="small muted" style={{ lineHeight: 1.45 }}>{priceNote}</span>
       </div>
 
@@ -247,7 +359,7 @@ export function Scan({ foodId: forFood }: { foodId?: string }) {
 
       {err && <span className="error" role="alert">{err}</span>}
       <div style={{ position: "sticky", bottom: 0, background: "#fff", padding: "10px 0", marginTop: "auto" }}>
-        <button type="button" className="btn btn-primary" style={{ width: "100%", height: 52 }} onClick={save}>{onList ? "Save and check off" : "Save for reference"}</button>
+        <button type="button" className="btn btn-primary" style={{ width: "100%", height: 52 }} onClick={save}>{own ? "Add to my foods" : onList ? "Save and check off" : "Save for reference"}</button>
       </div>
     </div>
   );

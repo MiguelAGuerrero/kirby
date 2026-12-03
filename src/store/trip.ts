@@ -23,6 +23,8 @@ export interface ScanRecord {
   price?: number;
   store: string;
   date: string;
+  /** True when this scan added the food (from its label), so undoing the scan removes the food too. */
+  newFood?: boolean;
 }
 
 export interface BoughtItem {
@@ -55,7 +57,7 @@ export const EMPTY_TRIP: Trip = { checked: [], done: false, bought: [], opened: 
 const id = z.string().max(200);
 const day = z.string().max(40);
 const PriceZ = z.object({ id, foodId: id, storeLabel: z.string().max(200), amount: z.number().finite().min(0.01).max(100_000), unitLabel: z.string().max(200), source: z.string().max(200), observedDate: day, available: z.boolean(), grams: z.number().finite().positive().max(100_000).optional() });
-const ScanZ = z.object({ id, code: z.string().max(20).optional(), foodId: id.nullable(), name: z.string().max(200), brand: z.string().max(200).optional(), sizeLabel: z.string().max(40), grams: z.number().finite().positive().max(100_000).optional(), count: z.number().int().min(1).max(99), price: z.number().finite().min(0.01).max(100_000).optional(), store: z.string().max(200), date: day });
+const ScanZ = z.object({ id, code: z.string().max(20).optional(), foodId: id.nullable(), name: z.string().max(200), brand: z.string().max(200).optional(), sizeLabel: z.string().max(40), grams: z.number().finite().positive().max(100_000).optional(), count: z.number().int().min(1).max(99), price: z.number().finite().min(0.01).max(100_000).optional(), store: z.string().max(200), date: day, newFood: z.boolean().optional() });
 const TripZ = z.object({
   checked: z.array(id).max(500),
   done: z.boolean(),

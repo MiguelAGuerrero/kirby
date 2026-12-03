@@ -27,7 +27,7 @@ Release plan: a personal tool first, then released free to the public once it's 
   - **Four tabs that follow the week** (§2.4): Week · List · Kitchen · Foods, in a bar at the bottom. The report's Groceries and Nutrients tabs are gone: the groceries are the List tab, and nutrients, notes ("Heads up"), trade-offs and Adjust open as sheets from the Week dashboard.
   - **Shopping list with a cart** and **Kitchen** (eat-first timeline, once-opened times, freezing), driven by a device-only trip state (§2.4).
   - **Package icons** on every food line: one of six kinds (bag, can, container, frozen, whole, by weight) with the size and a count.
-  - **Barcode scanning** (§2.5): the camera or a typed number, a lookup on Open Food Facts, the real package size as a custom entry, and a typed, optional price.
+  - **Barcode scanning** (§2.5): the camera or a typed number, a lookup on Open Food Facts, the real package size as a custom entry, and a typed, optional price. A product that isn't one of Kirby's foods becomes a plannable food of its own from its nutrition label.
   - **Installable PWA** (§2.6): PNG and maskable icons, shortcuts, an install card in Settings, and the whole app (solver and barcode reader included) cached for offline use.
   - **Prices moved into Settings**; banned and locked foods are filters in Foods.
 
@@ -210,13 +210,20 @@ The app is a shell with four tabs in the order a week happens. The tabs stay mou
 Kitchen shows keeping times from the food data (USDA FoodKeeper, shortest time) and nothing it can't source: there are no preservation tips beyond freezing.
 
 ### 2.5 Scanning a package **[v0.6]**
-Scanning records a real package for reference; it doesn't add foods to the solver's set.
+Scanning records a real package against one of Kirby's foods, or, when the product isn't one of them, adds it as a food of its own from its nutrition label.
 1. **Read the barcode** with the browser's `BarcodeDetector` where it exists, otherwise a self-hosted ZXing build loaded on demand (`src/scan/`). Typing the number is always offered, and is the fallback when there's no camera or permission.
 2. **Look it up** on Open Food Facts. **Only the barcode number leaves the device:** a plain GET with no cookies, no referrer and no custom headers. Settings says so. If the lookup fails or the product isn't listed, the user says what it is.
-3. **Match it** to a Kirby food (suggested from the product's name and categories, remembered per barcode), or keep it as a new item that is reference-only.
+3. **Match it** to a Kirby food (suggested from the product's name and categories, remembered per barcode). When nothing matches and Open Food Facts has the product's nutrition label, the label comes up instead (see below). With no label, it can only be kept as a reference-only item.
 4. **Confirm the details:** the package size as printed (a custom entry: number plus oz, lb, g or count), how many, and the shelf price, which is typed and optional. Kirby doesn't fetch prices.
 
 A scan with a matched food, a weight and a price becomes one of the user's prices with its own package weight (`UserPriceSource.grams`), so "28 oz for $3.98" is priced per gram correctly even though the food's preset unit is a 16-oz jar. Scanned items appear under Foods → Scanned.
+
+**A product as its own food.** The same lookup returns the product's nutrition label, serving size, allergens and ingredient analysis (`parseNutriments` in `src/scan/lookup.ts`; Open Food Facts stores every mass in grams per 100 g). If the label lists calories, protein, fat and carbohydrate, the product can become a food the solver plans with (`src/scan/custom.ts`, `Food.custom`):
+- **Nutrients are the label's and nothing else.** A nutrient the label doesn't list is unknown and **counted as zero**; it is never borrowed from a similar food. The label screen and the food's page name every unlisted nutrient and say so, including that sodium, saturated fat or added sugar may be under-counted.
+- **What a label can't say is borrowed** from the Kirby food the person says it is most like (suggested by `similarFoods`): food group and cup/ounce equivalents, serving caps, shelf life and storage, and safety tags. With "nothing Kirby has" it counts toward nutrients only, belongs to no food group, and is assumed to keep a month.
+- **Allergens are confirmed by the person.** The lookup's allergens and the borrowed food's are pre-selected (records often miss one), and "may contain" entries become cross-contact warnings. Eating patterns follow from the borrowed food, the allergens and the ingredient analysis; with nothing known, omnivore only.
+- **A package weight is required; the price is optional** when there is a food to borrow from (its national average per gram is used, and the food's page says it is an estimate), and required otherwise.
+- These foods are saved with the person's answers, are in backups, are sent to the plan worker with each request, and join every cached candidate set (`planner.ts`) so the solver can choose them without a lock. A food's page shows its label and can remove it.
 
 ### 2.6 Installable and offline **[v0.6]**
 Kirby is a PWA (`vite-plugin-pwa`, Workbox `generateSW`, auto-update). The manifest has 192 and 512 px PNG icons, a maskable icon, an Apple touch icon, portrait orientation and shortcuts to the list and the scanner. The service worker precaches the app shell, the food data, the solver and the barcode reader, so after one visit everything except the barcode lookup works with no network. Settings has an install card: a button where the browser offers one, and the Share → Add to Home Screen steps on iOS.

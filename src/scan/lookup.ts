@@ -4,7 +4,7 @@
  *
  * Privacy: the lookup sends the barcode digits and nothing else (no cookies, no referrer, no custom headers).
  */
-import type { Food } from "../data/schema";
+import { NUTRIENTS, type Allergen, type Food, type NutrientId } from "../data/schema";
 
 export type SizeUnit = "oz" | "lb" | "g" | "kg" | "fl oz" | "ml" | "l" | "ct";
 export interface PackageSize {
@@ -21,6 +21,23 @@ export interface ScannedProduct {
   size?: PackageSize;
   /** Open Food Facts category tags as given, e.g. "en:peanut-butters". */
   categories: string[];
+  /** The nutrition label, when the source has one. */
+  nutrition?: LabelNutrition;
+  /** Allergens the source lists as ingredients. Sources miss some, so the person confirms them. */
+  allergens?: Allergen[];
+  /** Allergens the source lists as "may contain". */
+  traces?: Allergen[];
+  /** What the source's ingredient analysis says; absent when it doesn't know. */
+  diet?: "vegan" | "vegetarian" | "non-vegetarian";
+}
+
+/** A product's nutrition label in Kirby's nutrients and units. Only nutrients the label lists are present. */
+export interface LabelNutrition {
+  per100g: Partial<Record<NutrientId, number>>;
+  /** Grams (or millilitres) in one serving, when the label says. */
+  servingG?: number;
+  /** The serving as printed, e.g. "1 container (150 g)". */
+  servingText?: string;
 }
 
 /* ───────────────────────────── package sizes ───────────────────────────── */
@@ -179,9 +196,129 @@ export function sizeLabel(size: PackageSize): string {
   return `${Math.round(size.amount * 100) / 100} ${UNIT_TEXT[size.unit]}`;
 }
 
+/* ───────────────────────────── nutrition label ───────────────────────────── */
+
+/**
+ * Open Food Facts nutrient → Kirby nutrient, with the factor from its "_100g" value. Open Food Facts stores every
+ * mass in grams per 100 g whatever the label's unit (sodium 0.044 = 44 mg), and energy-kcal in kcal.
+ */
+const OFF_NUTRIENTS: Array<[string, NutrientId, number]> = [
+  ["energy-kcal", "energy_kcal", 1],
+  ["proteins", "protein_g", 1],
+  ["fat", "fat_g", 1],
+  ["saturated-fat", "satfat_g", 1],
+  ["carbohydrates", "carb_g", 1],
+  ["fiber", "fiber_g", 1],
+  ["added-sugars", "added_sugar_g", 1],
+  ["calcium", "calcium_mg", 1e3],
+  ["iron", "iron_mg", 1e3],
+  ["magnesium", "magnesium_mg", 1e3],
+  ["phosphorus", "phosphorus_mg", 1e3],
+  ["potassium", "potassium_mg", 1e3],
+  ["sodium", "sodium_mg", 1e3],
+  ["zinc", "zinc_mg", 1e3],
+  ["copper", "copper_mg", 1e3],
+  ["manganese", "manganese_mg", 1e3],
+  ["selenium", "selenium_ug", 1e6],
+  ["vitamin-a", "vit_a_ug", 1e6],
+  ["vitamin-c", "vit_c_mg", 1e3],
+  ["vitamin-b1", "thiamin_mg", 1e3],
+  ["vitamin-b2", "riboflavin_mg", 1e3],
+  ["vitamin-pp", "niacin_mg", 1e3],
+  ["vitamin-b6", "vit_b6_mg", 1e3],
+  ["vitamin-b9", "folate_ug", 1e6],
+  ["folates", "folate_ug", 1e6],
+  ["vitamin-b12", "vit_b12_ug", 1e6],
+  ["vitamin-d", "vit_d_ug", 1e6],
+  ["vitamin-e", "vit_e_mg", 1e3],
+  ["vitamin-k", "vit_k_ug", 1e6],
+  ["phylloquinone", "vit_k_ug", 1e6],
+  ["choline", "choline_mg", 1e3],
+  ["iodine", "iodine_ug", 1e6],
+];
+/** What a label has to list before Kirby can plan with the product. */
+export const LABEL_CORE: NutrientId[] = ["energy_kcal", "protein_g", "fat_g", "carb_g"];
+
+const round = (v: number) => Number(v.toPrecision(4));
+
+/**
+ * Reads Open Food Facts "nutriments" into Kirby's nutrients, per 100 g. A nutrient is present only when the record
+ * has a usable number for it: per 100 g, or per serving with a serving weight. undefined when nothing is usable.
+ */
+export function parseNutriments(raw: unknown, serving?: { quantity?: unknown; unit?: unknown; text?: unknown }): LabelNutrition | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const n = raw as Record<string, unknown>;
+  const num = (v: unknown): number | null => {
+    const x = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+    return Number.isFinite(x) && x >= 0 ? x : null;
+  };
+  const servingQty = num(serving?.quantity);
+  const servingUnit = typeof serving?.unit === "string" ? serving.unit.toLowerCase() : "g";
+  const servingG = servingQty && servingQty > 0 && servingQty <= 2000 && (servingUnit === "g" || servingUnit === "ml") ? servingQty : undefined;
+  /** Grams (kcal for energy) per 100 g. */
+  const per100 = (key: string): number | null => {
+    const direct = num(n[`${key}_100g`]);
+    if (direct !== null) return direct;
+    const perServing = num(n[`${key}_serving`]);
+    return perServing !== null && servingG ? (perServing / servingG) * 100 : null;
+  };
+  const out: Partial<Record<NutrientId, number>> = {};
+  for (const [key, id, factor] of OFF_NUTRIENTS) {
+    if (out[id] !== undefined) continue;
+    const v = per100(key);
+    // More than 100 g of anything in 100 g (or 900 kcal) is a data-entry mistake, not a label.
+    if (v === null || (id === "energy_kcal" ? v > 900 : v > 100)) continue;
+    out[id] = round(v * factor);
+  }
+  if (out.energy_kcal === undefined) {
+    const kj = per100("energy-kj") ?? per100("energy");
+    if (kj !== null && kj <= 3766) out.energy_kcal = round(kj / 4.184);
+  }
+  if (out.sodium_mg === undefined) {
+    const salt = per100("salt");
+    if (salt !== null && salt <= 100) out.sodium_mg = round((salt / 2.5) * 1e3);
+  }
+  // Open Food Facts estimates added sugar from the ingredients when the label has none, and the estimate can exceed
+  // the label's own sugars or carbohydrate. Added sugar is never more than either.
+  if (out.added_sugar_g !== undefined) {
+    const sugars = per100("sugars");
+    out.added_sugar_g = Math.min(out.added_sugar_g, sugars !== null ? round(sugars) : Infinity, out.carb_g ?? Infinity);
+  }
+  const epa = per100("eicosapentaenoic-acid"), dha = per100("docosahexaenoic-acid");
+  if (epa !== null || dha !== null) out.epa_dha_mg = round(((epa ?? 0) + (dha ?? 0)) * 1e3);
+  if (!NUTRIENTS.some((k) => out[k] !== undefined)) return undefined;
+  const servingText = text(serving?.text);
+  return { per100g: out, ...(servingG ? { servingG } : {}), ...(servingText ? { servingText: servingText.slice(0, 60) } : {}) };
+}
+
+/** Whether a label says enough (calories, protein, fat, carbohydrate) for Kirby to plan with the product. */
+export const labelIsPlannable = (n: LabelNutrition | undefined): n is LabelNutrition => Boolean(n) && LABEL_CORE.every((k) => n!.per100g[k] !== undefined);
+
+const OFF_ALLERGENS: Record<string, Allergen> = {
+  milk: "milk", eggs: "egg", fish: "fish", crustaceans: "shellfish", molluscs: "shellfish", nuts: "tree_nut", peanuts: "peanut",
+  gluten: "wheat", wheat: "wheat", soybeans: "soy", "sesame-seeds": "sesame",
+};
+function allergensFrom(tags: unknown): Allergen[] {
+  if (!Array.isArray(tags)) return [];
+  const out = new Set<Allergen>();
+  for (const t of tags) {
+    const a = typeof t === "string" ? OFF_ALLERGENS[t.replace(/^[a-z]{2,3}:/i, "").toLowerCase()] : undefined;
+    if (a) out.add(a);
+  }
+  return [...out];
+}
+function dietFrom(tags: unknown): ScannedProduct["diet"] {
+  if (!Array.isArray(tags)) return undefined;
+  if (tags.includes("en:non-vegetarian")) return "non-vegetarian";
+  if (tags.includes("en:vegan")) return "vegan";
+  if (tags.includes("en:vegetarian")) return "vegetarian";
+  return undefined;
+}
+
 /* ───────────────────────────── product lookup ───────────────────────────── */
 
 const LOOKUP_TIMEOUT_MS = 8000;
+const LOOKUP_FIELDS = "product_name,brands,quantity,categories_tags,nutriments,serving_size,serving_quantity,serving_quantity_unit,allergens_tags,traces_tags,ingredients_analysis_tags";
 
 /** A lookup that reached no usable answer. `status` is the HTTP status when the server answered with an error. */
 export class LookupError extends Error {
@@ -196,15 +333,15 @@ export class LookupError extends Error {
 const text = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 
 /**
- * GET https://world.openfoodfacts.org/api/v2/product/{code}.json?fields=product_name,brands,quantity,categories_tags
- * (credentials: "omit", no referrer, no custom headers). Resolves null when the product is not found (status 0 / 404).
+ * GET https://world.openfoodfacts.org/api/v2/product/{code}.json?fields=… (name, brand, size, categories, nutrition
+ * label, serving, allergens, ingredient analysis; credentials: "omit", no referrer, no custom headers). Resolves null when the product is not found (status 0 / 404).
  * Throws on network failure, other HTTP errors (LookupError with `status`, e.g. 429 when rate-limited), an
  * unreadable response, or a code that is not 8 to 14 digits. 8 s timeout via AbortController. `fetchImpl` is for tests.
  */
 export async function lookupProduct(code: string, fetchImpl: typeof fetch = fetch): Promise<ScannedProduct | null> {
   // Only digits ever go into the URL.
   if (!/^\d{8,14}$/.test(code)) throw new LookupError("Not a barcode number");
-  const url = `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,quantity,categories_tags`;
+  const url = `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${LOOKUP_FIELDS}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS);
   try {
@@ -240,6 +377,13 @@ export async function lookupProduct(code: string, fetchImpl: typeof fetch = fetc
       const size = parseQuantity(quantityText);
       if (size) out.size = size;
     }
+    const nutrition = parseNutriments(p.nutriments, { quantity: p.serving_quantity, unit: p.serving_quantity_unit, text: p.serving_size });
+    if (nutrition) out.nutrition = nutrition;
+    const allergens = allergensFrom(p.allergens_tags), traces = allergensFrom(p.traces_tags).filter((a) => !allergens.includes(a));
+    if (allergens.length) out.allergens = allergens;
+    if (traces.length) out.traces = traces;
+    const diet = dietFrom(p.ingredients_analysis_tags);
+    if (diet) out.diet = diet;
     return out;
   } finally {
     clearTimeout(timer);
@@ -417,6 +561,19 @@ function buildIndex(foods: Food[]): Index {
  * words that point at a different food ("almond milk", "sweet potatoes", "tomato sauce").
  */
 export function matchFoods(product: Pick<ScannedProduct, "name" | "categories">, foods: Food[]): Food[] {
+  return rank(product, foods, false);
+}
+
+/**
+ * Kirby foods a product resembles, best first (max 5): the same candidates as matchFoods, without ruling one out
+ * for the words that make the product a different food ("vanilla" yogurt is still most like plain yogurt). For
+ * borrowing a food group, serving size and shelf life, not for saying what the product is.
+ */
+export function similarFoods(product: Pick<ScannedProduct, "name" | "categories">, foods: Food[]): Food[] {
+  return rank(product, foods, true);
+}
+
+function rank(product: Pick<ScannedProduct, "name" | "categories">, foods: Food[], loose: boolean): Food[] {
   const { profiles, idf, maxIdf, coreVocab } = buildIndex(foods);
   const weight = (t: string) => idf.get(t) ?? maxIdf;
 
@@ -444,7 +601,7 @@ export function matchFoods(product: Pick<ScannedProduct, "name" | "categories">,
     if (!base) {
       // Name says too little ("Creamy", "Chunk Light"): fall back to a category the food fully explains.
       for (const c of p.cores) {
-        const hit = categoryTokens.some((cat) => cat.size > 0 && c.every((t) => cat.has(t)) && [...cat].every((t) => p.tokens.has(t)));
+        const hit = categoryTokens.some((cat) => cat.size > 0 && c.every((t) => cat.has(t)) && (loose || [...cat].every((t) => p.tokens.has(t))));
         if (hit && coreWeight(c) * 0.6 > base) {
           base = coreWeight(c) * 0.6;
           core = c;
@@ -466,10 +623,10 @@ export function matchFoods(product: Pick<ScannedProduct, "name" | "categories">,
     }
     if (productForms.size && p.forms.size) score += [...p.forms].some((f) => productForms.has(f)) ? 1.5 : -2.5;
 
-    if (score >= base * 0.6) scored.push({ food: p.food, score, order });
+    if (loose || score >= base * 0.6) scored.push({ food: p.food, score, order });
   });
 
   scored.sort((a, b) => b.score - a.score || a.order - b.order);
   const top = scored[0]?.score ?? 0;
-  return scored.filter((s) => s.score >= top * 0.5).slice(0, 5).map((s) => s.food);
+  return scored.filter((s) => loose || s.score >= top * 0.5).slice(0, 5).map((s) => s.food);
 }

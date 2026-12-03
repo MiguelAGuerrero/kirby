@@ -17,6 +17,8 @@ import { DEFAULT_SHOPPING } from "../engine/storage";
 import { kitchenDay } from "../store/trip";
 import { go } from "./router";
 import { isoDay } from "./format";
+import { DishesCard } from "./Dishes";
+import { pantryReserveFor } from "./dishes";
 
 type WeekSheet = "adjust" | "nutrients" | "plants" | "tradeoffs" | "notes" | null;
 
@@ -34,6 +36,13 @@ export function Report() {
     const causeMsgs = Object.fromEntries(Object.entries(causes).map(([k, v]) => [k, v!.message])) as Partial<Record<NutrientId, string>>;
     return groupAlerts(evaluateAlerts({ profile, blueprint: bp, targets, foods, causes: causeMsgs }), profile.eatingPattern);
   }, [bp, profile, targets, foods, causes]);
+
+  // Pantry sodium the plan keeps inside the sodium limit (SPEC §5.14): only when cuisines are picked, like the optimizer.
+  const pantrySodium = useMemo(() => {
+    if (!bp || !profile || !data) return null;
+    const r = pantryReserve(data.dishes, profile, data.foods, bp.coverage.find((c) => c.nutrient === "sodium_mg")?.target.max);
+    return r ? `≈ ${r.sodiumMgPerDay.toLocaleString("en-US")} mg/day from your pantry kit (estimated)${r.capped ? ", capped at half the limit" : ""}. Kirby keeps room for it under the limit.` : null;
+  }, [bp, profile, data]);
 
   if (!bp || !profile || !targets) return null;
 
@@ -80,6 +89,8 @@ export function Report() {
   const decision = tradeoffs.length > 0 && short.length > 0;
   const decisionTitle = spend >= 0.95 * bp.budget ? `${money(bp.budget)} can't cover ${short.length} target${short.length === 1 ? "" : "s"}` : `${short.length} target${short.length === 1 ? "" : "s"} fall${short.length === 1 ? "s" : ""} short`;
   const warnings = alerts.filter((a) => a.severity === "warning" && !a.enforced).length;
+  const sodiumRow = bp.coverage.find((c) => c.nutrient === "sodium_mg");
+  const sodiumNote = pantrySodium ? <span className="xsmall muted num">{pantrySodium}</span> : null;
   const metText = bp.targetsMet === bp.targetsCounted ? `All ${bp.targetsCounted} targets met` : `${bp.targetsMet} of ${bp.targetsCounted} targets met`;
 
   // Card 1: the next thing to do. Before the trip it's the list; after it, what to eat first.
@@ -202,6 +213,8 @@ export function Report() {
           </div>
         </section>
 
+        <DishesCard />
+
         <div className="grid2">
           <button type="button" className="btn btn-dark" style={{ height: 48 }} onClick={() => setSheet("adjust")}>Adjust</button>
           <button type="button" className="btn btn-soft" style={{ height: 48 }} onClick={s.changeItUp} disabled={status === "planning" || status === "refining"}>Change it up</button>
@@ -263,8 +276,8 @@ export function Report() {
             <span className="xsmall muted" style={{ fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}>Needs attention · daily average</span>
             {short.length === 0 && nearLimits.length === 0 && overRows.length === 0 && <p className="small muted">Nothing needs attention: every target is met and nothing is near a limit.</p>}
             {short.map((c) => <NutrientRow key={c.nutrient} c={c} />)}
-            {nearLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
-            {overRows.filter((c) => !nearLimits.includes(c)).map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
+            {nearLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit note={c.nutrient === "sodium_mg" ? sodiumNote : null} />)}
+            {overRows.filter((c) => !nearLimits.includes(c)).map((c) => <NutrientRow key={c.nutrient} c={c} limit note={c.nutrient === "sodium_mg" ? sodiumNote : null} />)}
             {costs.length > 0 && (
               <div className="stack" style={{ gap: 8 }}>
                 <span className="xsmall muted" style={{ fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}>What your targets cost · per week</span>
@@ -283,7 +296,8 @@ export function Report() {
               <Icon name="chev" style={{ transform: metOpen ? "rotate(180deg)" : undefined }} />
             </button>
             {metOpen && met.map((c) => <NutrientRow key={c.nutrient} c={c} />)}
-            {metOpen && okLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit />)}
+            {metOpen && okLimits.map((c) => <NutrientRow key={c.nutrient} c={c} limit note={c.nutrient === "sodium_mg" ? sodiumNote : null} />)}
+            {!metOpen && pantrySodium && sodiumRow && okLimits.includes(sodiumRow) && <span className="xsmall muted num">Sodium: {pantrySodium}</span>}
             <span className="xsmall muted">Tick = your target · hatched = above the safe upper limit · Targets: National Academies DRIs.</span>
           </div>
         </Sheet>
@@ -345,7 +359,16 @@ function AlertBlock({ a, isOpen, onToggle, onTradeoffs }: { a: FiredAlert; isOpe
   );
 }
 
-function NutrientRow({ c, limit }: { c: CoverageRow; limit?: boolean }) {
+/** The pantry sodium reserve for the Nutrients sheet; never throws (a dish-data problem must not break the sheet). */
+function pantryReserve(...args: Parameters<typeof pantryReserveFor>) {
+  try {
+    return pantryReserveFor(...args);
+  } catch {
+    return null;
+  }
+}
+
+function NutrientRow({ c, limit, note }: { c: CoverageRow; limit?: boolean; note?: React.ReactNode }) {
   const label = NUTRIENT_LABEL[c.nutrient];
   const short = c.status === "short" || c.status === "below_ai";
   const text = limit
@@ -357,6 +380,7 @@ function NutrientRow({ c, limit }: { c: CoverageRow; limit?: boolean }) {
   return (
     <div className="stack" style={{ gap: 6 }}>
       <span className="between small"><span style={{ fontWeight: 500 }}>{label}</span><span className="num" style={{ color: "var(--text-2)" }}>{text}</span></span>
+      {note}
       {dose ? <span className="xsmall muted num">Includes {formatAmount(c.nutrient, dose)} from your supplement{c.target.supplementOverUl ? " (on its own above the upper limit)" : ""}</span> : null}
       {c.status !== "covered_by_supplement" && (limit ? <RangeBar value={c.amount} max={c.target.max} label={`${label} ${text}`} /> : <RangeBar value={c.amount} target={c.target.min} short={short} label={`${label} ${text}`} />)}
     </div>

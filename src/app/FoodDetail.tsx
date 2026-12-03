@@ -12,6 +12,7 @@ import { activePrices } from "../store/persist";
 import { useKirby } from "../store/store";
 import { defaultPriceLabel, exclusionReason, money, shortName, swapBasis, swapDelta, unitPrices } from "./format";
 import { backHref, goBack } from "./router";
+import { GoesInto } from "./Dishes";
 
 export function FoodDetail({ foodId }: { foodId: string }) {
   const s = useKirby();
@@ -83,6 +84,7 @@ export function FoodDetail({ foodId }: { foodId: string }) {
           </div>
         )}
         <p className="small num" style={{ color: "var(--text-2)" }}>{unitPrices(f, pr.perGram)}</p>
+        <GoesInto foodId={foodId} />
         {storageLine(f) && <p className="small muted">{storageLine(f)}</p>}
         <p className="row small muted" style={{ gap: 6, flexWrap: "wrap" }}><PriceDot mine={pr.source === "user"} /><span>{priceLine}</span></p>
         <div className="grid2">

@@ -193,6 +193,23 @@ fieldset.card { margin: 0; min-width: 0; border: 1px solid var(--line, rgba(0,0,
 .pill-warn { background: var(--warn-soft); color: #6b3a0a; }
 .pill-plain { background: var(--chip); color: var(--ink); }
 
+/* Dishes (SPEC §5.14): names and ingredient roles only, no photos */
+.dish-card { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 18px; background: #fff; color: var(--ink); text-align: left; cursor: pointer; width: 100%; }
+.dish-icon { flex: none; width: 40px; height: 40px; border-radius: 20px; background: var(--accent-soft); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; }
+.dish-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.dish-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line-2); }
+.dish-roles { margin: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.dish-roles > div { display: flex; gap: 8px; }
+.dish-roles dt { flex: none; width: 88px; color: var(--muted); }
+.dish-roles dd { margin: 0; flex: 1; min-width: 0; color: var(--text-2); }
+.dish-roles .owned { color: var(--accent-ink); }
+.near-row { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 0; border-top: 1px solid var(--line-2); }
+.kit { border-top: 1px solid var(--line); }
+.kit-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.kit-row { display: flex; align-items: center; gap: 6px; min-height: 56px; padding: 4px 0; border-top: 1px solid var(--line-2); }
+.kit-name { font-size: 14px; }
+.kit-row.owned .kit-name { color: var(--muted); }
+
 /* List */
 .list-body { padding: 12px 20px 28px; display: flex; flex-direction: column; gap: 18px; }
 .shop-row { display: flex; align-items: center; gap: 6px; min-height: 68px; border-top: 1px solid var(--line-2); }

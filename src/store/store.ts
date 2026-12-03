@@ -65,6 +65,8 @@ interface State {
   undo: () => void;
   applyTradeoff: (mode: CompromiseOption["mode"]) => void;
   changeItUp: () => void;
+  /** A fresh basket from scratch: a new seed and no variation, with liked and locked foods kept. Undo restores the plan. */
+  shuffle: () => void;
   backToUsual: () => void;
   exportJson: () => string;
   importJson: (text: string) => void;
@@ -284,6 +286,13 @@ export const useKirby = create<State>((set, get) => {
       // A chosen option is a real change: it can be undone, and it survives a reload (audit round 3, R3).
       set({ blueprint: opt.blueprint, change: diff(previous, opt.blueprint), history: [...history.slice(-19), { profile, userPrices, variation, blueprint, targets, tradeoffs }] });
       if (pendingKey && targets) void saveKey("plan", { key: pendingKey, blueprint: opt.blueprint, targets, source: source ?? "full", tradeoffs, causes } satisfies CachedPlan);
+    },
+    shuffle() {
+      const { blueprint, profile, userPrices, history, variation, targets, tradeoffs } = get();
+      if (!profile) return;
+      set({ seed: newSeed(), variation: null, history: [...history.slice(-19), { profile, userPrices, variation, blueprint, targets, tradeoffs }] });
+      persist();
+      get().replan(true);
     },
     changeItUp() {
       const { blueprint, profile, userPrices, history, variation } = get();

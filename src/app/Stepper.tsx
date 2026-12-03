@@ -20,7 +20,7 @@ import { gateOf, visibleTourCards, type TourCard } from "./foodTour";
  * Draft profile while onboarding. Age, sex, height, weight and activity start empty: they're required entries, never
  * a stand-in person (journey audit P1). The draft survives a reload (sessionStorage).
  */
-type Draft = Profile & { activitySet: boolean; sexSet: boolean; units: "us" | "metric"; heightFt: number; heightIn: number; weightLb: number; tourYes: string[] };
+type Draft = Profile & { activitySet: boolean; sexSet: boolean; units: "us" | "metric"; heightFt: number; heightIn: number; weightLb: number; tourYes: string[]; foodPath?: "tour" | "surprise" };
 
 const DRAFT_KEY = "kirby.draft.v1";
 const blankDraft = (): Draft => ({
@@ -87,7 +87,7 @@ function Progress({ step }: { step: number }) {
 }
 
 function toProfile(d: Draft): Profile {
-  const { activitySet: _a, sexSet: _s, tourYes: _t, heightFt, heightIn, weightLb, ...p } = d;
+  const { activitySet: _a, sexSet: _s, tourYes: _t, foodPath: _f, heightFt, heightIn, weightLb, ...p } = d;
   return { ...p, heightCm: Math.round((heightFt * 12 + heightIn) * 2.54), weightKg: Math.round(lb2kg(weightLb) * 10) / 10, goal: p.lifeStage !== "none" && p.goal === "lose" ? "maintain" : p.goal };
 }
 
@@ -177,7 +177,7 @@ export function Stepper({ step }: { step: number }) {
     <div className="screen">
       <div className="stack" style={{ gap: 6 }}>
         {inTour
-          ? <button type="button" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }} onClick={() => setFoodCard(foodCard - 1)}>Back</button>
+          ? <button type="button" className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }} onClick={() => setFoodCard(d.foodPath === "surprise" && foodCard >= 2 ? 1 : foodCard - 1)}>Back</button>
           : <a href={back} className="btn btn-ghost" style={{ alignSelf: "flex-start", paddingLeft: 0 }}>Back</a>}
         <Progress step={s} />
       </div>
@@ -500,19 +500,25 @@ function StepFoods({ d, set, card, setCard, onDone }: StepProps & { card: number
   // A food kept out by a "No" is still shown on its own card, so the person can change their mind.
   const offered = new Set(allowedFoods(toProfile({ ...d, excludeFoodIds: [] }), foods).map((f) => f.id));
   const tour = useMemo(() => visibleTourCards(offered), [d.eatingPattern, d.allergens, d.excludeGroups, d.bannedFoodIds, foods]); // eslint-disable-line react-hooks/exhaustive-deps
-  const last = tour.length + 1; // 0 = allergies, 1…n = the tour, n + 1 = anything else
+  const last = tour.length + 2; // 0 = allergies, 1 = the fork, 2…n + 1 = the tour, n + 2 = wrap-up
+  const surprise = d.foodPath === "surprise";
   const i = Math.min(card, last);
   useEffect(() => { if (i !== card) setCard(i); }, [i, card, setCard]);
   const toLast = () => setCard(last);
+  // "Surprise me" starts from a clean slate: nothing liked, so Kirby chooses from everything that fits.
+  const fromFork = () => {
+    if (surprise) { set({ likedFoods: [], tourYes: [] }); toLast(); } else setCard(2);
+  };
   const footer = (
     <div className="stack" style={{ marginTop: "auto", gap: 4 }}>
-      <button type="button" className="btn btn-primary" onClick={i === last ? onDone : () => setCard(i + 1)}>Continue</button>
-      {i < last && <button type="button" className="btn btn-ghost" onClick={toLast}>Skip the food tour</button>}
+      <button type="button" className="btn btn-primary" onClick={i === last ? onDone : i === 1 ? fromFork : () => setCard(i + 1)}>Continue</button>
+      {i >= 2 && i < last && <button type="button" className="btn btn-ghost" onClick={toLast}>Skip the food tour</button>}
     </div>
   );
   if (i === 0) return <><StepAllergies d={d} set={set} />{footer}</>;
-  if (i === last) return <><StepFoodsExtras d={d} set={set} allowedIds={allowedIds} />{footer}</>;
-  return <><TourStep key={tour[i - 1]!.id} card={tour[i - 1]!} n={i} of={tour.length} d={d} set={set} />{footer}</>;
+  if (i === 1) return <><StepFork d={d} set={set} />{footer}</>;
+  if (i === last) return <><StepFoodsExtras d={d} set={set} allowedIds={allowedIds} surprise={surprise} />{footer}</>;
+  return <><TourStep key={tour[i - 2]!.id} card={tour[i - 2]!} n={i - 1} of={tour.length} d={d} set={set} />{footer}</>;
 }
 
 function StepAllergies({ d, set }: StepProps) {
@@ -524,6 +530,30 @@ function StepAllergies({ d, set }: StepProps) {
       <div className="chips" role="group" aria-label="Allergies">
         {ALLERGENS.map((a) => <button key={a} type="button" className="chip" aria-pressed={d.allergens.includes(a)} onClick={() => toggleAllergen(a)}>{ALLERGEN_LABEL[a]}</button>)}
       </div>
+    </>
+  );
+}
+
+/** The fork after allergies: be walked through the foods by category, or let Kirby choose. */
+function StepFork({ d, set }: StepProps) {
+  const path = d.foodPath ?? "tour";
+  const opt = (id: "tour" | "surprise", title: string, tag: string | null, text: string) => (
+    <button type="button" className="choice" style={{ flexDirection: "column", alignItems: "flex-start", gap: 4, padding: "14px 16px", height: "auto" }} aria-pressed={path === id} onClick={() => set({ foodPath: id })}>
+      <span style={{ fontWeight: 700, fontSize: 16 }}>{title}{tag && <span className="badge-ok" style={{ marginLeft: 8, fontSize: 11, padding: "2px 8px", borderRadius: 999 }}>{tag}</span>}</span>
+      <span className="small muted">{text}</span>
+    </button>
+  );
+  return (
+    <>
+      <div className="stack" style={{ gap: 6 }}>
+        <h1 id="step-title" tabIndex={-1}>How should we pick your foods?</h1>
+        <p className="lede">You can change any food later.</p>
+      </div>
+      <div className="stack" role="group" aria-label="How to pick foods">
+        {opt("tour", "Walk me through it", "About 2 min", "A few quick questions by category: bread, beans, vegetables… You tap the foods you actually eat.")}
+        {opt("surprise", "Surprise me", null, "Kirby picks a varied, budget-friendly mix from foods that fit your eating pattern and allergies. Swap anything later.")}
+      </div>
+      <p className="small muted">Prefer to search? You can add or block specific foods at the end of either path.</p>
     </>
   );
 }
@@ -569,7 +599,7 @@ function TourStep({ card, n, of, d, set }: { card: TourCard; n: number; of: numb
   );
 }
 
-function StepFoodsExtras({ d, set, allowedIds }: StepProps & { allowedIds: ReadonlySet<string> }) {
+function StepFoodsExtras({ d, set, allowedIds, surprise }: StepProps & { allowedIds: ReadonlySet<string>; surprise: boolean }) {
   const foods = useKirby((s) => s.data!.foods);
   const [q, setQ] = useState("");
   const [likeQ, setLikeQ] = useState("");
@@ -582,8 +612,8 @@ function StepFoodsExtras({ d, set, allowedIds }: StepProps & { allowedIds: Reado
   const name = (id: string) => { const n = foods.find((f) => f.id === id)?.name ?? id; const parts = n.split(","); return parts.length > 1 ? `${parts[0]},${parts[1]}` : n; };
   return (
     <>
-      <h1 id="step-title" tabIndex={-1}>Anything we missed?</h1>
-      <p className="lede">{d.likedFoods.filter((l) => allowedIds.has(l.foodId)).length} foods picked so far. Add another, keep something out, or lock a favorite so it's always in your week.</p>
+      <h1 id="step-title" tabIndex={-1}>{surprise ? "Anything to add or keep out?" : "Anything we missed?"}</h1>
+      <p className="lede">{surprise ? "Kirby will choose for you. Add a food you love, or keep one out." : `${d.likedFoods.filter((l) => allowedIds.has(l.foodId)).length} foods picked so far. Add another, keep something out, or lock a favorite so it's always in your week.`}</p>
       <div className="stack">
         <label className="field" htmlFor="exclude">Never include</label>
         <input id="exclude" className="input" type="search" placeholder="Search foods" value={q} onChange={(e) => setQ(e.target.value)} />

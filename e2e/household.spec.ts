@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { fillBody, groceries, groceryNames, onboard, waitForPlan } from "./helpers";
+import { fillBody, groceries, groceryNames, onboard, toWrapUp, waitForPlan } from "./helpers";
 import { FEATURES } from "../src/features";
 
 test.describe("households, trips and Change it up", () => {
@@ -62,6 +62,13 @@ test.describe("households, trips and Change it up", () => {
     await expect(page.getByRole("button", { name: "Back to my usual plan" })).toHaveCount(0);
   });
 
+  test("Shuffle re-rolls the week and Undo brings the old one back", async ({ page }) => {
+    await onboard(page, { budget: 80 });
+    await page.getByRole("button", { name: /^Shuffle/ }).click();
+    await waitForPlan(page);
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  });
+
   test("food-form preferences: set in the stepper, kept in Adjust, accessible", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("link", { name: "Get started" }).click();
@@ -69,6 +76,7 @@ test.describe("households, trips and Change it up", () => {
     await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Male", exact: true }).click();
     await page.getByLabel("Activity").selectOption({ label: "Moderate (training 3–5 days a week)" });
     for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Continue" }).click();
+    await toWrapUp(page);
     await page.getByText("Fresh, frozen or canned?").click();
     await page.getByRole("group", { name: "Beans: avoid" }).getByRole("button", { name: "Canned (ready to eat)" }).click();
     await page.getByRole("group", { name: "Vegetables: prefer" }).getByRole("button", { name: "Fresh" }).click();

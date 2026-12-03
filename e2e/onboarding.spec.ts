@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillBody, groceryNames, onboard } from "./helpers";
+import { fillBody, groceryNames, onboard, toWrapUp } from "./helpers";
 
 test.describe("onboarding", () => {
   test("welcome shows a sample basket and starts the stepper", async ({ page }) => {
@@ -59,7 +59,9 @@ test.describe("onboarding", () => {
     await fillBody(page);
     await page.getByRole("group", { name: "Sex" }).getByRole("button", { name: "Male", exact: true }).click();
     await page.getByLabel("Activity").selectOption({ label: "Light (walking, 1–2 workouts a week)" });
-    for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Continue" }).click();
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Continue" }).click();
+    await toWrapUp(page);
+    await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel("Or an exact amount").fill("0");
     await page.getByRole("button", { name: "Build my week" }).click();
     await expect(page.getByText(/Enter a budget of at least \$10/)).toBeVisible();
@@ -89,5 +91,40 @@ test.describe("onboarding", () => {
     const names = (await groceryNames(page)).join(" | ").toLowerCase().replace(/soy milk/g, "soy beverage");
     for (const bad of ["peanut", "almond", "walnut", "pecan", "cashew", "milk", "yogurt", "cheese", "egg", "butter,"]) expect(names).not.toContain(bad);
     await expect(page.getByText(/may contain/i).first()).toBeVisible();
+  });
+});
+
+test.describe("food tour", () => {
+  async function toFork(page: import("@playwright/test").Page) {
+    await page.goto("/#/start/4");
+    await expect(page.getByRole("heading", { name: "First, is there anything you can't eat?" })).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "How should we pick your foods?" })).toBeVisible();
+  }
+
+  test("allergies come first, then the fork", async ({ page }) => { await toFork(page); });
+
+  test("'Surprise me' skips the tour to the wrap-up", async ({ page }) => {
+    await toFork(page);
+    await page.getByRole("button", { name: /Surprise me/ }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Anything to add or keep out?" })).toBeVisible();
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page.getByRole("heading", { name: "How should we pick your foods?" })).toBeVisible();
+  });
+
+  test("the tour asks per category and a 'No' keeps it out", async ({ page }) => {
+    await toFork(page);
+    await page.getByRole("button", { name: /Walk me through it/ }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Do you eat meat or poultry?" })).toBeVisible();
+    await page.getByRole("button", { name: "Yes", exact: true }).click();
+    await page.getByRole("button", { name: "Chicken breast" }).click();
+    await expect(page.getByRole("button", { name: "Chicken breast" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "No, I don't" }).click();
+    await expect(page.getByText(/Kirby won't use any fish/)).toBeVisible();
+    await page.getByRole("button", { name: "Skip the food tour" }).click();
+    await expect(page.getByRole("heading", { name: "Anything we missed?" })).toBeVisible();
   });
 });

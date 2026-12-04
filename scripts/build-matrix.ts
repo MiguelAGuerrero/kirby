@@ -4,9 +4,12 @@
  * of a lean and a full cost variant, solved for a reference adult; QA scores the reconstructed basket.
  *
  *   npx tsx scripts/build-matrix.ts [--workers 4] [--quick]
+ *
+ * Resumable: each solved cell is saved under .cache/matrix/<inputs hash>/, and a later run skips cells already there.
+ * The hash covers the data files, the engine source and this script, so any change to them starts afresh.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -36,6 +39,24 @@ interface CellSpec {
   band: number;
   preset: MacroPresetId;
 }
+
+/** Where solved cells are kept between runs: one folder per set of inputs (data, engine source, this script). */
+function cacheDir(): string {
+  const h = createHash("sha256");
+  const files = [FOODS_PATH, REF_PATH, DISHES_PATH, "scripts/build-matrix.ts", "src/data/schema.ts"];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (p.endsWith(".ts") && !p.endsWith(".test.ts")) files.push(p);
+    }
+  };
+  walk("src/engine");
+  for (const f of files) h.update(f).update(readFileSync(f));
+  return join(".cache", "matrix", h.digest("hex").slice(0, 16));
+}
+
+const cellKey = (c: CellSpec) => `${c.pattern}-${c.stage}-${c.kcal}-${c.band}-${c.preset}`;
 
 function grid(quick: boolean): CellSpec[] {
   const out: CellSpec[] = [];
@@ -144,7 +165,9 @@ async function main() {
   const foods = FoodsFileZ.parse(JSON.parse(foodsRaw)).foods;
   const refParsed = ReferenceFileZ.parse(JSON.parse(readFileSync(REF_PATH, "utf8")));
   const cells = grid(quick);
-  console.log(`Building ${cells.length} cells with ${nWorkers} workers…`);
+  const cache = cacheDir();
+  const done = existsSync(cache) ? readdirSync(cache).length : 0;
+  console.log(`Building ${cells.length} cells with ${nWorkers} workers (${done} already solved in ${cache})…`);
   const t0 = Date.now();
   const shardFiles = Array.from({ length: nWorkers }, (_, i) => join(tmpdir(), `kirby-matrix-shard-${process.pid}-${i}.json`));
   await Promise.all(
@@ -225,9 +248,17 @@ if (argv.includes("--shard")) {
     const ref = ReferenceFileZ.parse(JSON.parse(readFileSync(REF_PATH, "utf8")));
     const dishes = DishesFileZ.parse(JSON.parse(readFileSync(DISHES_PATH, "utf8")));
     const mine = grid(argv.includes("--quick")).filter((_, i) => i % of === shard);
+    const cache = cacheDir();
+    mkdirSync(cache, { recursive: true });
     const res = [];
     for (const [k, c] of mine.entries()) {
-      res.push(await solveCell(c, foods, ref.dri, ref.patterns, dishes));
+      const file = join(cache, `${cellKey(c)}.json`);
+      if (existsSync(file)) { res.push(JSON.parse(readFileSync(file, "utf8")) as Awaited<ReturnType<typeof solveCell>>); continue; }
+      const r = await solveCell(c, foods, ref.dri, ref.patterns, dishes);
+      // Write then rename, so a run stopped mid-write never leaves a half-written cell behind.
+      writeFileSync(`${file}.tmp`, JSON.stringify(r));
+      renameSync(`${file}.tmp`, file);
+      res.push(r);
       if (k % 10 === 0) console.log(`[shard ${shard}] ${k + 1}/${mine.length}`);
     }
     writeFileSync(out, JSON.stringify(res));

@@ -8,6 +8,8 @@ import { clearAll, exportState, importState, loadKey, reviveSaved, saveKey, type
 import { STATE_VERSION } from "./profile";
 import { FEATURES } from "../features";
 import { EMPTY_TRIP, reviveTrip, tripActive, type ScanRecord, type Trip } from "./trip";
+import { newPantry, type CustomFood, type LogEntry, type PantryState } from "../app/asyougo";
+import { customId, revivePantry } from "./pantry";
 
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
@@ -46,6 +48,18 @@ interface State {
   seed: number | null;
   /** The shopping trip, scans and kitchen state (device-only). */
   trip: Trip;
+  /** Eat as you go (SPEC §5.19): the week's groceries since Done shopping, and what's been eaten. Device-only. */
+  pantry: PantryState | null;
+  /** Logs foods eaten (edible grams) for a day, as one meal or the whole day. */
+  logFoods: (entries: Array<{ foodId: string; grams: number }>, day: string, meal: number | null) => void;
+  removeLog: (id: string) => void;
+  /** Changes what was bought of a food (edible grams); 0 removes it. */
+  setStock: (foodId: string, grams: number) => void;
+  /** A food from outside the list, entered in full from its label: joins the pantry with `servings` bought. Returns its id. */
+  addCustomFood: (c: Omit<CustomFood, "id">, servings: number) => string;
+  /** Food eaten that isn't in the pantry and wasn't added: named, never counted. */
+  noteOffList: (name: string, day: string) => void;
+  setMealsPerDay: (n: number) => void;
   toggleChecked: (foodId: string) => void;
   /** Ends the trip: snapshots what was bought for the kitchen and applies prices typed while shopping. */
   doneShopping: () => void;
@@ -148,6 +162,12 @@ export const useKirby = create<State>((set, get) => {
     void saveKey("trip", trip);
   };
 
+  const setPantry = (pantry: PantryState | null) => {
+    set({ pantry });
+    void saveKey("pantry", pantry);
+  };
+  const logId = () => `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+
   const persist = () => {
     const { profile, userPrices, onboarded, variation, seed } = get();
     void saveKey("state", { v: STATE_VERSION, profile, userPrices, onboarded, variation, seed });
@@ -173,6 +193,40 @@ export const useKirby = create<State>((set, get) => {
     variation: null,
     seed: null,
     trip: EMPTY_TRIP,
+    pantry: null,
+    logFoods(entries, day, meal) {
+      const p = get().pantry;
+      if (!p) return;
+      const add: LogEntry[] = entries.filter((e) => e.grams > 0).map((e) => ({ id: logId(), day, meal, foodId: e.foodId, grams: Math.round(e.grams) }));
+      setPantry({ ...p, logs: [...p.logs, ...add] });
+    },
+    removeLog(id) {
+      const p = get().pantry;
+      if (p) setPantry({ ...p, logs: p.logs.filter((l) => l.id !== id) });
+    },
+    setStock(foodId, grams) {
+      const p = get().pantry;
+      if (!p) return;
+      const stock = { ...p.stock };
+      if (grams > 0) stock[foodId] = Math.round(grams);
+      else delete stock[foodId];
+      setPantry({ ...p, stock });
+    },
+    addCustomFood(c, servings) {
+      const p = get().pantry;
+      if (!p) return "";
+      const id = customId(c.name, p.custom);
+      setPantry({ ...p, custom: [...p.custom, { ...c, id }], stock: { ...p.stock, [id]: Math.round(c.servingG * servings) } });
+      return id;
+    },
+    noteOffList(name, day) {
+      const p = get().pantry;
+      if (p) setPantry({ ...p, offList: [...p.offList, { id: logId(), day, name }] });
+    },
+    setMealsPerDay(n) {
+      const p = get().pantry;
+      if (p) setPantry({ ...p, mealsPerDay: Math.max(1, Math.min(8, Math.round(n))) });
+    },
     toast: null,
     setToast(t) {
       set({ toast: t });
@@ -188,6 +242,8 @@ export const useKirby = create<State>((set, get) => {
       const got = trip.checked.length ? items.filter((i) => trip.checked.includes(i.foodId)) : items;
       const pending = trip.pendingPrices;
       setTrip({ done: true, shoppedAt: localDay(), opened: {}, pendingPrices: [], bought: got.map((i) => ({ foodId: i.foodId, ...(i.useWithinDays !== undefined ? { useWithinDays: i.useWithinDays } : {}), ...(i.freezeTip ? { freezeTip: true } : {}) })) });
+      // The week's groceries become the pantry (SPEC §5.19); meals a day carry over from the last one.
+      if (blueprint) setPantry(newPantry(got, blueprint.weeks, localDay(), get().pantry?.mealsPerDay));
       if (pending.length) get().setPrices([...userPrices, ...pending]);
     },
     newList() {
@@ -222,11 +278,11 @@ export const useKirby = create<State>((set, get) => {
     },
     async init() {
       try {
-        const [data, raw, cachedRaw, tripRaw] = await Promise.all([loadData(), loadKey<unknown>("state"), loadKey<unknown>("plan"), loadKey<unknown>("trip")]);
+        const [data, raw, cachedRaw, tripRaw, pantryRaw] = await Promise.all([loadData(), loadKey<unknown>("state"), loadKey<unknown>("plan"), loadKey<unknown>("trip"), loadKey<unknown>("pantry")]);
         const saved = reviveSaved(raw);
         // Saves from before seeded variety get a seed now, so their next re-solve varies like a fresh plan's.
         const seed = saved?.onboarded ? (saved.seed ?? newSeed()) : (saved?.seed ?? null);
-        set({ data, loadError: null, ...(saved ?? {}), seed, trip: reviveTrip(tripRaw) });
+        set({ data, loadError: null, ...(saved ?? {}), seed, trip: reviveTrip(tripRaw), pantry: revivePantry(pantryRaw) });
         if (saved?.onboarded && saved.profile) {
           // Same inputs as last time → show the saved plan instead of re-solving (solves are time-limited, so a
           // re-solve on a busy device could differ for no visible reason).
@@ -330,8 +386,9 @@ export const useKirby = create<State>((set, get) => {
     },
     importJson(text) {
       const s = importState(text);
-      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], variation: null, seed: newSeed(), trip: EMPTY_TRIP });
+      set({ ...s, blueprint: null, targets: null, tradeoffs: [], causes: {}, change: null, history: [], variation: null, seed: newSeed(), trip: EMPTY_TRIP, pantry: null });
       void saveKey("trip", EMPTY_TRIP);
+      void saveKey("pantry", null);
       persist();
       if (s.onboarded && s.profile) get().replan(false);
     },
@@ -339,7 +396,7 @@ export const useKirby = create<State>((set, get) => {
       await clearAll();
       if (debounce) clearTimeout(debounce);
       debounce = null;
-      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], variation: null, seed: null, status: "idle", trip: EMPTY_TRIP });
+      set({ profile: null, userPrices: [], onboarded: false, blueprint: null, targets: null, tradeoffs: [], tradeoffsPending: false, causes: {}, change: null, history: [], variation: null, seed: null, status: "idle", trip: EMPTY_TRIP, pantry: null });
     },
   };
 });

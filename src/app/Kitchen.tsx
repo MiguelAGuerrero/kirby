@@ -9,6 +9,7 @@ import { isoDay, shortName } from "./format";
 import { packKind } from "./pack";
 import { TabHeader } from "./Shell";
 import { useUseIn } from "./Dishes";
+import { TodaySection } from "./EatAsYouGo";
 
 type Stage = "counter" | "fridge" | "frozen";
 const STAGE_LABEL: Record<Stage, string> = { counter: "Counter", fridge: "Fridge", frozen: "Freezer" };
@@ -62,6 +63,7 @@ export function Kitchen() {
       <TabHeader title="Kitchen" />
       <div className="panel-scroll">
         <div className="kitchen">
+          <TodaySection />
           <section aria-label="Eat first" className="stack" style={{ gap: 10 }}>
             <div className="between" style={{ alignItems: "baseline", gap: 8 }}>
               <h2>Eat first</h2>

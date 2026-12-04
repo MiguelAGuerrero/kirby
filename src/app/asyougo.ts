@@ -390,6 +390,19 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
       const best = [...caps.keys()].filter((id) => !ids.includes(id) && has(id) && kindsOf(ctx.foods.get(id)!).includes(k)).sort((a, b) => score(b) - score(a) || veg(b) - veg(a) || stock(b) - stock(a))[0];
       if (best) { ids.push(best); for (const kk of kindsOf(ctx.foods.get(best)!)) covered.add(kk); }
     }
+    // Fair-share caps can leave one food per role short of the meal's size: add the next partner for whatever is
+    // furthest behind (protein first, then energy), up to 6 foods.
+    for (let round = 0; ids.length < 6 && round < 3; round++) {
+      const r = await fit(ids, size, caps, ctx.foods, fixed);
+      if (!r) break;
+      const m = totalOf(r.items, ctx.foods);
+      const k: Kind | null = m.proteinG < 0.85 * size.proteinG ? "protein" : m.kcal < 0.85 * size.kcal ? (size.carbG > size.fatG * 2 ? "starch" : "fat") : null;
+      if (!k) break;
+      const score = (id: string) => ids.reduce((s, c) => s + aff(c, id), 0);
+      const next = [...caps.keys()].filter((id) => !ids.includes(id) && has(id) && kindsOf(ctx.foods.get(id)!).includes(k)).sort((a, b) => score(b) - score(a) || (left.get(b) ?? 0) - (left.get(a) ?? 0))[0];
+      if (!next) break;
+      ids.push(next);
+    }
     sets.push({ dish: null, ids });
   }
 

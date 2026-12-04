@@ -1,0 +1,1314 @@
+# Pairing weights for "Build a meal" (SPEC §5.19): how strongly two foods go together IN THE SAME MEAL.
+# Research and method: docs/research/pairings.md. Not wired into the engine yet (src/app/asyougo.ts `buildMeal`).
+#
+# METHOD (summary)
+#   Primary evidence is what Americans actually eat together at one eating occasion: What We Eat in America /
+#   NHANES 2015-2016 and 2017-2018 individual-foods files (day 1 and day 2 recalls, adults 18+, reliable recalls
+#   only). A "meal" is one person's foods sharing an eating-occasion name and start time; only breakfast/brunch and
+#   lunch/dinner/supper occasions are used (snacks and drinks are excluded). Every NHANES food code is mapped to the
+#   Kirby categories below by its description (mixed dishes map to several: "Pasta with tomato-based sauce and meat"
+#   -> pasta, tomatoes, beef); sweets, snacks, beverages other than milk/juice, infant and baby foods are excluded.
+#   For each pair of categories, co-occurrence is scored with normalized pointwise mutual information (NPMI, -1..1;
+#   0 = eaten together exactly as often as chance, <0 = less often than chance):
+#       NPMI = ln(p(a,b) / (p(a) p(b))) / -ln p(a,b),   p(a,b) smoothed with +0.5 meal
+#       weight = clamp(NPMI / 0.30, -1, 1) * m / (m + 10),  m = max(observed, expected co-occurring meals)
+#   NPMI 0.30 is about the 95th percentile of measurable pairs; the m/(m+10) factor shrinks thinly supported pairs
+#   toward 0. A pair is only scored when at least 5 co-occurring meals are expected by chance or at least 10 are
+#   observed; otherwise it is left out (= unknown, treat as 0).
+#   Secondary evidence is dish-level co-occurrence in 56,498 published recipes (Ahn et al. 2011), scored the same way
+#   after dropping dessert and baking recipes (any with vanilla, cocoa or gelatin, or with wheat+butter+egg).
+#   It is (a) averaged with the NHANES weight for pairs with a cooking fat or onion/garlic (cooked INTO dishes, which
+#   NHANES descriptions under-report), and (b) used at half strength where NHANES cannot judge a pair.
+#   Pairs with |weight| < 0.15 and no context weight of 0.3 or more are omitted as neutral.
+#   Weights are rounded to 0.05.
+#
+# FIELDS (pairs)
+#   a, b        category names (see `categories`; a category maps onto food ids in public/data/foods.v1.json)
+#   weight      -1..1, all meals. Positive = traditionally eaten together; negative = eaten together less than chance
+#               (a clash, or two alternatives for the same role: see note)
+#   breakfast   same score computed within breakfast/brunch occasions only (present when measurable there)
+#   main        same score within lunch/dinner/supper occasions only (present when measurable there)
+#               Context weights are conditional on the meal type: "eggs+potatoes" is 0 overall, 0.9 at breakfast,
+#               -0.2 at dinner. Prefer the context weight when the meal type is known.
+#   recipe      the Ahn et al. recipe (same-dish) weight, for reference, when measurable
+#   source      nhanes-wweia | ahn2011 | nhanes-wweia+ahn2011 (averaged) | kirby-judgment
+#   n, exp      co-occurring meals (or recipes, for ahn2011) observed, and expected by chance
+#   note        optional
+#
+# Regenerate: docs/research/pairings/ (Python; needs the NHANES XPT files and the Ahn CSV named in `sources`).
+
+sources:
+  - id: nhanes-wweia
+    title: "What We Eat in America, NHANES 2015-2016 and 2017-2018: Individual Foods files, day 1 and day 2 (DR1IFF_I, DR2IFF_I, DR1IFF_J, DR2IFF_J), with food descriptions (DRXFCD_I, DRXFCD_J) and demographics (DEMO_I, DEMO_J)"
+    url: https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/DR1IFF_J.htm
+    alsoAt: [https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2015/DataFiles/DR1IFF_I.htm]
+    supports: "One record per food or beverage a participant reported for the recall day, with the USDA food code (DR1IFDCD), the eating occasion's name (DR1_030Z: 1 breakfast, 2 lunch, 3 dinner, 4 supper, 5 brunch, 6 snack, ...; Spanish names 10-19) and start time (DR1_020), and the recall status (DR1DRSTZ = 1: reliable and met the minimum criteria). Supports every nhanes-wweia weight: co-occurrence of Kirby food categories within 53256 adult meals (18374 breakfast/brunch, 34882 lunch/dinner/supper) from 18916 adult recall days."
+    verified: true
+    caveat: "Opened both cycles' DR1IFF documentation pages on 2026-12-04 and confirmed the variables and codes above; downloaded the XPT files from wwwn.cdc.gov the same day (sha256 in docs/research/pairings.md). Counts are unweighted (sample associations, not national estimates)."
+  - id: ahn2011
+    title: "Ahn Y-Y, Ahnert SE, Bagrow JP, Barabasi A-L. Flavor network and the principles of food pairing. Scientific Reports 2011;1:196. doi:10.1038/srep00196"
+    url: https://pmc.ncbi.nlm.nih.gov/articles/PMC3240947/
+    alsoAt: [https://doi.org/10.1038/srep00196]
+    supports: "56,498 recipes from allrecipes.com, epicurious.com and menupan.com, grouped into regional cuisines, published as Supplementary Dataset 2 (one recipe per line: cuisine, ingredients). Supports the recipe (same-dish) co-occurrence weights."
+    verified: true
+    caveat: "Opened the PMC full text on 2026-12-04 and confirmed authors, DOI and the 56,498-recipe, three-repository dataset. The publisher's file (PMC and static-content.springer.com) was blocked by a CAPTCHA/proxy, so srep00196-s3.csv was taken from a public mirror (github.com/lingcheng99/Flavor-Network, data/srep00196-s3.csv, sha256 34dfbe5c...0ccba1); it has the paper's header and exactly 56,498 recipes, matching the paper."
+  - id: shea2023
+    title: "Shea K, Rogers G, Barger K. Using network analysis to explore differences in dietary intakes across older adulthood. Innovation in Aging 2023;7(Suppl 1):90. doi:10.1093/geroni/igad104.0291"
+    url: https://pmc.ncbi.nlm.nih.gov/articles/PMC10737551/
+    supports: "Precedent for the method: mutual information over NHANES 2015-2016 and 2017-March 2020 intakes to infer which WWEIA food groups are co-consumed (e.g. fruit with dairy). Method support only; no weight is taken from it."
+    verified: true
+    caveat: "Opened 2026-12-04; conference abstract only, not a full paper."
+  - id: bouma2009
+    title: "Bouma G. Normalized (pointwise) mutual information in collocation extraction. Proceedings of the Biennial GSCL Conference 2009"
+    url: https://svn.spraakdata.gu.se/repos/gerlof/pub/www/Docs/npmi-pfd.pdf
+    supports: "Defines NPMI = PMI / -ln p(x,y), bounded -1 (never together) .. 0 (independent) .. 1 (always together). Method citation for the score."
+    verified: false
+    caveat: "Not opened: the host was unreachable from this environment. Title and venue seen only in a secondary listing. Open and confirm the definition before a strict build relies on it."
+  - id: kirby-judgment
+    title: "Kirby judgment (no measured source)"
+    supports: "Pairs neither dataset can measure: whey protein powder (not in the mapped NHANES groups) and liver with onions (too rare). Weights are deliberately moderate."
+    verified: false
+
+# Category -> Kirby food ids. Every id in public/data/foods.v1.json is in exactly one category.
+# `salt` (a seasoning, unmeasured) and `whey` have no measured pairs; buildMeal should not pick salt as a partner.
+categories:
+  poultry: [chicken-breast, chicken-thigh, ground-turkey-93]
+  beef: [ground-beef-90]
+  pork: [pork-loin-chops]
+  deli-meat: [ham-deli]
+  liver: [beef-liver]
+  eggs: [eggs]
+  canned-tuna: [tuna-light-canned, tuna-albacore-canned]
+  oily-fish: [salmon-canned, sardines-canned]
+  white-fish: [tilapia-frozen, cod-frozen]
+  shrimp: [shrimp-frozen]
+  milk: [milk-1pct, soy-milk-fortified]
+  yogurt: [greek-yogurt-nonfat, yogurt-plain-lowfat]
+  cheese: [cheddar, mozzarella-part-skim]
+  cottage-cheese: [cottage-cheese-1pct]
+  beans: [black-beans-dry, black-beans-canned, kidney-beans-canned, pinto-beans-dry]
+  chickpeas: [chickpeas-dry, chickpeas-canned]
+  lentils-peas: [lentils-dry, split-peas-dry]
+  soy: [tofu-firm, tempeh, edamame-frozen]
+  peanut-butter: [peanut-butter]
+  peanuts: [peanuts-dry-roasted]
+  tree-nuts: [almonds, walnuts, brazil-nuts]
+  seeds: [sunflower-seeds, pumpkin-seeds, chia-seeds, flaxseed-ground]
+  tahini: [tahini]
+  oats: [oats-rolled]
+  rice: [brown-rice, white-rice-enriched]
+  bread: [whole-wheat-bread, white-bread-enriched]
+  pasta: [whole-wheat-pasta, pasta-enriched]
+  cereal: [fortified-cereal]
+  tortillas: [corn-tortillas]
+  grain-salad-grains: [quinoa, bulgur]
+  potatoes: [potatoes]
+  sweet-potatoes: [sweet-potatoes]
+  cabbage: [cabbage]
+  carrots: [carrots]
+  aromatics: [onions, garlic]
+  broccoli: [broccoli-frozen]
+  cooking-greens: [spinach-fresh, spinach-frozen, kale, collards-frozen]
+  lettuce: [romaine]
+  bell-peppers: [bell-pepper-red, bell-pepper-green]
+  tomatoes: [tomatoes-canned, tomatoes-fresh]
+  pumpkin: [pumpkin-canned]
+  mixed-veg: [mixed-vegetables-frozen]
+  peas: [peas-frozen]
+  corn: [corn-frozen]
+  green-beans: [green-beans-frozen]
+  zucchini: [zucchini]
+  cucumber: [cucumber]
+  mushrooms: [mushrooms-white, mushrooms-white-uv, mushrooms-crimini-uv]
+  avocado: [avocado]
+  bananas: [bananas]
+  apples: [apples]
+  oranges: [oranges]
+  berries: [blueberries-frozen, strawberries-frozen]
+  raisins: [raisins]
+  grapes: [grapes]
+  peaches: [peaches-canned]
+  orange-juice: [orange-juice-fortified]
+  olive-oil: [olive-oil]
+  vegetable-oil: [canola-oil]
+  butter: [butter]
+  salt: [salt-iodized]
+  whey: [whey-protein]
+
+# Share of each category's NHANES meals that were breakfast/brunch (categories with 30+ meals). Use it to tell
+# breakfast-style foods (oats 0.89, cereal 0.86, orange juice 0.72) from savory-main ones (pasta 0.04, lettuce 0.03).
+mealStyle:
+  breakfastShare: {poultry: 0.06, beef: 0.1, pork: 0.05, deli-meat: 0.17, liver: 0.09, eggs: 0.69, canned-tuna: 0.04, oily-fish: 0.06, white-fish: 0.07, shrimp: 0.04, milk: 0.68, yogurt: 0.56, cheese: 0.19, cottage-cheese: 0.14, beans: 0.12, chickpeas: 0.1, lentils-peas: 0.06, soy: 0.03, peanut-butter: 0.5, peanuts: 0.28, tree-nuts: 0.39, seeds: 0.52, tahini: 0.13, oats: 0.89, rice: 0.06, bread: 0.34, pasta: 0.04, cereal: 0.86, tortillas: 0.19, grain-salad-grains: 0.11, potatoes: 0.12, sweet-potatoes: 0.07, cabbage: 0.04, carrots: 0.03, aromatics: 0.06, broccoli: 0.03, cooking-greens: 0.08, lettuce: 0.03, bell-peppers: 0.05, tomatoes: 0.09, pumpkin: 0.24, mixed-veg: 0.1, peas: 0.04, corn: 0.04, green-beans: 0.02, zucchini: 0.04, cucumber: 0.03, mushrooms: 0.06, avocado: 0.13, bananas: 0.67, apples: 0.31, oranges: 0.29, berries: 0.57, raisins: 0.66, grapes: 0.29, peaches: 0.34, orange-juice: 0.72, olive-oil: 0.11, vegetable-oil: 0.26, butter: 0.51}
+
+pairs:
+  # --- poultry
+  - { a: poultry, b: rice, weight: 0.85, breakfast: 0.9, main: 0.6, recipe: 0.4, source: nhanes-wweia, n: 2368, exp: 1051 }
+  - { a: poultry, b: lettuce, weight: 0.7, breakfast: 0.8, main: 0.4, recipe: 0.3, source: nhanes-wweia, n: 1731, exp: 859 }
+  - { a: poultry, b: potatoes, weight: 0.5, breakfast: 0.55, main: 0.3, recipe: -0.05, source: nhanes-wweia, n: 1639, exp: 959 }
+  - { a: poultry, b: broccoli, weight: 0.5, main: 0.3, recipe: 0.3, source: nhanes-wweia, n: 385, exp: 185 }
+  - { a: poultry, b: mixed-veg, weight: 0.5, breakfast: 0.6, main: 0.3, source: nhanes-wweia, n: 1173, exp: 646 }
+  - { a: poultry, b: corn, weight: 0.5, main: 0.3, source: nhanes-wweia, n: 342, exp: 158 }
+  - { a: poultry, b: carrots, weight: 0.45, breakfast: 0.6, main: 0.25, recipe: 0.25, source: nhanes-wweia, n: 507, exp: 261 }
+  - { a: poultry, b: green-beans, weight: 0.45, main: 0.25, source: nhanes-wweia, n: 301, exp: 141 }
+  - { a: poultry, b: pasta, weight: 0.4, breakfast: 0.8, main: 0.1, recipe: 0.2, source: nhanes-wweia, n: 1126, exp: 722 }
+  - { a: poultry, b: sweet-potatoes, weight: 0.4, main: 0.25, recipe: -0.15, source: nhanes-wweia, n: 140, exp: 68 }
+  - { a: poultry, b: cooking-greens, weight: 0.4, breakfast: 0.25, main: 0.2, recipe: -0.05, source: nhanes-wweia, n: 412, exp: 231 }
+  - { a: poultry, b: peas, weight: 0.4, main: 0.25, recipe: 0.15, source: nhanes-wweia, n: 117, exp: 54 }
+  - { a: poultry, b: cucumber, weight: 0.4, main: 0.2, recipe: -0.35, source: nhanes-wweia, n: 364, exp: 195 }
+  - { a: poultry, b: mushrooms, weight: 0.4, main: 0.25, recipe: 0.4, source: nhanes-wweia, n: 136, exp: 63 }
+  - { a: poultry, b: cabbage, weight: 0.35, main: 0.1, recipe: -0.15, source: nhanes-wweia, n: 317, exp: 188 }
+  - { a: poultry, b: bell-peppers, weight: 0.35, main: 0.2, recipe: 0.3, source: nhanes-wweia, n: 279, exp: 152 }
+  - { a: poultry, b: beans, weight: 0.25, breakfast: 0.35, main: 0.05, recipe: 0, source: nhanes-wweia, n: 765, exp: 537 }
+  - { a: poultry, b: aromatics, weight: 0.25, breakfast: 0.35, main: -0.05, recipe: 0.3, source: nhanes-wweia+ahn2011, n: 504, exp: 379 }
+  - { a: poultry, b: tomatoes, weight: 0.25, breakfast: 0.55, main: -0.1, recipe: 0.1, source: nhanes-wweia, n: 2138, exp: 1709 }
+  - { a: poultry, b: avocado, weight: 0.25, breakfast: 0.25, main: 0.1, recipe: 0.05, source: nhanes-wweia, n: 243, exp: 165 }
+  - { a: poultry, b: zucchini, weight: 0.2, main: 0.05, recipe: -0.05, source: nhanes-wweia, n: 83, exp: 52 }
+  - { a: poultry, b: shrimp, weight: 0.15, main: -0.05, recipe: -0.45, source: nhanes-wweia, n: 185, exp: 147 }
+  - { a: poultry, b: tortillas, weight: 0.15, breakfast: 0.2, main: 0, source: nhanes-wweia, n: 847, exp: 706 }
+  - { a: poultry, b: liver, weight: -0.15, main: -0.2, recipe: 0.1, source: nhanes-wweia, n: 1, exp: 6, note: "same role: alternatives, not a clash" }
+  - { a: poultry, b: cheese, weight: -0.15, breakfast: 0.2, main: -0.35, recipe: 0.15, source: nhanes-wweia, n: 1634, exp: 1885 }
+  - { a: poultry, b: lentils-peas, weight: -0.15, main: -0.3, recipe: -0.05, source: nhanes-wweia, n: 45, exp: 64 }
+  - { a: poultry, b: peanuts, weight: -0.15, main: -0.2, recipe: 0.15, source: nhanes-wweia, n: 25, exp: 41 }
+  - { a: poultry, b: seeds, weight: -0.15, main: 0, source: nhanes-wweia, n: 36, exp: 55 }
+  - { a: poultry, b: apples, weight: -0.15, breakfast: -0.15, main: -0.2, recipe: -0.2, source: nhanes-wweia, n: 137, exp: 187 }
+  - { a: poultry, b: peaches, weight: -0.15, main: -0.2, recipe: -0.25, source: nhanes-wweia, n: 24, exp: 40 }
+  - { a: poultry, b: pork, weight: -0.2, breakfast: 0.35, main: -0.45, recipe: -0.65, source: nhanes-wweia, n: 248, exp: 345, note: "same role: alternatives, not a clash" }
+  - { a: poultry, b: cottage-cheese, weight: -0.2, main: -0.3, recipe: -0.2, source: nhanes-wweia, n: 22, exp: 42 }
+  - { a: poultry, b: berries, weight: -0.2, breakfast: -0.05, main: -0.05, recipe: -0.5, source: nhanes-wweia, n: 104, exp: 163 }
+  - { a: poultry, b: raisins, weight: -0.2, breakfast: -0.1, main: 0.05, recipe: -0.2, source: nhanes-wweia, n: 31, exp: 52 }
+  - { a: poultry, b: bread, weight: -0.25, breakfast: 0.1, main: -0.3, recipe: 0.05, source: nhanes-wweia, n: 2014, exp: 2522 }
+  - { a: poultry, b: white-fish, weight: -0.3, main: -0.5, recipe: -0.4, source: nhanes-wweia, n: 39, exp: 85, note: "same role: alternatives, not a clash" }
+  - { a: poultry, b: orange-juice, weight: -0.3, breakfast: 0, main: 0.05, recipe: -0.05, source: nhanes-wweia, n: 155, exp: 275 }
+  - { a: poultry, b: oily-fish, weight: -0.4, main: -0.6, recipe: -0.85, source: nhanes-wweia, n: 28, exp: 83, note: "same role: alternatives, not a clash" }
+  - { a: poultry, b: yogurt, weight: -0.4, breakfast: -0.3, main: -0.2, recipe: 0.1, source: nhanes-wweia, n: 77, exp: 170 }
+  - { a: poultry, b: deli-meat, weight: -0.5, breakfast: -0.1, main: -0.7, recipe: -0.05, source: nhanes-wweia, n: 200, exp: 486, note: "same role: alternatives, not a clash" }
+  - { a: poultry, b: canned-tuna, weight: -0.55, main: -0.75, recipe: -0.65, source: nhanes-wweia, n: 21, exp: 94, note: "same role: alternatives, not a clash" }
+  - { a: poultry, b: beef, weight: -0.6, breakfast: 0.05, main: -0.85, recipe: -0.75, source: nhanes-wweia, n: 560, exp: 1247, note: "same role: alternatives, not a clash" }
+  - { a: poultry, b: bananas, weight: -0.6, breakfast: -0.3, main: -0.3, recipe: -0.45, source: nhanes-wweia, n: 113, exp: 365 }
+  - { a: poultry, b: eggs, weight: -0.65, breakfast: -0.1, main: -0.35, recipe: -0.2, source: nhanes-wweia, n: 371, exp: 1011 }
+  - { a: poultry, b: milk, weight: -0.65, breakfast: -0.6, main: -0.2, recipe: -0.05, source: nhanes-wweia, n: 473, exp: 1215 }
+  - { a: poultry, b: peanut-butter, weight: -0.9, breakfast: -0.4, main: -0.8, recipe: 0.05, source: nhanes-wweia, n: 16, exp: 160 }
+  - { a: poultry, b: oats, weight: -0.95, breakfast: -0.45, main: -0.35, recipe: -0.55, source: nhanes-wweia, n: 28, exp: 279 }
+  - { a: poultry, b: cereal, weight: -1, breakfast: -0.75, main: -0.9, recipe: 0.35, source: nhanes-wweia, n: 14, exp: 437 }
+  # --- beef
+  - { a: beef, b: tortillas, weight: 1, breakfast: 0.95, main: 0.85, source: nhanes-wweia, n: 1584, exp: 543 }
+  - { a: beef, b: tomatoes, weight: 0.85, breakfast: 0.95, main: 0.6, recipe: 0.7, source: nhanes-wweia, n: 2757, exp: 1315 }
+  - { a: beef, b: pasta, weight: 0.6, breakfast: 0.75, main: 0.4, recipe: 0.15, source: nhanes-wweia, n: 1129, exp: 555 }
+  - { a: beef, b: beans, weight: 0.55, breakfast: 0.9, main: 0.35, recipe: 0.4, source: nhanes-wweia, n: 850, exp: 413 }
+  - { a: beef, b: cheese, weight: 0.5, breakfast: 0.65, main: 0.35, recipe: 0.1, source: nhanes-wweia, n: 2356, exp: 1451 }
+  - { a: beef, b: potatoes, weight: 0.5, breakfast: 0.65, main: 0.35, recipe: 0.25, source: nhanes-wweia, n: 1318, exp: 738 }
+  - { a: beef, b: aromatics, weight: 0.5, breakfast: 0.5, main: 0.25, recipe: 0.55, source: nhanes-wweia+ahn2011, n: 558, exp: 292 }
+  - { a: beef, b: mixed-veg, weight: 0.5, breakfast: 0.9, main: 0.3, source: nhanes-wweia, n: 934, exp: 497 }
+  - { a: beef, b: rice, weight: 0.4, breakfast: 0.7, main: 0.15, recipe: 0.2, source: nhanes-wweia, n: 1274, exp: 809 }
+  - { a: beef, b: bell-peppers, weight: 0.4, breakfast: 0.5, main: 0.25, recipe: 0.25, source: nhanes-wweia, n: 231, exp: 117 }
+  - { a: beef, b: corn, weight: 0.35, main: 0.15, source: nhanes-wweia, n: 215, exp: 121 }
+  - { a: beef, b: avocado, weight: 0.3, breakfast: 0.35, main: 0.15, recipe: -0.25, source: nhanes-wweia, n: 213, exp: 127 }
+  - { a: beef, b: lettuce, weight: 0.25, breakfast: 0.4, main: 0, recipe: 0.1, source: nhanes-wweia, n: 901, exp: 661 }
+  - { a: beef, b: green-beans, weight: 0.25, main: 0.1, source: nhanes-wweia, n: 173, exp: 109 }
+  - { a: beef, b: zucchini, weight: 0.25, main: 0.15, recipe: -0.3, source: nhanes-wweia, n: 71, exp: 40 }
+  - { a: beef, b: mushrooms, weight: 0.25, main: 0.15, recipe: 0.45, source: nhanes-wweia, n: 86, exp: 49 }
+  - { a: beef, b: shrimp, weight: 0.15, main: 0, recipe: -0.35, source: nhanes-wweia, n: 147, exp: 113 }
+  - { a: beef, b: cabbage, weight: 0.15, main: 0, recipe: 0.3, source: nhanes-wweia, n: 194, exp: 144 }
+  - { a: beef, b: carrots, weight: 0.15, main: -0.05, recipe: 0.4, source: nhanes-wweia, n: 254, exp: 201 }
+  - { a: beef, b: broccoli, weight: 0.15, main: 0, recipe: -0.4, source: nhanes-wweia, n: 189, exp: 142 }
+  - { a: beef, b: cucumber, weight: 0.15, main: 0, recipe: -0.2, source: nhanes-wweia, n: 198, exp: 150 }
+  - { a: beef, b: vegetable-oil, weight: 0.05, breakfast: 0.6, main: -0.05, recipe: 0, source: nhanes-wweia+ahn2011, n: 547, exp: 467 }
+  - { a: beef, b: peanuts, weight: -0.15, main: -0.15, recipe: -0.15, source: nhanes-wweia, n: 19, exp: 31 }
+  - { a: beef, b: bread, weight: -0.15, breakfast: -0.05, main: -0.15, recipe: 0.3, source: nhanes-wweia, n: 1700, exp: 1941 }
+  - { a: beef, b: oranges, weight: -0.15, breakfast: -0.1, main: -0.15, recipe: -0.4, source: nhanes-wweia, n: 66, exp: 89 }
+  - { a: beef, b: white-fish, weight: -0.2, main: -0.35, recipe: -0.2, source: nhanes-wweia, n: 40, exp: 65, note: "same role: alternatives, not a clash" }
+  - { a: beef, b: butter, weight: -0.2, breakfast: -0.1, main: 0.1, recipe: -0.35, source: nhanes-wweia+ahn2011, n: 338, exp: 371 }
+  - { a: beef, b: eggs, weight: -0.25, breakfast: 0.5, main: -0.2, recipe: -0.1, source: nhanes-wweia, n: 555, exp: 778 }
+  - { a: beef, b: orange-juice, weight: -0.25, breakfast: 0.1, main: -0.05, recipe: -0.55, source: nhanes-wweia, n: 126, exp: 212 }
+  - { a: beef, b: pork, weight: -0.3, main: -0.5, recipe: 0.15, source: nhanes-wweia, n: 153, exp: 266, note: "same role: alternatives, not a clash" }
+  - { a: beef, b: oily-fish, weight: -0.35, main: -0.5, recipe: -0.85, source: nhanes-wweia, n: 23, exp: 64, note: "same role: alternatives, not a clash" }
+  - { a: beef, b: seeds, weight: -0.35, breakfast: -0.15, main: -0.25, source: nhanes-wweia, n: 14, exp: 42 }
+  - { a: beef, b: apples, weight: -0.35, breakfast: -0.15, main: -0.4, recipe: -0.45, source: nhanes-wweia, n: 68, exp: 144 }
+  - { a: beef, b: berries, weight: -0.35, breakfast: -0.2, main: -0.2, recipe: -0.9, source: nhanes-wweia, n: 59, exp: 125 }
+  - { a: beef, b: raisins, weight: -0.35, breakfast: -0.25, main: -0.1, recipe: -0.3, source: nhanes-wweia, n: 13, exp: 40 }
+  - { a: beef, b: canned-tuna, weight: -0.45, main: -0.6, recipe: -0.5, source: nhanes-wweia, n: 21, exp: 72, note: "same role: alternatives, not a clash" }
+  - { a: beef, b: lentils-peas, weight: -0.45, main: -0.6, recipe: -0.05, source: nhanes-wweia, n: 12, exp: 50 }
+  - { a: beef, b: tree-nuts, weight: -0.45, breakfast: -0.35, main: -0.4, recipe: -0.8, source: nhanes-wweia, n: 28, exp: 92 }
+  - { a: beef, b: milk, weight: -0.55, breakfast: -0.5, main: -0.15, recipe: -0.25, source: nhanes-wweia, n: 417, exp: 935 }
+  - { a: beef, b: yogurt, weight: -0.55, breakfast: -0.35, main: -0.4, recipe: -0.4, source: nhanes-wweia, n: 36, exp: 131 }
+  - { a: beef, b: bananas, weight: -0.55, breakfast: -0.45, main: -0.25, recipe: -0.5, source: nhanes-wweia, n: 92, exp: 281 }
+  - { a: beef, b: deli-meat, weight: -0.65, breakfast: -0.15, main: -0.85, recipe: -0.4, source: nhanes-wweia, n: 105, exp: 374, note: "same role: alternatives, not a clash" }
+  - { a: beef, b: peanut-butter, weight: -0.95, breakfast: -0.65, main: -0.85, recipe: -0.3, source: nhanes-wweia, n: 7, exp: 123 }
+  - { a: beef, b: oats, weight: -0.95, breakfast: -0.55, main: -0.45, recipe: -0.15, source: nhanes-wweia, n: 21, exp: 215 }
+  - { a: beef, b: cereal, weight: -0.95, breakfast: -0.9, main: -0.85, recipe: -0.2, source: nhanes-wweia, n: 10, exp: 337 }
+  # --- pork
+  - { a: pork, b: rice, weight: 0.95, breakfast: 0.75, main: 0.75, recipe: 0.15, source: nhanes-wweia, n: 764, exp: 224 }
+  - { a: pork, b: cabbage, weight: 0.65, main: 0.5, recipe: 0.5, source: nhanes-wweia, n: 142, exp: 40 }
+  - { a: pork, b: green-beans, weight: 0.65, main: 0.5, source: nhanes-wweia, n: 114, exp: 30 }
+  - { a: pork, b: deli-meat, weight: 0.5, main: 0.4, recipe: -0.15, source: nhanes-wweia, n: 247, exp: 104 }
+  - { a: pork, b: shrimp, weight: 0.5, main: 0.35, recipe: 0, source: nhanes-wweia, n: 90, exp: 31 }
+  - { a: pork, b: sweet-potatoes, weight: 0.5, main: 0.4, recipe: -0.2, source: nhanes-wweia, n: 49, exp: 14 }
+  - { a: pork, b: mixed-veg, weight: 0.5, breakfast: 0.6, main: 0.3, source: nhanes-wweia, n: 303, exp: 137 }
+  - { a: pork, b: corn, weight: 0.5, main: 0.35, source: nhanes-wweia, n: 98, exp: 34 }
+  - { a: pork, b: soy, weight: 0.45, main: 0.35, recipe: 0.35, source: nhanes-wweia, n: 26, exp: 6 }
+  - { a: pork, b: potatoes, weight: 0.4, main: 0.2, recipe: -0.2, source: nhanes-wweia, n: 363, exp: 204 }
+  - { a: pork, b: broccoli, weight: 0.4, main: 0.25, recipe: -0.35, source: nhanes-wweia, n: 92, exp: 39 }
+  - { a: pork, b: peas, weight: 0.4, main: 0.25, recipe: -0.05, source: nhanes-wweia, n: 34, exp: 11 }
+  - { a: pork, b: pasta, weight: 0.35, main: 0.15, recipe: -0.5, source: nhanes-wweia, n: 274, exp: 154 }
+  - { a: pork, b: cooking-greens, weight: 0.35, main: 0.25, source: nhanes-wweia, n: 105, exp: 49 }
+  - { a: pork, b: mushrooms, weight: 0.3, main: 0.2, recipe: 0.2, source: nhanes-wweia, n: 33, exp: 14 }
+  - { a: pork, b: beans, weight: 0.25, main: 0.1, recipe: 0.1, source: nhanes-wweia, n: 184, exp: 114 }
+  - { a: pork, b: carrots, weight: 0.25, main: 0.1, recipe: 0.05, source: nhanes-wweia, n: 97, exp: 56 }
+  - { a: pork, b: aromatics, weight: 0.25, main: 0, recipe: 0.3, source: nhanes-wweia+ahn2011, n: 114, exp: 81 }
+  - { a: pork, b: vegetable-oil, weight: 0.25, breakfast: 0.2, main: 0.3, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 233, exp: 129 }
+  - { a: pork, b: zucchini, weight: 0.15, main: 0.05, recipe: -0.35, source: nhanes-wweia, n: 19, exp: 11 }
+  - { a: pork, b: lettuce, weight: -0.05, main: -0.3, recipe: -0.35, source: nhanes-wweia, n: 159, exp: 183 }
+  - { a: pork, b: tomatoes, weight: -0.1, breakfast: 0.25, main: -0.3, recipe: 0.15, source: nhanes-wweia, n: 320, exp: 364 }
+  - { a: pork, b: canned-tuna, weight: -0.15, main: -0.3, recipe: -0.7, source: nhanes-wweia, n: 10, exp: 20, note: "same role: alternatives, not a clash" }
+  - { a: pork, b: oily-fish, weight: -0.15, main: -0.25, recipe: -0.75, source: nhanes-wweia, n: 10, exp: 18, note: "same role: alternatives, not a clash" }
+  - { a: pork, b: butter, weight: -0.15, breakfast: 0.15, main: 0.15, recipe: -0.3, source: nhanes-wweia+ahn2011, n: 111, exp: 103 }
+  - { a: pork, b: tortillas, weight: -0.2, main: -0.35, source: nhanes-wweia, n: 102, exp: 150 }
+  - { a: pork, b: avocado, weight: -0.2, main: -0.3, recipe: -0.25, source: nhanes-wweia, n: 19, exp: 35 }
+  - { a: pork, b: tree-nuts, weight: -0.25, main: -0.25, recipe: -0.55, source: nhanes-wweia, n: 9, exp: 25 }
+  - { a: pork, b: eggs, weight: -0.3, breakfast: 0, main: 0.05, recipe: -0.3, source: nhanes-wweia, n: 122, exp: 215 }
+  - { a: pork, b: bread, weight: -0.3, breakfast: 0, main: -0.35, recipe: -0.05, source: nhanes-wweia, n: 340, exp: 537 }
+  - { a: pork, b: seeds, weight: -0.35, main: -0.25, source: nhanes-wweia, n: 1, exp: 12 }
+  - { a: pork, b: berries, weight: -0.35, main: -0.2, recipe: -0.4, source: nhanes-wweia, n: 11, exp: 35 }
+  - { a: pork, b: orange-juice, weight: -0.35, breakfast: -0.1, main: -0.05, recipe: 0.1, source: nhanes-wweia, n: 23, exp: 59 }
+  - { a: pork, b: cheese, weight: -0.4, breakfast: -0.05, main: -0.55, recipe: -0.55, source: nhanes-wweia, n: 207, exp: 401 }
+  - { a: pork, b: bananas, weight: -0.4, breakfast: -0.1, main: -0.1, recipe: -0.3, source: nhanes-wweia, n: 29, exp: 78 }
+  - { a: pork, b: milk, weight: -0.45, breakfast: -0.6, main: -0.1, recipe: -0.4, source: nhanes-wweia, n: 106, exp: 259 }
+  - { a: pork, b: yogurt, weight: -0.5, main: -0.45, recipe: -0.5, source: nhanes-wweia, n: 6, exp: 36 }
+  - { a: pork, b: oats, weight: -0.65, breakfast: -0.1, main: -0.15, recipe: -0.35, source: nhanes-wweia, n: 7, exp: 59 }
+  - { a: pork, b: peanut-butter, weight: -0.75, main: -0.65, recipe: 0.05, source: nhanes-wweia, n: 1, exp: 34 }
+  - { a: pork, b: cereal, weight: -0.9, breakfast: -0.35, main: -0.55, recipe: -0.1, source: nhanes-wweia, n: 2, exp: 93 }
+  # --- deli-meat
+  - { a: deli-meat, b: bread, weight: 1, breakfast: 0.9, main: 1, recipe: 0.45, source: nhanes-wweia, n: 2151, exp: 757 }
+  - { a: deli-meat, b: cheese, weight: 0.95, breakfast: 0.95, main: 0.8, recipe: 0.65, source: nhanes-wweia, n: 1529, exp: 566 }
+  - { a: deli-meat, b: lettuce, weight: 0.8, breakfast: 0.85, main: 0.65, recipe: 0, source: nhanes-wweia, n: 725, exp: 258 }
+  - { a: deli-meat, b: bell-peppers, weight: 0.35, main: 0.2, recipe: 0.1, source: nhanes-wweia, n: 93, exp: 46 }
+  - { a: deli-meat, b: tomatoes, weight: 0.3, breakfast: 0.6, main: 0.1, recipe: -0.15, source: nhanes-wweia, n: 734, exp: 513 }
+  - { a: deli-meat, b: cooking-greens, weight: 0.25, main: 0.15, source: nhanes-wweia, n: 111, exp: 69 }
+  - { a: deli-meat, b: grapes, weight: 0.25, main: 0.25, recipe: 0, source: nhanes-wweia, n: 53, exp: 29 }
+  - { a: deli-meat, b: cottage-cheese, weight: 0.2, main: 0.15, recipe: -0.05, source: nhanes-wweia, n: 23, exp: 13 }
+  - { a: deli-meat, b: carrots, weight: 0.15, main: 0.05, recipe: 0.05, source: nhanes-wweia, n: 108, exp: 78 }
+  - { a: deli-meat, b: aromatics, weight: 0.15, breakfast: 0.35, main: 0.15, recipe: 0, source: nhanes-wweia+ahn2011, n: 185, exp: 114 }
+  - { a: deli-meat, b: avocado, weight: 0.15, main: 0.05, recipe: -0.3, source: nhanes-wweia, n: 69, exp: 49 }
+  - { a: deli-meat, b: apples, weight: 0.15, breakfast: 0, main: 0.15, recipe: -0.25, source: nhanes-wweia, n: 78, exp: 56 }
+  - { a: deli-meat, b: eggs, weight: 0, breakfast: 0.45, main: -0.05, recipe: 0.25, source: nhanes-wweia, n: 304, exp: 304 }
+  - { a: deli-meat, b: chickpeas, weight: -0.15, main: -0.2, recipe: -0.2, source: nhanes-wweia, n: 5, exp: 11 }
+  - { a: deli-meat, b: tree-nuts, weight: -0.15, breakfast: -0.1, main: -0.1, recipe: -0.3, source: nhanes-wweia, n: 23, exp: 36 }
+  - { a: deli-meat, b: grain-salad-grains, weight: -0.15, main: -0.2, recipe: -0.1, source: nhanes-wweia, n: 3, exp: 9 }
+  - { a: deli-meat, b: potatoes, weight: -0.15, breakfast: 0.35, main: -0.3, recipe: 0.25, source: nhanes-wweia, n: 231, exp: 288 }
+  - { a: deli-meat, b: corn, weight: -0.15, main: -0.25, source: nhanes-wweia, n: 29, exp: 47 }
+  - { a: deli-meat, b: raisins, weight: -0.15, main: 0, recipe: -0.35, source: nhanes-wweia, n: 8, exp: 16 }
+  - { a: deli-meat, b: orange-juice, weight: -0.15, breakfast: 0.05, main: 0, recipe: -0.05, source: nhanes-wweia, n: 61, exp: 83 }
+  - { a: deli-meat, b: yogurt, weight: -0.2, breakfast: -0.2, main: -0.05, recipe: -0.35, source: nhanes-wweia, n: 29, exp: 51 }
+  - { a: deli-meat, b: pasta, weight: -0.2, main: -0.4, recipe: 0.2, source: nhanes-wweia, n: 145, exp: 217 }
+  - { a: deli-meat, b: berries, weight: -0.2, breakfast: -0.3, main: 0, recipe: -0.4, source: nhanes-wweia, n: 28, exp: 49 }
+  - { a: deli-meat, b: vegetable-oil, weight: -0.2, breakfast: 0.2, main: -0.45, recipe: -0.15, source: nhanes-wweia+ahn2011, n: 102, exp: 182 }
+  - { a: deli-meat, b: white-fish, weight: -0.25, main: -0.35, recipe: -0.35, source: nhanes-wweia, n: 10, exp: 26, note: "same role: alternatives, not a clash" }
+  - { a: deli-meat, b: beans, weight: -0.25, breakfast: -0.1, main: -0.35, recipe: 0, source: nhanes-wweia, n: 97, exp: 161 }
+  - { a: deli-meat, b: seeds, weight: -0.25, main: -0.1, source: nhanes-wweia, n: 5, exp: 16 }
+  - { a: deli-meat, b: zucchini, weight: -0.25, main: -0.3, recipe: -0.25, source: nhanes-wweia, n: 5, exp: 16 }
+  - { a: deli-meat, b: bananas, weight: -0.25, breakfast: -0.3, main: 0.05, recipe: -0.2, source: nhanes-wweia, n: 64, exp: 110 }
+  - { a: deli-meat, b: shrimp, weight: -0.3, main: -0.45, recipe: -0.05, source: nhanes-wweia, n: 18, exp: 44, note: "same role: alternatives, not a clash" }
+  - { a: deli-meat, b: peanut-butter, weight: -0.4, breakfast: -0.1, main: -0.4, recipe: -0.05, source: nhanes-wweia, n: 14, exp: 48 }
+  - { a: deli-meat, b: mixed-veg, weight: -0.4, breakfast: -0.05, main: -0.55, source: nhanes-wweia, n: 83, exp: 194 }
+  - { a: deli-meat, b: oily-fish, weight: -0.45, main: -0.55, recipe: -0.6, source: nhanes-wweia, n: 4, exp: 25, note: "same role: alternatives, not a clash" }
+  - { a: deli-meat, b: milk, weight: -0.45, breakfast: -0.4, main: -0.15, recipe: 0.25, source: nhanes-wweia, n: 165, exp: 365 }
+  - { a: deli-meat, b: rice, weight: -0.45, breakfast: -0.05, main: -0.6, recipe: 0.05, source: nhanes-wweia, n: 139, exp: 316 }
+  - { a: deli-meat, b: canned-tuna, weight: -0.5, main: -0.6, recipe: -0.3, source: nhanes-wweia, n: 4, exp: 28, note: "same role: alternatives, not a clash" }
+  - { a: deli-meat, b: tortillas, weight: -0.55, breakfast: -0.15, main: -0.65, source: nhanes-wweia, n: 70, exp: 212 }
+  - { a: deli-meat, b: oats, weight: -0.6, breakfast: -0.55, main: -0.05, recipe: -0.3, source: nhanes-wweia, n: 15, exp: 84 }
+  - { a: deli-meat, b: cereal, weight: -0.9, breakfast: -0.75, main: -0.45, recipe: 0.05, source: nhanes-wweia, n: 10, exp: 131 }
+  # --- liver
+  - { a: liver, b: bread, weight: -0.15, main: -0.15, recipe: 0.25, source: nhanes-wweia, n: 3, exp: 9 }
+  - { a: liver, b: potatoes, weight: -0.15, source: ahn2011, n: 1, exp: 8 }
+  # --- eggs
+  - { a: eggs, b: vegetable-oil, weight: 1, breakfast: 1, main: 0.7, recipe: 1, source: nhanes-wweia+ahn2011, n: 1165, exp: 379 }
+  - { a: eggs, b: orange-juice, weight: 0.7, breakfast: 0.5, main: 0.4, recipe: -0.25, source: nhanes-wweia, n: 485, exp: 172 }
+  - { a: eggs, b: bread, weight: 0.5, breakfast: 0.9, main: 0.15, recipe: 0.75, source: nhanes-wweia, n: 2533, exp: 1575 }
+  - { a: eggs, b: tortillas, weight: 0.45, breakfast: 0.9, main: 0.45, source: nhanes-wweia, n: 788, exp: 441 }
+  - { a: eggs, b: cheese, weight: 0.4, breakfast: 1, main: 0.15, recipe: 0.35, source: nhanes-wweia, n: 1800, exp: 1177 }
+  - { a: eggs, b: butter, weight: 0.2, breakfast: 0.85, main: 0.35, recipe: -0.45, source: nhanes-wweia+ahn2011, n: 860, exp: 301 }
+  - { a: eggs, b: pumpkin, weight: 0.15, source: ahn2011, n: 146, exp: 91 }
+  - { a: eggs, b: canned-tuna, weight: 0.05, breakfast: 0.05, main: 0.35, recipe: 0.45, source: nhanes-wweia, n: 67, exp: 59 }
+  - { a: eggs, b: milk, weight: 0.05, breakfast: -0.45, main: 0.05, recipe: 0.75, source: nhanes-wweia, n: 792, exp: 759 }
+  - { a: eggs, b: beans, weight: 0.05, breakfast: 0.5, main: 0.25, recipe: -0.6, source: nhanes-wweia, n: 371, exp: 335 }
+  - { a: eggs, b: oats, weight: 0, breakfast: -0.45, main: 0.05, recipe: 0.3, source: nhanes-wweia, n: 167, exp: 174 }
+  - { a: eggs, b: potatoes, weight: 0, breakfast: 0.9, main: -0.2, recipe: -0.1, source: nhanes-wweia, n: 612, exp: 598 }
+  - { a: eggs, b: mixed-veg, weight: -0.05, breakfast: 0.6, main: -0.05, source: nhanes-wweia, n: 360, exp: 403 }
+  - { a: eggs, b: raisins, weight: -0.05, breakfast: -0.35, main: 0.15, recipe: 0.3, source: nhanes-wweia, n: 26, exp: 32 }
+  - { a: eggs, b: tomatoes, weight: -0.1, breakfast: 0.75, main: 0.05, recipe: -0.3, source: nhanes-wweia, n: 947, exp: 1067 }
+  - { a: eggs, b: tree-nuts, weight: -0.15, breakfast: -0.2, main: -0.1, recipe: 0.35, source: nhanes-wweia, n: 52, exp: 75 }
+  - { a: eggs, b: cucumber, weight: -0.15, breakfast: 0, main: 0.15, recipe: 0.35, source: nhanes-wweia, n: 84, exp: 122 }
+  - { a: eggs, b: yogurt, weight: -0.2, breakfast: -0.4, main: -0.15, recipe: 0.05, source: nhanes-wweia, n: 65, exp: 106 }
+  - { a: eggs, b: sweet-potatoes, weight: -0.2, breakfast: 0, main: -0.05, recipe: -0.05, source: nhanes-wweia, n: 22, exp: 42 }
+  - { a: eggs, b: bananas, weight: -0.2, breakfast: -0.55, main: -0.1, recipe: 0, source: nhanes-wweia, n: 162, exp: 228 }
+  - { a: eggs, b: shrimp, weight: -0.25, breakfast: -0.05, main: 0.05, recipe: -0.05, source: nhanes-wweia, n: 49, exp: 92 }
+  - { a: eggs, b: tahini, weight: -0.25, main: -0.25, source: nhanes-wweia, n: 4, exp: 14 }
+  - { a: eggs, b: cabbage, weight: -0.25, breakfast: -0.05, main: 0.05, recipe: -0.05, source: nhanes-wweia, n: 66, exp: 117 }
+  - { a: eggs, b: carrots, weight: -0.25, breakfast: -0.1, main: 0.1, recipe: -0.15, source: nhanes-wweia, n: 96, exp: 163 }
+  - { a: eggs, b: aromatics, weight: -0.25, breakfast: 0.3, main: 0.05, recipe: -0.3, source: nhanes-wweia+ahn2011, n: 161, exp: 237 }
+  - { a: eggs, b: zucchini, weight: -0.25, main: -0.15, recipe: -0.1, source: nhanes-wweia, n: 13, exp: 33 }
+  - { a: eggs, b: oily-fish, weight: -0.3, breakfast: 0.05, main: -0.1, recipe: 0.05, source: nhanes-wweia, n: 23, exp: 52 }
+  - { a: eggs, b: white-fish, weight: -0.3, breakfast: -0.1, main: -0.1, recipe: -0.05, source: nhanes-wweia, n: 21, exp: 53 }
+  - { a: eggs, b: chickpeas, weight: -0.3, main: -0.2, recipe: -0.4, source: nhanes-wweia, n: 7, exp: 23 }
+  - { a: eggs, b: peanut-butter, weight: -0.3, breakfast: -0.45, main: -0.25, recipe: -0.05, source: nhanes-wweia, n: 49, exp: 100 }
+  - { a: eggs, b: broccoli, weight: -0.3, breakfast: 0, main: -0.05, recipe: 0.05, source: nhanes-wweia, n: 56, exp: 115 }
+  - { a: eggs, b: bell-peppers, weight: -0.3, breakfast: 0.1, main: -0.1, recipe: -0.2, source: nhanes-wweia, n: 45, exp: 95 }
+  - { a: eggs, b: peas, weight: -0.3, main: -0.1, recipe: -0.05, source: nhanes-wweia, n: 12, exp: 34 }
+  - { a: eggs, b: olive-oil, weight: -0.3, breakfast: 0.25, main: -0.15, recipe: -0.5, source: nhanes-wweia+ahn2011, n: 17, exp: 24 }
+  - { a: eggs, b: lettuce, weight: -0.4, breakfast: -0.25, main: 0.05, recipe: 0.3, source: nhanes-wweia, n: 276, exp: 536 }
+  - { a: eggs, b: corn, weight: -0.4, breakfast: 0.05, main: -0.2, source: nhanes-wweia, n: 36, exp: 99 }
+  - { a: eggs, b: lentils-peas, weight: -0.45, main: -0.2, recipe: -0.4, source: nhanes-wweia, n: 8, exp: 40 }
+  - { a: eggs, b: rice, weight: -0.45, breakfast: 0.05, main: -0.15, recipe: -0.25, source: nhanes-wweia, n: 322, exp: 656 }
+  - { a: eggs, b: green-beans, weight: -0.45, main: -0.15, source: nhanes-wweia, n: 29, exp: 88 }
+  - { a: eggs, b: pasta, weight: -0.5, breakfast: -0.4, main: -0.1, recipe: -0.25, source: nhanes-wweia, n: 183, exp: 450 }
+  - { a: eggs, b: cereal, weight: -0.7, breakfast: -1, main: -0.35, recipe: 0.4, source: nhanes-wweia, n: 59, exp: 273 }
+  # --- canned-tuna
+  - { a: canned-tuna, b: oily-fish, weight: 0.6, main: 0.5, recipe: 0, source: nhanes-wweia, n: 29, exp: 5 }
+  - { a: canned-tuna, b: bread, weight: 0.5, breakfast: 0.25, main: 0.55, recipe: 0.3, source: nhanes-wweia, n: 323, exp: 146 }
+  - { a: canned-tuna, b: lettuce, weight: 0.4, main: 0.2, recipe: 0.5, source: nhanes-wweia, n: 108, exp: 50 }
+  - { a: canned-tuna, b: cooking-greens, weight: 0.3, main: 0.2, source: nhanes-wweia, n: 32, exp: 13 }
+  - { a: canned-tuna, b: bell-peppers, weight: 0.3, main: 0.2, recipe: 0, source: nhanes-wweia, n: 24, exp: 9 }
+  - { a: canned-tuna, b: cucumber, weight: 0.25, main: 0.1, recipe: 0.55, source: nhanes-wweia, n: 24, exp: 11 }
+  - { a: canned-tuna, b: white-fish, weight: 0.2, source: ahn2011, n: 54, exp: 22 }
+  - { a: canned-tuna, b: rice, weight: 0.2, main: 0.05, recipe: 0.1, source: nhanes-wweia, n: 90, exp: 61 }
+  - { a: canned-tuna, b: aromatics, weight: 0.2, main: 0.25, recipe: 0, source: nhanes-wweia+ahn2011, n: 58, exp: 22 }
+  - { a: canned-tuna, b: tomatoes, weight: 0.2, main: 0.05, recipe: -0.05, source: nhanes-wweia, n: 148, exp: 99 }
+  - { a: canned-tuna, b: peas, weight: 0.2, source: ahn2011, n: 35, exp: 11 }
+  - { a: canned-tuna, b: avocado, weight: 0.2, main: 0.15, recipe: 0.15, source: nhanes-wweia, n: 19, exp: 10 }
+  - { a: canned-tuna, b: apples, weight: 0.2, main: 0.2, recipe: 0, source: nhanes-wweia, n: 21, exp: 11 }
+  - { a: canned-tuna, b: shrimp, weight: 0.15, main: 0.05, recipe: 0, source: nhanes-wweia, n: 14, exp: 9 }
+  - { a: canned-tuna, b: vegetable-oil, weight: 0.05, main: -0.35, recipe: 0.35, source: nhanes-wweia+ahn2011, n: 14, exp: 35 }
+  - { a: canned-tuna, b: mixed-veg, weight: -0.15, main: -0.3, source: nhanes-wweia, n: 22, exp: 37 }
+  - { a: canned-tuna, b: berries, weight: -0.15, main: -0.05, recipe: -0.3, source: nhanes-wweia, n: 3, exp: 9 }
+  - { a: canned-tuna, b: yogurt, weight: -0.25, main: -0.15, recipe: 0.05, source: nhanes-wweia, n: 2, exp: 10 }
+  - { a: canned-tuna, b: milk, weight: -0.3, breakfast: -0.1, main: -0.05, recipe: 0, source: nhanes-wweia, n: 31, exp: 71 }
+  - { a: canned-tuna, b: beans, weight: -0.3, main: -0.45, recipe: -0.1, source: nhanes-wweia, n: 10, exp: 31 }
+  - { a: canned-tuna, b: peanut-butter, weight: -0.3, main: -0.2, source: nhanes-wweia, n: 1, exp: 9 }
+  - { a: canned-tuna, b: oats, weight: -0.3, source: nhanes-wweia, n: 4, exp: 16 }
+  - { a: canned-tuna, b: potatoes, weight: -0.35, main: -0.5, recipe: -0.15, source: nhanes-wweia, n: 19, exp: 56 }
+  - { a: canned-tuna, b: butter, weight: -0.35, main: -0.15, recipe: -0.4, source: nhanes-wweia+ahn2011, n: 10, exp: 28 }
+  - { a: canned-tuna, b: tortillas, weight: -0.4, main: -0.5, source: nhanes-wweia, n: 11, exp: 41 }
+  - { a: canned-tuna, b: cereal, weight: -0.7, main: -0.25, source: nhanes-wweia, n: 0, exp: 25 }
+  # --- oily-fish
+  - { a: oily-fish, b: cooking-greens, weight: 0.7, main: 0.6, source: nhanes-wweia, n: 62, exp: 12 }
+  - { a: oily-fish, b: rice, weight: 0.65, main: 0.5, recipe: 0, source: nhanes-wweia, n: 170, exp: 54 }
+  - { a: oily-fish, b: broccoli, weight: 0.55, main: 0.45, recipe: -0.1, source: nhanes-wweia, n: 42, exp: 10 }
+  - { a: oily-fish, b: carrots, weight: 0.5, main: 0.35, recipe: -0.2, source: nhanes-wweia, n: 46, exp: 13 }
+  - { a: oily-fish, b: zucchini, weight: 0.5, main: 0.45, recipe: -0.25, source: nhanes-wweia, n: 18, exp: 3 }
+  - { a: oily-fish, b: vegetable-oil, weight: 0.5, main: 0.95, recipe: 0, source: nhanes-wweia+ahn2011, n: 194, exp: 31 }
+  - { a: oily-fish, b: shrimp, weight: 0.45, main: 0.35, recipe: -0.05, source: nhanes-wweia, n: 29, exp: 8 }
+  - { a: oily-fish, b: cucumber, weight: 0.45, main: 0.35, recipe: 0.15, source: nhanes-wweia, n: 36, exp: 10 }
+  - { a: oily-fish, b: sweet-potatoes, weight: 0.4, main: 0.35, recipe: -0.15, source: nhanes-wweia, n: 17, exp: 3 }
+  - { a: oily-fish, b: lettuce, weight: 0.35, main: 0.2, recipe: 0.15, source: nhanes-wweia, n: 89, exp: 44 }
+  - { a: oily-fish, b: green-beans, weight: 0.35, main: 0.25, source: nhanes-wweia, n: 22, exp: 7 }
+  - { a: oily-fish, b: avocado, weight: 0.25, main: 0.2, recipe: 0.1, source: nhanes-wweia, n: 19, exp: 8 }
+  - { a: oily-fish, b: cabbage, weight: 0.2, main: 0.1, recipe: -0.2, source: nhanes-wweia, n: 19, exp: 10 }
+  - { a: oily-fish, b: grapes, weight: 0.2, main: 0.15, source: nhanes-wweia, n: 12, exp: 5 }
+  - { a: oily-fish, b: butter, weight: 0.2, main: 0.45, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 52, exp: 25 }
+  - { a: oily-fish, b: tree-nuts, weight: 0.15, main: 0.15, recipe: -0.3, source: nhanes-wweia, n: 11, exp: 6 }
+  - { a: oily-fish, b: potatoes, weight: 0.15, main: 0, recipe: -0.05, source: nhanes-wweia, n: 68, exp: 49 }
+  - { a: oily-fish, b: corn, weight: 0.15, main: 0.05, source: nhanes-wweia, n: 14, exp: 8 }
+  - { a: oily-fish, b: yogurt, weight: -0.15, main: -0.05, recipe: 0.15, source: nhanes-wweia, n: 3, exp: 9 }
+  - { a: oily-fish, b: raisins, weight: -0.15, source: ahn2011, n: 3, exp: 13 }
+  - { a: oily-fish, b: orange-juice, weight: -0.2, main: -0.05, recipe: 0.2, source: nhanes-wweia, n: 5, exp: 14 }
+  - { a: oily-fish, b: cheese, weight: -0.35, main: -0.5, recipe: -0.35, source: nhanes-wweia, n: 41, exp: 97 }
+  - { a: oily-fish, b: peanut-butter, weight: -0.35, main: -0.25, source: nhanes-wweia, n: 0, exp: 8 }
+  - { a: oily-fish, b: oats, weight: -0.35, recipe: -0.15, source: nhanes-wweia, n: 2, exp: 14 }
+  - { a: oily-fish, b: milk, weight: -0.4, breakfast: -0.15, main: -0.15, recipe: -0.15, source: nhanes-wweia, n: 19, exp: 63 }
+  - { a: oily-fish, b: tortillas, weight: -0.45, main: -0.55, source: nhanes-wweia, n: 7, exp: 36 }
+  - { a: oily-fish, b: cereal, weight: -0.7, source: nhanes-wweia, n: 0, exp: 23 }
+  # --- white-fish
+  - { a: white-fish, b: rice, weight: 0.5, main: 0.3, recipe: 0.45, source: nhanes-wweia, n: 137, exp: 55 }
+  - { a: white-fish, b: cabbage, weight: 0.5, main: 0.4, recipe: -0.05, source: nhanes-wweia, n: 39, exp: 10 }
+  - { a: white-fish, b: shrimp, weight: 0.4, main: 0.3, recipe: 0.85, source: nhanes-wweia, n: 26, exp: 8 }
+  - { a: white-fish, b: soy, weight: 0.4, source: ahn2011, n: 197, exp: 49 }
+  - { a: white-fish, b: potatoes, weight: 0.35, main: 0.25, recipe: -0.15, source: nhanes-wweia, n: 102, exp: 50 }
+  - { a: white-fish, b: broccoli, weight: 0.3, main: 0.25, recipe: -0.25, source: nhanes-wweia, n: 26, exp: 10 }
+  - { a: white-fish, b: peanuts, weight: 0.25, source: ahn2011, n: 58, exp: 17 }
+  - { a: white-fish, b: tortillas, weight: 0.2, main: 0.1, source: nhanes-wweia, n: 57, exp: 37 }
+  - { a: white-fish, b: cooking-greens, weight: 0.2, main: 0.1, source: nhanes-wweia, n: 24, exp: 12 }
+  - { a: white-fish, b: vegetable-oil, weight: 0.2, main: 0.2, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 57, exp: 32 }
+  - { a: white-fish, b: lettuce, weight: 0.15, main: 0, recipe: 0.3, source: nhanes-wweia, n: 65, exp: 45 }
+  - { a: white-fish, b: pumpkin, weight: 0.15, source: ahn2011, n: 47, exp: 21 }
+  - { a: white-fish, b: avocado, weight: 0.15, main: 0.1, recipe: -0.05, source: nhanes-wweia, n: 15, exp: 9 }
+  - { a: white-fish, b: olive-oil, weight: 0.15, source: ahn2011, n: 691, exp: 486 }
+  - { a: white-fish, b: cottage-cheese, weight: -0.15, source: ahn2011, n: 2, exp: 13 }
+  - { a: white-fish, b: chickpeas, weight: -0.15, source: ahn2011, n: 6, exp: 20 }
+  - { a: white-fish, b: peas, weight: -0.15, source: ahn2011, n: 23, exp: 54 }
+  - { a: white-fish, b: bananas, weight: -0.15, main: 0, recipe: -0.15, source: nhanes-wweia, n: 10, exp: 19 }
+  - { a: white-fish, b: raisins, weight: -0.15, source: ahn2011, n: 19, exp: 48 }
+  - { a: white-fish, b: oats, weight: -0.2, recipe: -0.6, source: nhanes-wweia, n: 6, exp: 15 }
+  - { a: white-fish, b: yogurt, weight: -0.25, main: -0.15, recipe: -0.1, source: nhanes-wweia, n: 1, exp: 9 }
+  - { a: white-fish, b: peanut-butter, weight: -0.25, main: -0.25, recipe: 0.05, source: nhanes-wweia, n: 1, exp: 8 }
+  - { a: white-fish, b: peaches, weight: -0.25, source: ahn2011, n: 1, exp: 16 }
+  - { a: white-fish, b: milk, weight: -0.45, breakfast: -0.05, main: -0.25, recipe: -0.5, source: nhanes-wweia, n: 19, exp: 64 }
+  - { a: white-fish, b: cereal, weight: -0.5, recipe: -0.3, source: nhanes-wweia, n: 2, exp: 23 }
+  # --- shrimp
+  - { a: shrimp, b: rice, weight: 0.9, breakfast: 0.55, main: 0.7, recipe: 0.6, source: nhanes-wweia, n: 366, exp: 95 }
+  - { a: shrimp, b: mixed-veg, weight: 0.6, main: 0.5, source: nhanes-wweia, n: 176, exp: 59 }
+  - { a: shrimp, b: soy, weight: 0.55, main: 0.45, recipe: 0.45, source: nhanes-wweia, n: 19, exp: 3 }
+  - { a: shrimp, b: pasta, weight: 0.5, main: 0.3, recipe: 0.3, source: nhanes-wweia, n: 166, exp: 66 }
+  - { a: shrimp, b: vegetable-oil, weight: 0.5, main: 0.8, recipe: 0.2, source: nhanes-wweia+ahn2011, n: 225, exp: 55 }
+  - { a: shrimp, b: cabbage, weight: 0.35, main: 0.25, recipe: -0.1, source: nhanes-wweia, n: 44, exp: 17 }
+  - { a: shrimp, b: broccoli, weight: 0.35, main: 0.2, recipe: -0.1, source: nhanes-wweia, n: 42, exp: 17 }
+  - { a: shrimp, b: mushrooms, weight: 0.35, main: 0.25, recipe: 0.25, source: nhanes-wweia, n: 19, exp: 6 }
+  - { a: shrimp, b: carrots, weight: 0.3, main: 0.15, recipe: 0.1, source: nhanes-wweia, n: 48, exp: 24 }
+  - { a: shrimp, b: cucumber, weight: 0.3, main: 0.15, recipe: 0.25, source: nhanes-wweia, n: 39, exp: 18 }
+  - { a: shrimp, b: avocado, weight: 0.3, main: 0.2, recipe: 0.3, source: nhanes-wweia, n: 33, exp: 15 }
+  - { a: shrimp, b: peanuts, weight: 0.2, source: ahn2011, n: 34, exp: 13 }
+  - { a: shrimp, b: aromatics, weight: 0.2, main: 0.05, recipe: 0.25, source: nhanes-wweia+ahn2011, n: 56, exp: 34 }
+  - { a: shrimp, b: zucchini, weight: 0.2, main: 0.15, recipe: -0.15, source: nhanes-wweia, n: 12, exp: 5 }
+  - { a: shrimp, b: sweet-potatoes, weight: 0.15, main: 0.05, recipe: -0.1, source: nhanes-wweia, n: 11, exp: 6 }
+  - { a: shrimp, b: lettuce, weight: 0.15, main: -0.05, recipe: 0.05, source: nhanes-wweia, n: 107, exp: 78 }
+  - { a: shrimp, b: bell-peppers, weight: 0.15, main: 0.05, recipe: 0.4, source: nhanes-wweia, n: 24, exp: 14 }
+  - { a: shrimp, b: peas, weight: 0.15, source: ahn2011, n: 78, exp: 40 }
+  - { a: shrimp, b: green-beans, weight: 0.15, main: 0.05, source: nhanes-wweia, n: 22, exp: 13 }
+  - { a: shrimp, b: apples, weight: -0.15, main: -0.2, recipe: -0.5, source: nhanes-wweia, n: 8, exp: 17 }
+  - { a: shrimp, b: berries, weight: -0.15, main: -0.05, recipe: -0.7, source: nhanes-wweia, n: 7, exp: 15 }
+  - { a: shrimp, b: tortillas, weight: -0.2, main: -0.3, source: nhanes-wweia, n: 41, exp: 64 }
+  - { a: shrimp, b: peaches, weight: -0.2, source: ahn2011, n: 1, exp: 12 }
+  - { a: shrimp, b: yogurt, weight: -0.3, main: -0.2, recipe: -0.2, source: nhanes-wweia, n: 3, exp: 15 }
+  - { a: shrimp, b: chickpeas, weight: -0.3, source: ahn2011, n: 0, exp: 15 }
+  - { a: shrimp, b: bread, weight: -0.3, breakfast: -0.05, main: -0.3, recipe: -0.2, source: nhanes-wweia, n: 132, exp: 229 }
+  - { a: shrimp, b: bananas, weight: -0.35, main: -0.15, recipe: -0.2, source: nhanes-wweia, n: 10, exp: 33 }
+  - { a: shrimp, b: raisins, weight: -0.35, source: ahn2011, n: 2, exp: 36 }
+  - { a: shrimp, b: orange-juice, weight: -0.35, main: -0.1, recipe: -0.3, source: nhanes-wweia, n: 6, exp: 25 }
+  - { a: shrimp, b: cheese, weight: -0.4, main: -0.5, recipe: -0.3, source: nhanes-wweia, n: 78, exp: 171 }
+  - { a: shrimp, b: peanut-butter, weight: -0.45, main: -0.35, recipe: -0.05, source: nhanes-wweia, n: 1, exp: 15 }
+  - { a: shrimp, b: oats, weight: -0.55, recipe: -0.6, source: nhanes-wweia, n: 2, exp: 25 }
+  - { a: shrimp, b: milk, weight: -0.6, breakfast: -0.15, main: -0.35, recipe: -0.4, source: nhanes-wweia, n: 24, exp: 110 }
+  - { a: shrimp, b: cereal, weight: -0.8, main: -0.35, recipe: -0.4, source: nhanes-wweia, n: 0, exp: 40 }
+  # --- milk
+  - { a: milk, b: cereal, weight: 1, breakfast: 1, main: 0.95, recipe: 0.4, source: nhanes-wweia, n: 2276, exp: 328 }
+  - { a: milk, b: oats, weight: 0.8, breakfast: 0.45, main: 0.6, recipe: 0.3, source: nhanes-wweia, n: 619, exp: 209 }
+  - { a: milk, b: bananas, weight: 0.65, breakfast: 0.4, main: 0.4, recipe: 0.2, source: nhanes-wweia, n: 639, exp: 274 }
+  - { a: milk, b: raisins, weight: 0.6, breakfast: 0.5, main: 0.15, recipe: 0.1, source: nhanes-wweia, n: 128, exp: 39 }
+  - { a: milk, b: berries, weight: 0.5, breakfast: 0.45, main: 0.2, recipe: 0.2, source: nhanes-wweia, n: 285, exp: 122 }
+  - { a: milk, b: butter, weight: 0.4, breakfast: -0.05, main: 0.4, recipe: 0.6, source: nhanes-wweia+ahn2011, n: 510, exp: 362 }
+  - { a: milk, b: peanut-butter, weight: 0.25, breakfast: 0, main: 0.35, recipe: 0.1, source: nhanes-wweia, n: 187, exp: 120 }
+  - { a: milk, b: seeds, weight: 0.25, breakfast: 0.2, main: 0, source: nhanes-wweia, n: 74, exp: 41 }
+  - { a: milk, b: orange-juice, weight: 0.25, breakfast: 0.05, main: -0.2, recipe: -0.35, source: nhanes-wweia, n: 315, exp: 207 }
+  - { a: milk, b: tree-nuts, weight: 0.2, breakfast: 0.2, main: 0, recipe: 0, source: nhanes-wweia, n: 126, exp: 90 }
+  - { a: milk, b: peaches, weight: 0.2, breakfast: 0.2, main: 0.1, recipe: 0.1, source: nhanes-wweia, n: 48, exp: 30 }
+  - { a: milk, b: green-beans, weight: 0, main: 0.4, source: nhanes-wweia, n: 111, exp: 106 }
+  - { a: milk, b: broccoli, weight: -0.1, breakfast: -0.15, main: 0.3, recipe: 0.25, source: nhanes-wweia, n: 115, exp: 139 }
+  - { a: milk, b: corn, weight: -0.1, breakfast: -0.3, main: 0.25, source: nhanes-wweia, n: 94, exp: 118 }
+  - { a: milk, b: tahini, weight: -0.15, main: -0.1, source: nhanes-wweia, n: 8, exp: 17 }
+  - { a: milk, b: bread, weight: -0.15, breakfast: -0.25, main: 0, recipe: 0.15, source: nhanes-wweia, n: 1652, exp: 1892 }
+  - { a: milk, b: potatoes, weight: -0.15, breakfast: -0.6, main: 0.4, recipe: 0.5, source: nhanes-wweia, n: 580, exp: 719 }
+  - { a: milk, b: chickpeas, weight: -0.2, breakfast: 0, main: -0.1, recipe: -0.6, source: nhanes-wweia, n: 13, exp: 28 }
+  - { a: milk, b: sweet-potatoes, weight: -0.2, breakfast: 0, main: 0.05, recipe: 0, source: nhanes-wweia, n: 31, exp: 51 }
+  - { a: milk, b: vegetable-oil, weight: -0.2, breakfast: -0.2, main: -0.15, recipe: -0.2, source: nhanes-wweia+ahn2011, n: 303, exp: 455 }
+  - { a: milk, b: lentils-peas, weight: -0.25, breakfast: 0.05, main: -0.1, recipe: -0.45, source: nhanes-wweia, n: 23, exp: 48 }
+  - { a: milk, b: grain-salad-grains, weight: -0.25, breakfast: 0, main: -0.15, recipe: -0.25, source: nhanes-wweia, n: 9, exp: 23 }
+  - { a: milk, b: zucchini, weight: -0.25, main: -0.1, recipe: -0.35, source: nhanes-wweia, n: 17, exp: 39 }
+  - { a: milk, b: soy, weight: -0.3, main: -0.1, recipe: -0.8, source: nhanes-wweia, n: 7, exp: 23 }
+  - { a: milk, b: cabbage, weight: -0.3, breakfast: -0.1, main: 0, recipe: -0.4, source: nhanes-wweia, n: 72, exp: 141 }
+  - { a: milk, b: carrots, weight: -0.3, breakfast: -0.15, main: 0.05, recipe: -0.15, source: nhanes-wweia, n: 108, exp: 196 }
+  - { a: milk, b: mushrooms, weight: -0.35, breakfast: -0.3, main: -0.05, recipe: 0.1, source: nhanes-wweia, n: 18, exp: 48 }
+  - { a: milk, b: aromatics, weight: -0.4, breakfast: -0.2, main: -0.2, recipe: -0.3, source: nhanes-wweia+ahn2011, n: 103, exp: 284 }
+  - { a: milk, b: cooking-greens, weight: -0.4, breakfast: -0.15, main: -0.15, recipe: -0.05, source: nhanes-wweia, n: 72, exp: 173 }
+  - { a: milk, b: bell-peppers, weight: -0.4, breakfast: -0.15, main: -0.1, recipe: -0.35, source: nhanes-wweia, n: 47, exp: 114 }
+  - { a: milk, b: avocado, weight: -0.45, breakfast: -0.25, main: -0.25, recipe: -0.45, source: nhanes-wweia, n: 42, exp: 124 }
+  - { a: milk, b: beans, weight: -0.5, breakfast: -0.35, main: -0.2, recipe: -0.7, source: nhanes-wweia, n: 169, exp: 403 }
+  - { a: milk, b: tortillas, weight: -0.5, breakfast: -0.4, main: -0.25, source: nhanes-wweia, n: 237, exp: 530 }
+  - { a: milk, b: mixed-veg, weight: -0.5, breakfast: -0.45, main: -0.15, source: nhanes-wweia, n: 201, exp: 484 }
+  - { a: milk, b: cucumber, weight: -0.5, breakfast: -0.1, main: -0.2, recipe: -0.4, source: nhanes-wweia, n: 50, exp: 146 }
+  - { a: milk, b: olive-oil, weight: -0.55, breakfast: -0.15, main: -0.15, recipe: -0.7, source: nhanes-wweia+ahn2011, n: 7, exp: 29 }
+  - { a: milk, b: cheese, weight: -0.6, breakfast: -0.55, main: -0.25, recipe: 0.55, source: nhanes-wweia, n: 652, exp: 1414 }
+  - { a: milk, b: pasta, weight: -0.65, breakfast: -0.75, main: -0.2, recipe: 0.1, source: nhanes-wweia, n: 182, exp: 541 }
+  - { a: milk, b: tomatoes, weight: -0.65, breakfast: -0.45, main: -0.3, recipe: -0.6, source: nhanes-wweia, n: 509, exp: 1282 }
+  - { a: milk, b: rice, weight: -0.7, breakfast: -0.35, main: -0.4, recipe: -0.4, source: nhanes-wweia, n: 242, exp: 788 }
+  - { a: milk, b: lettuce, weight: -0.75, breakfast: -0.5, main: -0.35, recipe: -0.45, source: nhanes-wweia, n: 177, exp: 644 }
+  # --- yogurt
+  - { a: yogurt, b: berries, weight: 0.9, breakfast: 0.9, main: 0.8, recipe: 0.55, source: nhanes-wweia, n: 120, exp: 17 }
+  - { a: yogurt, b: oats, weight: 0.7, breakfast: 0.5, main: 0.55, recipe: 0.05, source: nhanes-wweia, n: 114, exp: 29 }
+  - { a: yogurt, b: lentils-peas, weight: 0.65, main: 0.8, recipe: 0.25, source: nhanes-wweia, n: 38, exp: 7 }
+  - { a: yogurt, b: bananas, weight: 0.55, breakfast: 0.45, main: 0.4, recipe: 0.7, source: nhanes-wweia, n: 118, exp: 38 }
+  - { a: yogurt, b: tree-nuts, weight: 0.4, breakfast: 0.2, main: 0.45, recipe: 0.25, source: nhanes-wweia, n: 37, exp: 13 }
+  - { a: yogurt, b: seeds, weight: 0.35, breakfast: 0.4, source: nhanes-wweia, n: 20, exp: 6 }
+  - { a: yogurt, b: cereal, weight: 0.3, breakfast: 0.1, main: 0.3, source: nhanes-wweia, n: 90, exp: 46 }
+  - { a: yogurt, b: peaches, weight: 0.3, recipe: 0.15, source: nhanes-wweia, n: 14, exp: 4 }
+  - { a: yogurt, b: grain-salad-grains, weight: 0.25, source: nhanes-wweia, n: 10, exp: 3 }
+  - { a: yogurt, b: grapes, weight: 0.25, breakfast: 0.2, main: 0.25, recipe: 0.55, source: nhanes-wweia, n: 24, exp: 10 }
+  - { a: yogurt, b: chickpeas, weight: 0.2, source: ahn2011, n: 24, exp: 7 }
+  - { a: yogurt, b: peanut-butter, weight: 0.2, breakfast: -0.05, main: 0.35, recipe: 0, source: nhanes-wweia, n: 29, exp: 17 }
+  - { a: yogurt, b: peanuts, weight: 0.2, recipe: -0.05, source: nhanes-wweia, n: 11, exp: 4 }
+  - { a: yogurt, b: apples, weight: 0.15, breakfast: 0.1, main: 0.2, recipe: 0.25, source: nhanes-wweia, n: 32, exp: 20 }
+  - { a: yogurt, b: aromatics, weight: -0.15, main: -0.05, recipe: -0.05, source: nhanes-wweia+ahn2011, n: 22, exp: 40 }
+  - { a: yogurt, b: mushrooms, weight: -0.15, recipe: -0.65, source: nhanes-wweia, n: 2, exp: 7 }
+  - { a: yogurt, b: butter, weight: -0.2, breakfast: -0.2, main: 0, recipe: -0.3, source: nhanes-wweia+ahn2011, n: 40, exp: 51 }
+  - { a: yogurt, b: bread, weight: -0.25, breakfast: -0.35, main: -0.1, recipe: 0.05, source: nhanes-wweia, n: 176, exp: 265 }
+  - { a: yogurt, b: cabbage, weight: -0.25, main: -0.2, recipe: -0.05, source: nhanes-wweia, n: 6, exp: 20 }
+  - { a: yogurt, b: broccoli, weight: -0.25, main: -0.15, recipe: -0.05, source: nhanes-wweia, n: 7, exp: 19 }
+  - { a: yogurt, b: mixed-veg, weight: -0.35, breakfast: -0.25, main: -0.2, source: nhanes-wweia, n: 26, exp: 68 }
+  - { a: yogurt, b: corn, weight: -0.35, main: -0.25, source: nhanes-wweia, n: 3, exp: 17 }
+  - { a: yogurt, b: pasta, weight: -0.4, breakfast: -0.05, main: -0.3, recipe: -0.35, source: nhanes-wweia, n: 25, exp: 76 }
+  - { a: yogurt, b: tomatoes, weight: -0.4, breakfast: -0.25, main: -0.25, recipe: -0.2, source: nhanes-wweia, n: 74, exp: 180 }
+  - { a: yogurt, b: cheese, weight: -0.45, breakfast: -0.4, main: -0.3, recipe: -0.55, source: nhanes-wweia, n: 79, exp: 198 }
+  - { a: yogurt, b: beans, weight: -0.45, breakfast: -0.5, main: -0.25, recipe: -0.25, source: nhanes-wweia, n: 15, exp: 56 }
+  - { a: yogurt, b: tortillas, weight: -0.45, breakfast: -0.65, main: -0.2, source: nhanes-wweia, n: 23, exp: 74 }
+  - { a: yogurt, b: lettuce, weight: -0.45, main: -0.3, recipe: 0.35, source: nhanes-wweia, n: 29, exp: 90 }
+  - { a: yogurt, b: potatoes, weight: -0.55, breakfast: -0.4, main: -0.4, recipe: -0.15, source: nhanes-wweia, n: 24, exp: 101 }
+  # --- cheese
+  - { a: cheese, b: tomatoes, weight: 1, breakfast: 0.95, main: 0.95, recipe: 0.6, source: nhanes-wweia, n: 4496, exp: 1988 }
+  - { a: cheese, b: bread, weight: 0.8, breakfast: 0.85, main: 0.8, recipe: 0.75, source: nhanes-wweia, n: 5104, exp: 2935 }
+  - { a: cheese, b: lettuce, weight: 0.8, breakfast: 0.65, main: 0.65, recipe: 0.25, source: nhanes-wweia, n: 2146, exp: 999 }
+  - { a: cheese, b: pasta, weight: 0.45, breakfast: 0.25, main: 0.35, recipe: 1, source: nhanes-wweia, n: 1409, exp: 840 }
+  - { a: cheese, b: aromatics, weight: 0.35, breakfast: 0.35, main: 0.3, recipe: 0.3, source: nhanes-wweia+ahn2011, n: 767, exp: 441 }
+  - { a: cheese, b: bell-peppers, weight: 0.35, breakfast: 0.35, main: 0.25, recipe: 0.2, source: nhanes-wweia, n: 317, exp: 177 }
+  - { a: cheese, b: tortillas, weight: 0.3, breakfast: 0.95, main: 0, source: nhanes-wweia, n: 1185, exp: 821 }
+  - { a: cheese, b: potatoes, weight: 0.3, breakfast: 0.85, main: 0.1, recipe: 0.15, source: nhanes-wweia, n: 1548, exp: 1115 }
+  - { a: cheese, b: cooking-greens, weight: 0.25, breakfast: 0.25, main: 0.1, recipe: 0.1, source: nhanes-wweia, n: 386, exp: 269 }
+  - { a: cheese, b: cucumber, weight: 0.2, main: 0.1, recipe: -0.55, source: nhanes-wweia, n: 321, exp: 227 }
+  - { a: cheese, b: olive-oil, weight: 0.2, breakfast: 0.3, main: 0.05, recipe: 0.3, source: nhanes-wweia+ahn2011, n: 62, exp: 45 }
+  - { a: cheese, b: mushrooms, weight: 0.15, main: 0.05, recipe: 0.45, source: nhanes-wweia, n: 105, exp: 74 }
+  - { a: cheese, b: avocado, weight: 0.15, breakfast: 0.15, main: 0.05, recipe: 0.05, source: nhanes-wweia, n: 243, exp: 192 }
+  - { a: cheese, b: mixed-veg, weight: 0.1, breakfast: 0.8, main: -0.15, source: nhanes-wweia, n: 850, exp: 751 }
+  - { a: cheese, b: beans, weight: -0.1, breakfast: 0.4, main: -0.3, recipe: 0.1, source: nhanes-wweia, n: 538, exp: 625 }
+  - { a: cheese, b: seeds, weight: -0.1, breakfast: -0.3, main: 0.05, source: nhanes-wweia, n: 49, exp: 64 }
+  - { a: cheese, b: peanuts, weight: -0.15, breakfast: -0.1, main: -0.15, recipe: -0.6, source: nhanes-wweia, n: 30, exp: 47 }
+  - { a: cheese, b: sweet-potatoes, weight: -0.15, main: -0.25, recipe: -0.5, source: nhanes-wweia, n: 56, exp: 79 }
+  - { a: cheese, b: cabbage, weight: -0.15, main: -0.25, recipe: -0.35, source: nhanes-wweia, n: 173, exp: 218 }
+  - { a: cheese, b: oranges, weight: -0.15, breakfast: -0.05, main: -0.2, recipe: -0.9, source: nhanes-wweia, n: 95, exp: 134 }
+  - { a: cheese, b: orange-juice, weight: -0.15, breakfast: 0.2, main: -0.15, recipe: -0.95, source: nhanes-wweia, n: 257, exp: 320 }
+  - { a: cheese, b: grain-salad-grains, weight: -0.2, main: -0.25, recipe: -0.45, source: nhanes-wweia, n: 20, exp: 35 }
+  - { a: cheese, b: green-beans, weight: -0.2, main: -0.35, source: nhanes-wweia, n: 113, exp: 165 }
+  - { a: cheese, b: berries, weight: -0.25, breakfast: -0.25, main: -0.05, recipe: -0.75, source: nhanes-wweia, n: 122, exp: 190 }
+  - { a: cheese, b: vegetable-oil, weight: -0.25, breakfast: 0.3, main: -0.55, recipe: -0.15, source: nhanes-wweia+ahn2011, n: 443, exp: 706 }
+  - { a: cheese, b: pumpkin, weight: -0.3, main: -0.3, recipe: -0.4, source: nhanes-wweia, n: 0, exp: 7 }
+  - { a: cheese, b: soy, weight: -0.35, main: -0.5, recipe: -0.7, source: nhanes-wweia, n: 10, exp: 35 }
+  - { a: cheese, b: raisins, weight: -0.35, breakfast: -0.3, main: -0.15, recipe: -0.8, source: nhanes-wweia, n: 22, exp: 60 }
+  - { a: cheese, b: lentils-peas, weight: -0.55, main: -0.7, recipe: -0.2, source: nhanes-wweia, n: 15, exp: 75 }
+  - { a: cheese, b: peanut-butter, weight: -0.55, breakfast: -0.45, main: -0.45, recipe: -0.65, source: nhanes-wweia, n: 57, exp: 187 }
+  - { a: cheese, b: bananas, weight: -0.55, breakfast: -0.55, main: -0.3, recipe: -0.65, source: nhanes-wweia, n: 154, exp: 425 }
+  - { a: cheese, b: oats, weight: -0.8, breakfast: -0.7, main: -0.35, recipe: -0.55, source: nhanes-wweia, n: 57, exp: 324 }
+  - { a: cheese, b: rice, weight: -0.8, breakfast: -0.25, main: -1, recipe: -0.35, source: nhanes-wweia, n: 367, exp: 1223 }
+  - { a: cheese, b: cereal, weight: -1, breakfast: -0.95, main: -0.75, recipe: 0.15, source: nhanes-wweia, n: 33, exp: 509 }
+  # --- cottage-cheese
+  - { a: cottage-cheese, b: peaches, weight: 0.6, main: 0.55, source: nhanes-wweia, n: 15, exp: 1 }
+  - { a: cottage-cheese, b: berries, weight: 0.35, main: 0.3, recipe: -0.1, source: nhanes-wweia, n: 17, exp: 4 }
+  - { a: cottage-cheese, b: carrots, weight: 0.25, main: 0.2, recipe: -0.25, source: nhanes-wweia, n: 18, exp: 7 }
+  - { a: cottage-cheese, b: apples, weight: 0.25, main: 0.25, recipe: -0.2, source: nhanes-wweia, n: 14, exp: 5 }
+  - { a: cottage-cheese, b: bananas, weight: 0.2, breakfast: 0.4, source: nhanes-wweia, n: 20, exp: 10 }
+  - { a: cottage-cheese, b: cucumber, weight: 0.15, main: 0.15, recipe: -0.15, source: nhanes-wweia, n: 11, exp: 5 }
+  - { a: cottage-cheese, b: vegetable-oil, weight: -0.15, main: -0.1, recipe: -0.15, source: nhanes-wweia+ahn2011, n: 9, exp: 16 }
+  - { a: cottage-cheese, b: cereal, weight: -0.2, source: nhanes-wweia, n: 4, exp: 11 }
+  - { a: cottage-cheese, b: tortillas, weight: -0.35, main: -0.4, source: nhanes-wweia, n: 3, exp: 18 }
+  # --- beans
+  - { a: beans, b: rice, weight: 1, breakfast: 0.85, main: 0.95, recipe: 0.3, source: nhanes-wweia, n: 1207, exp: 349 }
+  - { a: beans, b: tortillas, weight: 1, breakfast: 0.95, main: 1, source: nhanes-wweia, n: 1271, exp: 234 }
+  - { a: beans, b: avocado, weight: 0.6, breakfast: 0.5, main: 0.5, recipe: 0.5, source: nhanes-wweia, n: 169, exp: 55 }
+  - { a: beans, b: tomatoes, weight: 0.5, breakfast: 0.85, main: 0.3, recipe: 0.8, source: nhanes-wweia, n: 1053, exp: 567 }
+  - { a: beans, b: vegetable-oil, weight: 0.4, breakfast: 0.9, main: 0.75, recipe: 0, source: nhanes-wweia+ahn2011, n: 618, exp: 201 }
+  - { a: beans, b: grain-salad-grains, weight: 0.25, main: 0.15, recipe: 0.05, source: nhanes-wweia, n: 22, exp: 10 }
+  - { a: beans, b: aromatics, weight: 0.25, breakfast: 0.35, main: 0.05, recipe: 0.35, source: nhanes-wweia+ahn2011, n: 179, exp: 126 }
+  - { a: beans, b: bell-peppers, weight: 0.25, main: 0.15, recipe: 0.6, source: nhanes-wweia, n: 86, exp: 51 }
+  - { a: beans, b: corn, weight: 0.25, main: 0.1, source: nhanes-wweia, n: 89, exp: 52 }
+  - { a: beans, b: soy, weight: 0.15, main: 0.05, recipe: 0.05, source: nhanes-wweia, n: 16, exp: 10 }
+  - { a: beans, b: sweet-potatoes, weight: 0.15, main: 0.05, recipe: -0.05, source: nhanes-wweia, n: 34, exp: 22 }
+  - { a: beans, b: carrots, weight: 0.15, main: 0, recipe: 0.1, source: nhanes-wweia, n: 115, exp: 87 }
+  - { a: beans, b: lentils-peas, weight: -0.15, main: -0.3, recipe: 0.15, source: nhanes-wweia, n: 11, exp: 21 }
+  - { a: beans, b: tree-nuts, weight: -0.15, breakfast: -0.1, main: -0.1, recipe: -0.7, source: nhanes-wweia, n: 25, exp: 40 }
+  - { a: beans, b: seeds, weight: -0.15, main: -0.05, source: nhanes-wweia, n: 10, exp: 18 }
+  - { a: beans, b: potatoes, weight: -0.15, breakfast: 0.15, main: -0.3, recipe: -0.2, source: nhanes-wweia, n: 256, exp: 318 }
+  - { a: beans, b: apples, weight: -0.15, breakfast: -0.05, main: -0.15, recipe: -0.4, source: nhanes-wweia, n: 42, exp: 62 }
+  - { a: beans, b: tahini, weight: -0.2, main: -0.25, source: nhanes-wweia, n: 1, exp: 7 }
+  - { a: beans, b: grapes, weight: -0.2, main: -0.2, recipe: -0.15, source: nhanes-wweia, n: 17, exp: 32 }
+  - { a: beans, b: green-beans, weight: -0.25, main: -0.35, source: nhanes-wweia, n: 24, exp: 47 }
+  - { a: beans, b: orange-juice, weight: -0.25, breakfast: -0.1, main: 0, recipe: -0.4, source: nhanes-wweia, n: 52, exp: 91 }
+  - { a: beans, b: pasta, weight: -0.3, main: -0.5, recipe: 0.05, source: nhanes-wweia, n: 136, exp: 239 }
+  - { a: beans, b: berries, weight: -0.3, breakfast: -0.2, main: -0.15, recipe: -0.65, source: nhanes-wweia, n: 24, exp: 54 }
+  - { a: beans, b: raisins, weight: -0.3, main: -0.1, recipe: -0.35, source: nhanes-wweia, n: 4, exp: 17 }
+  - { a: beans, b: bananas, weight: -0.4, breakfast: -0.3, main: -0.15, recipe: -0.1, source: nhanes-wweia, n: 47, exp: 121 }
+  - { a: beans, b: butter, weight: -0.5, breakfast: -0.2, main: -0.15, recipe: -0.8, source: nhanes-wweia+ahn2011, n: 95, exp: 160 }
+  - { a: beans, b: bread, weight: -0.65, breakfast: -0.45, main: -0.7, recipe: -0.55, source: nhanes-wweia, n: 295, exp: 836 }
+  - { a: beans, b: peanut-butter, weight: -0.75, breakfast: -0.45, main: -0.6, recipe: -0.15, source: nhanes-wweia, n: 4, exp: 53 }
+  - { a: beans, b: oats, weight: -0.8, breakfast: -0.55, main: -0.25, recipe: -0.15, source: nhanes-wweia, n: 8, exp: 92 }
+  - { a: beans, b: cereal, weight: -0.95, breakfast: -0.8, main: -0.55, recipe: -0.25, source: nhanes-wweia, n: 4, exp: 145 }
+  # --- chickpeas
+  - { a: chickpeas, b: tahini, weight: 0.9, breakfast: 0.6, main: 0.9, source: nhanes-wweia, n: 119, exp: 1 }
+  - { a: chickpeas, b: carrots, weight: 0.6, main: 0.5, recipe: 0.35, source: nhanes-wweia, n: 34, exp: 6 }
+  - { a: chickpeas, b: cooking-greens, weight: 0.55, main: 0.5, source: nhanes-wweia, n: 28, exp: 5 }
+  - { a: chickpeas, b: grain-salad-grains, weight: 0.5, source: nhanes-wweia, n: 10, exp: 1 }
+  - { a: chickpeas, b: lentils-peas, weight: 0.45, main: 0.45, recipe: 0.35, source: nhanes-wweia, n: 12, exp: 1 }
+  - { a: chickpeas, b: lettuce, weight: 0.45, main: 0.35, recipe: 0.25, source: nhanes-wweia, n: 58, exp: 20 }
+  - { a: chickpeas, b: tree-nuts, weight: 0.4, main: 0.3, recipe: 0, source: nhanes-wweia, n: 14, exp: 3 }
+  - { a: chickpeas, b: aromatics, weight: 0.4, main: 0.45, recipe: 0.25, source: nhanes-wweia+ahn2011, n: 37, exp: 9 }
+  - { a: chickpeas, b: bell-peppers, weight: 0.4, main: 0.3, recipe: 0.35, source: nhanes-wweia, n: 16, exp: 3 }
+  - { a: chickpeas, b: cucumber, weight: 0.35, main: 0.25, recipe: 0.2, source: nhanes-wweia, n: 16, exp: 4 }
+  - { a: chickpeas, b: olive-oil, weight: 0.3, source: ahn2011, n: 243, exp: 94 }
+  - { a: chickpeas, b: rice, weight: 0.25, main: 0.15, recipe: -0.15, source: nhanes-wweia, n: 45, exp: 24 }
+  - { a: chickpeas, b: broccoli, weight: 0.25, main: 0.15, recipe: 0, source: nhanes-wweia, n: 12, exp: 4 }
+  - { a: chickpeas, b: tomatoes, weight: 0.25, main: 0.15, recipe: 0.4, source: nhanes-wweia, n: 70, exp: 39 }
+  - { a: chickpeas, b: cabbage, weight: 0.2, main: 0.15, recipe: -0.1, source: nhanes-wweia, n: 11, exp: 4 }
+  - { a: chickpeas, b: zucchini, weight: 0.2, source: ahn2011, n: 32, exp: 9 }
+  - { a: chickpeas, b: avocado, weight: 0.2, main: 0.15, recipe: 0.05, source: nhanes-wweia, n: 10, exp: 4 }
+  - { a: chickpeas, b: raisins, weight: 0.15, source: ahn2011, n: 24, exp: 9 }
+  - { a: chickpeas, b: vegetable-oil, weight: 0.15, main: 0.35, recipe: -0.05, source: nhanes-wweia+ahn2011, n: 39, exp: 14 }
+  - { a: chickpeas, b: mushrooms, weight: -0.15, source: ahn2011, n: 11, exp: 34 }
+  - { a: chickpeas, b: berries, weight: -0.15, source: ahn2011, n: 1, exp: 9 }
+  - { a: chickpeas, b: apples, weight: -0.2, source: ahn2011, n: 1, exp: 15 }
+  - { a: chickpeas, b: cereal, weight: -0.3, source: nhanes-wweia, n: 1, exp: 10 }
+  - { a: chickpeas, b: butter, weight: -0.4, main: -0.1, recipe: -0.6, source: nhanes-wweia+ahn2011, n: 4, exp: 11 }
+  # --- lentils-peas
+  - { a: lentils-peas, b: rice, weight: 0.85, main: 0.7, recipe: 0.35, source: nhanes-wweia, n: 189, exp: 42 }
+  - { a: lentils-peas, b: cooking-greens, weight: 0.35, main: 0.25, source: nhanes-wweia, n: 27, exp: 9 }
+  - { a: lentils-peas, b: grain-salad-grains, weight: 0.3, source: ahn2011, n: 18, exp: 2 }
+  - { a: lentils-peas, b: green-beans, weight: 0.25, main: 0.15, source: nhanes-wweia, n: 15, exp: 6 }
+  - { a: lentils-peas, b: vegetable-oil, weight: 0.25, main: 0.55, recipe: 0, source: nhanes-wweia+ahn2011, n: 79, exp: 24 }
+  - { a: lentils-peas, b: aromatics, weight: 0.2, main: 0, recipe: 0.25, source: nhanes-wweia+ahn2011, n: 21, exp: 15 }
+  - { a: lentils-peas, b: olive-oil, weight: 0.2, source: ahn2011, n: 121, exp: 58 }
+  - { a: lentils-peas, b: peas, weight: 0.15, source: ahn2011, n: 17, exp: 7 }
+  - { a: lentils-peas, b: tortillas, weight: -0.15, main: -0.25, source: nhanes-wweia, n: 16, exp: 28 }
+  - { a: lentils-peas, b: bananas, weight: -0.15, main: 0, source: nhanes-wweia, n: 7, exp: 15 }
+  - { a: lentils-peas, b: orange-juice, weight: -0.15, recipe: -0.2, source: nhanes-wweia, n: 5, exp: 11 }
+  - { a: lentils-peas, b: peanut-butter, weight: -0.2, source: nhanes-wweia, n: 1, exp: 6 }
+  - { a: lentils-peas, b: oats, weight: -0.2, source: nhanes-wweia, n: 3, exp: 11 }
+  - { a: lentils-peas, b: avocado, weight: -0.2, main: -0.25, source: nhanes-wweia, n: 1, exp: 7 }
+  - { a: lentils-peas, b: pasta, weight: -0.25, main: -0.4, recipe: 0, source: nhanes-wweia, n: 12, exp: 29 }
+  - { a: lentils-peas, b: lettuce, weight: -0.25, main: -0.4, recipe: -0.1, source: nhanes-wweia, n: 15, exp: 34 }
+  - { a: lentils-peas, b: cereal, weight: -0.65, source: nhanes-wweia, n: 0, exp: 17 }
+  # --- soy
+  - { a: soy, b: rice, weight: 0.75, main: 0.6, recipe: 1, source: nhanes-wweia, n: 94, exp: 19 }
+  - { a: soy, b: mixed-veg, weight: 0.6, main: 0.55, source: nhanes-wweia, n: 54, exp: 12 }
+  - { a: soy, b: grain-salad-grains, weight: 0.45, source: ahn2011, n: 69, exp: 6 }
+  - { a: soy, b: bell-peppers, weight: 0.45, main: 0.35, recipe: -0.2, source: nhanes-wweia, n: 16, exp: 3 }
+  - { a: soy, b: cooking-greens, weight: 0.4, main: 0.3, source: nhanes-wweia, n: 19, exp: 4 }
+  - { a: soy, b: pumpkin, weight: 0.4, source: ahn2011, n: 59, exp: 10 }
+  - { a: soy, b: cabbage, weight: 0.35, main: 0.3, recipe: 0.1, source: nhanes-wweia, n: 15, exp: 3 }
+  - { a: soy, b: avocado, weight: 0.3, main: 0.25, recipe: -0.25, source: nhanes-wweia, n: 12, exp: 3 }
+  - { a: soy, b: vegetable-oil, weight: 0.3, main: 0.4, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 38, exp: 11 }
+  - { a: soy, b: cucumber, weight: 0.25, main: 0.2, recipe: 0.2, source: nhanes-wweia, n: 12, exp: 4 }
+  - { a: soy, b: peanuts, weight: 0.2, source: ahn2011, n: 27, exp: 8 }
+  - { a: soy, b: carrots, weight: 0.2, main: 0.15, recipe: 0.3, source: nhanes-wweia, n: 12, exp: 5 }
+  - { a: soy, b: broccoli, weight: 0.2, recipe: 0.05, source: nhanes-wweia, n: 10, exp: 3 }
+  - { a: soy, b: aromatics, weight: 0.15, main: 0.1, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 15, exp: 7 }
+  - { a: soy, b: mushrooms, weight: 0.15, source: ahn2011, n: 151, exp: 84 }
+  - { a: soy, b: oats, weight: -0.15, recipe: 0, source: nhanes-wweia, n: 1, exp: 5 }
+  - { a: soy, b: berries, weight: -0.15, source: ahn2011, n: 7, exp: 21 }
+  - { a: soy, b: raisins, weight: -0.15, source: ahn2011, n: 6, exp: 23 }
+  - { a: soy, b: orange-juice, weight: -0.15, recipe: -0.1, source: nhanes-wweia, n: 1, exp: 5 }
+  - { a: soy, b: tree-nuts, weight: -0.2, source: ahn2011, n: 22, exp: 67 }
+  - { a: soy, b: apples, weight: -0.25, source: ahn2011, n: 7, exp: 36 }
+  - { a: soy, b: olive-oil, weight: -0.25, source: ahn2011, n: 93, exp: 229 }
+  - { a: soy, b: bread, weight: -0.3, main: -0.3, recipe: -0.55, source: nhanes-wweia, n: 19, exp: 47 }
+  - { a: soy, b: bananas, weight: -0.3, recipe: 0.05, source: nhanes-wweia, n: 0, exp: 7 }
+  - { a: soy, b: cereal, weight: -0.35, recipe: -0.15, source: nhanes-wweia, n: 0, exp: 8 }
+  - { a: soy, b: butter, weight: -0.45, main: -0.05, recipe: -0.75, source: nhanes-wweia+ahn2011, n: 4, exp: 9 }
+  # --- peanut-butter
+  - { a: peanut-butter, b: bread, weight: 0.8, breakfast: 0.8, main: 0.8, recipe: -0.05, source: nhanes-wweia, n: 708, exp: 250 }
+  - { a: peanut-butter, b: bananas, weight: 0.6, breakfast: 0.4, main: 0.55, recipe: 0.5, source: nhanes-wweia, n: 114, exp: 36 }
+  - { a: peanut-butter, b: peanuts, weight: 0.4, source: ahn2011, n: 46, exp: 2 }
+  - { a: peanut-butter, b: apples, weight: 0.4, breakfast: 0.1, main: 0.55, recipe: 0.05, source: nhanes-wweia, n: 51, exp: 18 }
+  - { a: peanut-butter, b: oats, weight: 0.25, breakfast: 0.05, main: 0.35, source: nhanes-wweia, n: 52, exp: 28 }
+  - { a: peanut-butter, b: oranges, weight: 0.15, main: 0.2, recipe: -0.15, source: nhanes-wweia, n: 19, exp: 11 }
+  - { a: peanut-butter, b: zucchini, weight: -0.15, recipe: -0.05, source: nhanes-wweia, n: 1, exp: 5 }
+  - { a: peanut-butter, b: butter, weight: -0.15, breakfast: -0.15, main: -0.15, recipe: -0.25, source: nhanes-wweia+ahn2011, n: 35, exp: 48 }
+  - { a: peanut-butter, b: mushrooms, weight: -0.2, recipe: -0.35, source: nhanes-wweia, n: 1, exp: 6 }
+  - { a: peanut-butter, b: carrots, weight: -0.25, main: -0.2, recipe: 0, source: nhanes-wweia, n: 10, exp: 26 }
+  - { a: peanut-butter, b: avocado, weight: -0.25, main: -0.25, source: nhanes-wweia, n: 5, exp: 16 }
+  - { a: peanut-butter, b: olive-oil, weight: -0.25, source: ahn2011, n: 16, exp: 69 }
+  - { a: peanut-butter, b: broccoli, weight: -0.3, main: -0.25, recipe: 0.1, source: nhanes-wweia, n: 4, exp: 18 }
+  - { a: peanut-butter, b: bell-peppers, weight: -0.3, main: -0.2, recipe: 0.1, source: nhanes-wweia, n: 3, exp: 15 }
+  - { a: peanut-butter, b: green-beans, weight: -0.3, main: -0.2, source: nhanes-wweia, n: 3, exp: 14 }
+  - { a: peanut-butter, b: aromatics, weight: -0.35, main: -0.5, recipe: -0.2, source: nhanes-wweia+ahn2011, n: 5, exp: 38 }
+  - { a: peanut-butter, b: vegetable-oil, weight: -0.35, breakfast: -0.35, main: -0.65, recipe: -0.1, source: nhanes-wweia+ahn2011, n: 9, exp: 60 }
+  - { a: peanut-butter, b: cabbage, weight: -0.4, main: -0.3, recipe: 0.1, source: nhanes-wweia, n: 3, exp: 19 }
+  - { a: peanut-butter, b: cucumber, weight: -0.4, main: -0.3, recipe: 0.1, source: nhanes-wweia, n: 3, exp: 19 }
+  - { a: peanut-butter, b: cooking-greens, weight: -0.45, main: -0.5, source: nhanes-wweia, n: 3, exp: 23 }
+  - { a: peanut-butter, b: corn, weight: -0.45, main: -0.35, source: nhanes-wweia, n: 1, exp: 16 }
+  - { a: peanut-butter, b: pasta, weight: -0.55, main: -0.45, recipe: -0.1, source: nhanes-wweia, n: 14, exp: 71 }
+  - { a: peanut-butter, b: mixed-veg, weight: -0.65, breakfast: -0.2, main: -0.6, source: nhanes-wweia, n: 9, exp: 64 }
+  - { a: peanut-butter, b: rice, weight: -0.8, breakfast: -0.2, main: -0.75, recipe: 0.25, source: nhanes-wweia, n: 10, exp: 104 }
+  - { a: peanut-butter, b: potatoes, weight: -0.8, breakfast: -0.45, main: -0.7, recipe: -0.25, source: nhanes-wweia, n: 9, exp: 95 }
+  - { a: peanut-butter, b: tomatoes, weight: -0.8, breakfast: -0.4, main: -0.75, recipe: -0.35, source: nhanes-wweia, n: 24, exp: 169 }
+  - { a: peanut-butter, b: tortillas, weight: -0.85, breakfast: -0.5, main: -0.8, source: nhanes-wweia, n: 4, exp: 70 }
+  - { a: peanut-butter, b: lettuce, weight: -0.9, main: -0.8, recipe: 0, source: nhanes-wweia, n: 5, exp: 85 }
+  # --- peanuts
+  - { a: peanuts, b: tree-nuts, weight: 0.9, breakfast: 0.8, main: 0.85, recipe: -0.1, source: nhanes-wweia, n: 96, exp: 3 }
+  - { a: peanuts, b: raisins, weight: 0.45, recipe: 0.3, source: nhanes-wweia, n: 11, exp: 1 }
+  - { a: peanuts, b: oats, weight: 0.3, breakfast: 0.35, source: nhanes-wweia, n: 19, exp: 7 }
+  - { a: peanuts, b: cereal, weight: 0.25, breakfast: 0.2, recipe: 0.4, source: nhanes-wweia, n: 23, exp: 11 }
+  - { a: peanuts, b: bananas, weight: 0.25, breakfast: 0.25, source: nhanes-wweia, n: 21, exp: 9 }
+  - { a: peanuts, b: cabbage, weight: 0.2, main: 0.2, recipe: 0.4, source: nhanes-wweia, n: 11, exp: 5 }
+  - { a: peanuts, b: cucumber, weight: 0.2, source: ahn2011, n: 37, exp: 11 }
+  - { a: peanuts, b: apples, weight: 0.2, recipe: 0.1, source: nhanes-wweia, n: 12, exp: 5 }
+  - { a: peanuts, b: berries, weight: 0.2, recipe: -0.1, source: nhanes-wweia, n: 10, exp: 4 }
+  - { a: peanuts, b: broccoli, weight: 0.15, source: ahn2011, n: 19, exp: 7 }
+  - { a: peanuts, b: cooking-greens, weight: 0.15, main: 0.1, source: nhanes-wweia, n: 11, exp: 6 }
+  - { a: peanuts, b: butter, weight: -0.2, breakfast: -0.15, main: -0.05, recipe: -0.2, source: nhanes-wweia+ahn2011, n: 5, exp: 12 }
+  - { a: peanuts, b: pasta, weight: -0.25, main: -0.25, recipe: -0.25, source: nhanes-wweia, n: 6, exp: 18 }
+  - { a: peanuts, b: potatoes, weight: -0.25, main: -0.3, recipe: -0.45, source: nhanes-wweia, n: 9, exp: 24 }
+  - { a: peanuts, b: olive-oil, weight: -0.25, source: ahn2011, n: 24, exp: 80 }
+  # --- tree-nuts
+  - { a: tree-nuts, b: raisins, weight: 0.85, breakfast: 0.8, main: 0.75, recipe: 0.95, source: nhanes-wweia, n: 65, exp: 4 }
+  - { a: tree-nuts, b: seeds, weight: 0.8, breakfast: 0.7, main: 0.55, source: nhanes-wweia, n: 40, exp: 4 }
+  - { a: tree-nuts, b: oats, weight: 0.8, breakfast: 0.85, main: 0.45, recipe: 0.65, source: nhanes-wweia, n: 105, exp: 21 }
+  - { a: tree-nuts, b: berries, weight: 0.7, breakfast: 0.4, main: 0.75, recipe: 0.5, source: nhanes-wweia, n: 60, exp: 12 }
+  - { a: tree-nuts, b: apples, weight: 0.6, breakfast: 0.25, main: 0.65, recipe: 0.7, source: nhanes-wweia, n: 56, exp: 14 }
+  - { a: tree-nuts, b: grain-salad-grains, weight: 0.55, main: 0.5, recipe: 0, source: nhanes-wweia, n: 17, exp: 2 }
+  - { a: tree-nuts, b: cooking-greens, weight: 0.5, main: 0.6, recipe: -0.05, source: nhanes-wweia, n: 59, exp: 17 }
+  - { a: tree-nuts, b: tahini, weight: 0.4, source: nhanes-wweia, n: 11, exp: 2 }
+  - { a: tree-nuts, b: bananas, weight: 0.4, breakfast: 0.35, main: 0.3, recipe: 0.45, source: nhanes-wweia, n: 68, exp: 27 }
+  - { a: tree-nuts, b: grapes, weight: 0.4, main: 0.5, recipe: 0.9, source: nhanes-wweia, n: 26, exp: 7 }
+  - { a: tree-nuts, b: lettuce, weight: 0.35, main: 0.4, recipe: 0.4, source: nhanes-wweia, n: 121, exp: 63 }
+  - { a: tree-nuts, b: sweet-potatoes, weight: 0.3, main: 0.25, recipe: 0.25, source: nhanes-wweia, n: 15, exp: 5 }
+  - { a: tree-nuts, b: cucumber, weight: 0.3, main: 0.3, recipe: -0.2, source: nhanes-wweia, n: 34, exp: 14 }
+  - { a: tree-nuts, b: avocado, weight: 0.3, main: 0.3, recipe: -0.05, source: nhanes-wweia, n: 30, exp: 12 }
+  - { a: tree-nuts, b: oranges, weight: 0.3, main: 0.35, recipe: 0.6, source: nhanes-wweia, n: 24, exp: 9 }
+  - { a: tree-nuts, b: cereal, weight: 0.2, breakfast: 0.1, main: 0.2, recipe: 0.2, source: nhanes-wweia, n: 52, exp: 32 }
+  - { a: tree-nuts, b: carrots, weight: 0.2, main: 0.2, recipe: -0.25, source: nhanes-wweia, n: 32, exp: 19 }
+  - { a: tree-nuts, b: peaches, weight: 0.15, source: ahn2011, n: 46, exp: 21 }
+  - { a: tree-nuts, b: olive-oil, weight: 0.1, main: 0.45, recipe: -0.25, source: nhanes-wweia+ahn2011, n: 18, exp: 3 }
+  - { a: tree-nuts, b: tomatoes, weight: -0.15, breakfast: -0.05, main: -0.15, recipe: -0.9, source: nhanes-wweia, n: 91, exp: 126 }
+  - { a: tree-nuts, b: mixed-veg, weight: -0.15, breakfast: -0.05, main: -0.1, source: nhanes-wweia, n: 33, exp: 48 }
+  - { a: tree-nuts, b: rice, weight: -0.2, breakfast: -0.05, main: -0.15, recipe: 0, source: nhanes-wweia, n: 50, exp: 78 }
+  - { a: tree-nuts, b: bread, weight: -0.2, breakfast: -0.25, main: -0.2, recipe: -0.1, source: nhanes-wweia, n: 122, exp: 186 }
+  - { a: tree-nuts, b: aromatics, weight: -0.2, main: 0.15, recipe: -0.55, source: nhanes-wweia+ahn2011, n: 40, exp: 28 }
+  - { a: tree-nuts, b: mushrooms, weight: -0.2, source: ahn2011, n: 125, exp: 239 }
+  - { a: tree-nuts, b: pasta, weight: -0.3, main: -0.3, recipe: -0.5, source: nhanes-wweia, n: 22, exp: 53 }
+  - { a: tree-nuts, b: tortillas, weight: -0.35, breakfast: -0.4, main: -0.25, source: nhanes-wweia, n: 20, exp: 52 }
+  - { a: tree-nuts, b: potatoes, weight: -0.35, breakfast: -0.2, main: -0.35, recipe: -0.75, source: nhanes-wweia, n: 27, exp: 71 }
+  # --- seeds
+  - { a: seeds, b: oats, weight: 0.8, breakfast: 0.75, source: nhanes-wweia, n: 61, exp: 9 }
+  - { a: seeds, b: berries, weight: 0.75, breakfast: 0.75, source: nhanes-wweia, n: 42, exp: 5 }
+  - { a: seeds, b: cooking-greens, weight: 0.7, main: 0.8, source: nhanes-wweia, n: 48, exp: 8 }
+  - { a: seeds, b: raisins, weight: 0.65, breakfast: 0.6, source: nhanes-wweia, n: 20, exp: 2 }
+  - { a: seeds, b: lettuce, weight: 0.5, main: 0.7, source: nhanes-wweia, n: 86, exp: 29 }
+  - { a: seeds, b: grain-salad-grains, weight: 0.45, source: nhanes-wweia, n: 10, exp: 1 }
+  - { a: seeds, b: carrots, weight: 0.35, main: 0.5, source: nhanes-wweia, n: 27, exp: 9 }
+  - { a: seeds, b: cereal, weight: 0.3, breakfast: 0.2, source: nhanes-wweia, n: 33, exp: 15 }
+  - { a: seeds, b: cucumber, weight: 0.3, main: 0.45, source: nhanes-wweia, n: 20, exp: 7 }
+  - { a: seeds, b: mushrooms, weight: 0.3, source: nhanes-wweia, n: 10, exp: 2 }
+  - { a: seeds, b: broccoli, weight: 0.25, main: 0.35, source: nhanes-wweia, n: 16, exp: 6 }
+  - { a: seeds, b: bananas, weight: 0.25, breakfast: 0.25, source: nhanes-wweia, n: 28, exp: 12 }
+  - { a: seeds, b: cabbage, weight: 0.15, main: 0.25, source: nhanes-wweia, n: 13, exp: 6 }
+  - { a: seeds, b: bell-peppers, weight: 0.15, source: nhanes-wweia, n: 10, exp: 5 }
+  - { a: seeds, b: avocado, weight: 0.15, source: nhanes-wweia, n: 11, exp: 6 }
+  - { a: seeds, b: apples, weight: 0.15, source: nhanes-wweia, n: 12, exp: 6 }
+  - { a: seeds, b: mixed-veg, weight: -0.15, main: -0.05, source: nhanes-wweia, n: 11, exp: 22 }
+  - { a: seeds, b: rice, weight: -0.25, main: -0.2, source: nhanes-wweia, n: 15, exp: 35 }
+  - { a: seeds, b: bread, weight: -0.3, breakfast: -0.25, main: -0.3, source: nhanes-wweia, n: 41, exp: 85 }
+  - { a: seeds, b: pasta, weight: -0.3, main: -0.15, source: nhanes-wweia, n: 8, exp: 24 }
+  - { a: seeds, b: tortillas, weight: -0.4, breakfast: -0.35, main: -0.25, source: nhanes-wweia, n: 4, exp: 24 }
+  - { a: seeds, b: potatoes, weight: -0.4, breakfast: -0.3, main: -0.25, source: nhanes-wweia, n: 8, exp: 32 }
+  # --- tahini
+  - { a: tahini, b: carrots, weight: 0.5, main: 0.4, source: nhanes-wweia, n: 20, exp: 4 }
+  - { a: tahini, b: aromatics, weight: 0.4, main: 0.35, source: nhanes-wweia, n: 20, exp: 5 }
+  - { a: tahini, b: lettuce, weight: 0.35, main: 0.25, source: nhanes-wweia, n: 31, exp: 12 }
+  - { a: tahini, b: bread, weight: 0.3, breakfast: 0.2, main: 0.3, source: nhanes-wweia, n: 67, exp: 34 }
+  - { a: tahini, b: cooking-greens, weight: 0.25, main: 0.25, source: nhanes-wweia, n: 11, exp: 3 }
+  - { a: tahini, b: cucumber, weight: 0.25, main: 0.25, source: nhanes-wweia, n: 10, exp: 3 }
+  - { a: tahini, b: tomatoes, weight: 0.15, main: 0.05, source: nhanes-wweia, n: 33, exp: 23 }
+  - { a: tahini, b: cereal, weight: -0.15, source: nhanes-wweia, n: 1, exp: 6 }
+  - { a: tahini, b: butter, weight: -0.2, source: nhanes-wweia, n: 1, exp: 7 }
+  # --- oats
+  - { a: oats, b: berries, weight: 0.95, breakfast: 0.85, main: 0.6, recipe: 0.6, source: nhanes-wweia, n: 166, exp: 28 }
+  - { a: oats, b: raisins, weight: 0.9, breakfast: 0.9, recipe: 0.9, source: nhanes-wweia, n: 118, exp: 9 }
+  - { a: oats, b: bananas, weight: 0.75, breakfast: 0.5, recipe: 0.55, source: nhanes-wweia, n: 230, exp: 63 }
+  - { a: oats, b: orange-juice, weight: 0.4, breakfast: 0.15, recipe: 0.2, source: nhanes-wweia, n: 109, exp: 47 }
+  - { a: oats, b: apples, weight: 0.35, breakfast: 0.45, main: 0.25, recipe: 0.75, source: nhanes-wweia, n: 72, exp: 32 }
+  - { a: oats, b: peaches, weight: 0.35, breakfast: 0.35, source: nhanes-wweia, n: 21, exp: 7 }
+  - { a: oats, b: butter, weight: 0.25, breakfast: 0, main: 0.15, recipe: 0.35, source: nhanes-wweia+ahn2011, n: 122, exp: 83 }
+  - { a: oats, b: oranges, weight: 0.15, breakfast: 0.2, recipe: 0.1, source: nhanes-wweia, n: 29, exp: 20 }
+  - { a: oats, b: vegetable-oil, weight: -0.15, breakfast: -0.45, main: -0.05, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 36, exp: 104 }
+  - { a: oats, b: cereal, weight: -0.2, breakfast: -0.7, recipe: 0.4, source: nhanes-wweia, n: 44, exp: 75, note: "same role: alternatives, not a clash" }
+  - { a: oats, b: bread, weight: -0.25, breakfast: -0.35, main: 0.05, recipe: -0.45, source: nhanes-wweia, n: 299, exp: 434, note: "same role: alternatives, not a clash" }
+  - { a: oats, b: sweet-potatoes, weight: -0.3, source: nhanes-wweia, n: 2, exp: 12, note: "same role: alternatives, not a clash" }
+  - { a: oats, b: peas, weight: -0.3, recipe: -0.35, source: nhanes-wweia, n: 1, exp: 9 }
+  - { a: oats, b: olive-oil, weight: -0.4, recipe: -0.65, source: nhanes-wweia+ahn2011, n: 2, exp: 7 }
+  - { a: oats, b: broccoli, weight: -0.45, main: -0.1, recipe: -0.3, source: nhanes-wweia, n: 6, exp: 32 }
+  - { a: oats, b: cooking-greens, weight: -0.45, breakfast: -0.15, main: 0, source: nhanes-wweia, n: 9, exp: 40 }
+  - { a: oats, b: corn, weight: -0.45, source: nhanes-wweia, n: 4, exp: 27 }
+  - { a: oats, b: mushrooms, weight: -0.45, recipe: -0.4, source: nhanes-wweia, n: 0, exp: 11 }
+  - { a: oats, b: avocado, weight: -0.45, breakfast: -0.15, recipe: -0.2, source: nhanes-wweia, n: 5, exp: 28 }
+  - { a: oats, b: cabbage, weight: -0.55, main: -0.05, recipe: -0.5, source: nhanes-wweia, n: 4, exp: 32 }
+  - { a: oats, b: green-beans, weight: -0.55, source: nhanes-wweia, n: 2, exp: 24 }
+  - { a: oats, b: carrots, weight: -0.6, main: -0.2, recipe: -0.35, source: nhanes-wweia, n: 6, exp: 45 }
+  - { a: oats, b: mixed-veg, weight: -0.65, breakfast: -0.3, main: -0.25, source: nhanes-wweia, n: 19, exp: 111 }
+  - { a: oats, b: cucumber, weight: -0.65, main: -0.1, recipe: -0.45, source: nhanes-wweia, n: 2, exp: 34 }
+  - { a: oats, b: bell-peppers, weight: -0.7, recipe: -0.8, source: nhanes-wweia, n: 0, exp: 26 }
+  - { a: oats, b: aromatics, weight: -0.75, breakfast: -0.2, main: -0.25, recipe: -0.7, source: nhanes-wweia+ahn2011, n: 5, exp: 65 }
+  - { a: oats, b: tortillas, weight: -0.85, breakfast: -0.75, main: -0.25, source: nhanes-wweia, n: 12, exp: 121, note: "same role: alternatives, not a clash" }
+  - { a: oats, b: lettuce, weight: -0.85, breakfast: -0.25, main: -0.15, recipe: -0.5, source: nhanes-wweia, n: 17, exp: 148 }
+  - { a: oats, b: pasta, weight: -0.9, breakfast: -0.45, main: -0.25, recipe: -0.8, source: nhanes-wweia, n: 9, exp: 124, note: "same role: alternatives, not a clash" }
+  - { a: oats, b: tomatoes, weight: -0.9, breakfast: -0.4, main: -0.45, recipe: -0.45, source: nhanes-wweia, n: 40, exp: 294 }
+  - { a: oats, b: rice, weight: -0.95, breakfast: -0.65, main: -0.55, recipe: -0.35, source: nhanes-wweia, n: 5, exp: 181, note: "same role: alternatives, not a clash" }
+  - { a: oats, b: potatoes, weight: -0.95, breakfast: -0.75, main: -0.3, recipe: -0.5, source: nhanes-wweia, n: 14, exp: 165, note: "same role: alternatives, not a clash" }
+  # --- rice
+  - { a: rice, b: mixed-veg, weight: 0.85, breakfast: 0.75, main: 0.7, source: nhanes-wweia, n: 1150, exp: 419 }
+  - { a: rice, b: peas, weight: 0.6, main: 0.45, recipe: 0.65, source: nhanes-wweia, n: 118, exp: 35 }
+  - { a: rice, b: vegetable-oil, weight: 0.6, breakfast: 0.65, main: 1, recipe: 0.2, source: nhanes-wweia+ahn2011, n: 1281, exp: 394 }
+  - { a: rice, b: carrots, weight: 0.55, breakfast: 0.5, main: 0.3, recipe: 0.4, source: nhanes-wweia, n: 379, exp: 169 }
+  - { a: rice, b: broccoli, weight: 0.55, main: 0.35, recipe: 0.25, source: nhanes-wweia, n: 289, exp: 120 }
+  - { a: rice, b: cabbage, weight: 0.5, breakfast: 0.6, main: 0.25, recipe: 0.25, source: nhanes-wweia, n: 268, exp: 122 }
+  - { a: rice, b: zucchini, weight: 0.45, main: 0.3, recipe: 0, source: nhanes-wweia, n: 86, exp: 34 }
+  - { a: rice, b: avocado, weight: 0.4, main: 0.25, recipe: -0.1, source: nhanes-wweia, n: 208, exp: 107 }
+  - { a: rice, b: green-beans, weight: 0.35, main: 0.15, source: nhanes-wweia, n: 176, exp: 92 }
+  - { a: rice, b: corn, weight: 0.3, main: 0.1, source: nhanes-wweia, n: 177, exp: 102 }
+  - { a: rice, b: mushrooms, weight: 0.3, main: 0.15, recipe: 0.45, source: nhanes-wweia, n: 76, exp: 41 }
+  - { a: rice, b: tortillas, weight: 0.25, breakfast: 0.2, main: 0.15, source: nhanes-wweia, n: 658, exp: 458 }
+  - { a: rice, b: pumpkin, weight: 0.25, main: 0.2, recipe: 0.3, source: nhanes-wweia, n: 12, exp: 4 }
+  - { a: rice, b: grain-salad-grains, weight: 0.2, main: 0.1, recipe: 0.7, source: nhanes-wweia, n: 36, exp: 20 }
+  - { a: rice, b: cooking-greens, weight: 0.2, main: 0.05, recipe: -0.05, source: nhanes-wweia, n: 213, exp: 150 }
+  - { a: rice, b: bell-peppers, weight: 0.2, main: 0, recipe: 0.2, source: nhanes-wweia, n: 144, exp: 99 }
+  - { a: rice, b: cucumber, weight: 0.2, main: 0, recipe: 0.15, source: nhanes-wweia, n: 186, exp: 127 }
+  - { a: rice, b: aromatics, weight: 0.15, main: -0.05, recipe: 0.2, source: nhanes-wweia+ahn2011, n: 313, exp: 246 }
+  - { a: rice, b: oranges, weight: 0.15, main: 0.1, recipe: -0.15, source: nhanes-wweia, n: 101, exp: 75 }
+  - { a: rice, b: tomatoes, weight: 0.1, breakfast: 0.45, main: -0.15, recipe: -0.05, source: nhanes-wweia, n: 1271, exp: 1108 }
+  - { a: rice, b: lettuce, weight: -0.05, breakfast: 0.35, main: -0.35, recipe: 0, source: nhanes-wweia, n: 513, exp: 557 }
+  - { a: rice, b: pasta, weight: -0.15, main: -0.45, recipe: -0.65, source: nhanes-wweia, n: 361, exp: 468, note: "same role: alternatives, not a clash" }
+  - { a: rice, b: peaches, weight: -0.15, main: -0.15, recipe: -0.3, source: nhanes-wweia, n: 16, exp: 26 }
+  - { a: rice, b: butter, weight: -0.15, breakfast: 0, main: 0, recipe: -0.1, source: nhanes-wweia+ahn2011, n: 237, exp: 313 }
+  - { a: rice, b: raisins, weight: -0.2, main: 0, recipe: 0.05, source: nhanes-wweia, n: 17, exp: 33 }
+  - { a: rice, b: apples, weight: -0.25, breakfast: -0.2, main: -0.25, recipe: -0.3, source: nhanes-wweia, n: 74, exp: 121 }
+  - { a: rice, b: potatoes, weight: -0.3, breakfast: 0, main: -0.55, recipe: -0.65, source: nhanes-wweia, n: 387, exp: 622, note: "same role: alternatives, not a clash" }
+  - { a: rice, b: orange-juice, weight: -0.3, breakfast: -0.1, main: 0.1, recipe: -0.15, source: nhanes-wweia, n: 101, exp: 179 }
+  - { a: rice, b: bananas, weight: -0.35, breakfast: -0.25, main: -0.05, recipe: -0.25, source: nhanes-wweia, n: 118, exp: 237 }
+  - { a: rice, b: berries, weight: -0.35, breakfast: -0.1, main: -0.2, recipe: -0.55, source: nhanes-wweia, n: 48, exp: 106 }
+  - { a: rice, b: bread, weight: -0.85, breakfast: -0.5, main: -0.95, recipe: -0.65, source: nhanes-wweia, n: 479, exp: 1636, note: "same role: alternatives, not a clash" }
+  - { a: rice, b: cereal, weight: -0.95, breakfast: -0.35, main: -0.7, recipe: 0.1, source: nhanes-wweia, n: 24, exp: 284, note: "same role: alternatives, not a clash" }
+  # --- bread
+  - { a: bread, b: butter, weight: 0.6, breakfast: 1, main: 0.45, recipe: 0.4, source: nhanes-wweia+ahn2011, n: 1632, exp: 751 }
+  - { a: bread, b: lettuce, weight: 0.55, breakfast: 0.55, main: 0.6, recipe: 0.5, source: nhanes-wweia, n: 2237, exp: 1337 }
+  - { a: bread, b: potatoes, weight: 0.35, breakfast: 0.4, main: 0.35, recipe: -0.4, source: nhanes-wweia, n: 2106, exp: 1492 }
+  - { a: bread, b: aromatics, weight: 0.25, breakfast: 0.2, main: 0.45, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 953, exp: 590 }
+  - { a: bread, b: bell-peppers, weight: 0.2, breakfast: 0.2, main: 0.2, recipe: 0.05, source: nhanes-wweia, n: 330, exp: 237 }
+  - { a: bread, b: orange-juice, weight: 0.2, breakfast: 0.3, main: 0, recipe: -0.55, source: nhanes-wweia, n: 558, exp: 429 }
+  - { a: bread, b: vegetable-oil, weight: -0.05, breakfast: 0.4, main: -0.5, recipe: 0.05, source: nhanes-wweia+ahn2011, n: 723, exp: 944 }
+  - { a: bread, b: grain-salad-grains, weight: -0.15, breakfast: 0.05, main: -0.2, recipe: -0.4, source: nhanes-wweia, n: 29, exp: 47, note: "same role: alternatives, not a clash" }
+  - { a: bread, b: sweet-potatoes, weight: -0.15, breakfast: -0.1, main: -0.2, recipe: -0.3, source: nhanes-wweia, n: 72, exp: 105, note: "same role: alternatives, not a clash" }
+  - { a: bread, b: pumpkin, weight: -0.15, main: -0.15, recipe: -0.4, source: nhanes-wweia, n: 3, exp: 9 }
+  - { a: bread, b: peas, weight: -0.15, main: -0.15, recipe: -0.45, source: nhanes-wweia, n: 59, exp: 84 }
+  - { a: bread, b: oranges, weight: -0.15, breakfast: -0.1, main: -0.15, recipe: -0.45, source: nhanes-wweia, n: 131, exp: 180 }
+  - { a: bread, b: raisins, weight: -0.15, breakfast: -0.3, main: 0.05, recipe: -0.1, source: nhanes-wweia, n: 59, exp: 80 }
+  - { a: bread, b: green-beans, weight: -0.2, main: -0.25, source: nhanes-wweia, n: 145, exp: 220 }
+  - { a: bread, b: zucchini, weight: -0.2, main: -0.2, recipe: -0.1, source: nhanes-wweia, n: 50, exp: 81 }
+  - { a: bread, b: bananas, weight: -0.2, breakfast: -0.3, main: -0.05, recipe: -0.2, source: nhanes-wweia, n: 412, exp: 568 }
+  - { a: bread, b: carrots, weight: -0.25, breakfast: 0.05, main: -0.25, recipe: -0.3, source: nhanes-wweia, n: 281, exp: 406 }
+  - { a: bread, b: berries, weight: -0.25, breakfast: -0.35, main: -0.15, recipe: -0.45, source: nhanes-wweia, n: 163, exp: 254 }
+  - { a: bread, b: pasta, weight: -0.3, breakfast: -0.3, main: -0.35, recipe: -0.35, source: nhanes-wweia, n: 749, exp: 1123, note: "same role: alternatives, not a clash" }
+  - { a: bread, b: broccoli, weight: -0.3, breakfast: -0.1, main: -0.35, recipe: -0.1, source: nhanes-wweia, n: 165, exp: 288 }
+  - { a: bread, b: corn, weight: -0.3, breakfast: -0.15, main: -0.3, source: nhanes-wweia, n: 147, exp: 246 }
+  - { a: bread, b: mixed-veg, weight: -0.55, breakfast: -0.1, main: -0.65, source: nhanes-wweia, n: 468, exp: 1005 }
+  - { a: bread, b: cereal, weight: -0.7, breakfast: -0.85, main: -0.55, recipe: -0.1, source: nhanes-wweia, n: 200, exp: 681, note: "same role: alternatives, not a clash" }
+  - { a: bread, b: tortillas, weight: -1, breakfast: -0.95, main: -1, source: nhanes-wweia, n: 120, exp: 1099, note: "same role: alternatives, not a clash" }
+  # --- pasta
+  - { a: pasta, b: mixed-veg, weight: 0.8, breakfast: 0.7, main: 0.6, source: nhanes-wweia, n: 794, exp: 288 }
+  - { a: pasta, b: tomatoes, weight: 0.65, breakfast: 0.7, main: 0.45, recipe: 0.75, source: nhanes-wweia, n: 1555, exp: 761 }
+  - { a: pasta, b: olive-oil, weight: 0.4, main: 0.05, recipe: 0.65, source: nhanes-wweia+ahn2011, n: 26, exp: 17 }
+  - { a: pasta, b: green-beans, weight: 0.35, main: 0.15, source: nhanes-wweia, n: 122, exp: 63 }
+  - { a: pasta, b: broccoli, weight: 0.3, main: 0.1, recipe: 0.65, source: nhanes-wweia, n: 146, exp: 82 }
+  - { a: pasta, b: cooking-greens, weight: 0.25, main: 0.1, recipe: 0.05, source: nhanes-wweia, n: 163, exp: 103 }
+  - { a: pasta, b: corn, weight: 0.25, main: 0.1, source: nhanes-wweia, n: 120, exp: 70 }
+  - { a: pasta, b: carrots, weight: 0.2, main: 0, recipe: 0, source: nhanes-wweia, n: 166, exp: 116 }
+  - { a: pasta, b: aromatics, weight: 0.15, main: -0.2, recipe: 0.35, source: nhanes-wweia+ahn2011, n: 170, exp: 169 }
+  - { a: pasta, b: peas, weight: 0.15, main: 0, recipe: 0.5, source: nhanes-wweia, n: 35, exp: 24 }
+  - { a: pasta, b: cucumber, weight: 0.15, main: -0.05, recipe: -0.2, source: nhanes-wweia, n: 115, exp: 87 }
+  - { a: pasta, b: mushrooms, weight: 0.15, main: 0.05, recipe: 0.65, source: nhanes-wweia, n: 42, exp: 28 }
+  - { a: pasta, b: apples, weight: -0.2, main: -0.2, recipe: -0.75, source: nhanes-wweia, n: 54, exp: 83 }
+  - { a: pasta, b: grain-salad-grains, weight: -0.25, main: -0.35, recipe: -0.2, source: nhanes-wweia, n: 3, exp: 14, note: "same role: alternatives, not a clash" }
+  - { a: pasta, b: avocado, weight: -0.25, main: -0.4, recipe: -0.45, source: nhanes-wweia, n: 37, exp: 73 }
+  - { a: pasta, b: raisins, weight: -0.25, main: -0.05, recipe: -0.5, source: nhanes-wweia, n: 9, exp: 23 }
+  - { a: pasta, b: vegetable-oil, weight: -0.3, breakfast: -0.1, main: -0.35, recipe: -0.35, source: nhanes-wweia+ahn2011, n: 166, exp: 270 }
+  - { a: pasta, b: potatoes, weight: -0.35, breakfast: -0.1, main: -0.55, recipe: -0.65, source: nhanes-wweia, n: 247, exp: 427, note: "same role: alternatives, not a clash" }
+  - { a: pasta, b: berries, weight: -0.35, breakfast: -0.05, main: -0.2, recipe: -0.9, source: nhanes-wweia, n: 30, exp: 73 }
+  - { a: pasta, b: orange-juice, weight: -0.4, breakfast: -0.1, main: -0.05, recipe: -0.65, source: nhanes-wweia, n: 50, exp: 123 }
+  - { a: pasta, b: tortillas, weight: -0.55, breakfast: -0.1, main: -0.7, source: nhanes-wweia, n: 114, exp: 314, note: "same role: alternatives, not a clash" }
+  - { a: pasta, b: bananas, weight: -0.65, breakfast: -0.55, main: -0.3, recipe: -0.75, source: nhanes-wweia, n: 36, exp: 163 }
+  - { a: pasta, b: cereal, weight: -0.95, breakfast: -0.65, main: -0.7, recipe: -0.25, source: nhanes-wweia, n: 3, exp: 195, note: "same role: alternatives, not a clash" }
+  # --- cereal
+  - { a: cereal, b: bananas, weight: 0.85, breakfast: 0.55, main: 0.75, source: nhanes-wweia, n: 368, exp: 99 }
+  - { a: cereal, b: berries, weight: 0.65, breakfast: 0.5, main: 0.4, source: nhanes-wweia, n: 150, exp: 44 }
+  - { a: cereal, b: raisins, weight: 0.6, breakfast: 0.4, recipe: 0.5, source: nhanes-wweia, n: 59, exp: 14 }
+  - { a: cereal, b: orange-juice, weight: 0.55, breakfast: 0.25, recipe: -0.15, source: nhanes-wweia, n: 189, exp: 74 }
+  - { a: cereal, b: peaches, weight: 0.2, breakfast: 0.2, source: nhanes-wweia, n: 21, exp: 11 }
+  - { a: cereal, b: butter, weight: -0.05, breakfast: -0.6, main: -0.25, recipe: 0.3, source: nhanes-wweia+ahn2011, n: 59, exp: 130 }
+  - { a: cereal, b: grain-salad-grains, weight: -0.25, source: nhanes-wweia, n: 1, exp: 8, note: "same role: alternatives, not a clash" }
+  - { a: cereal, b: vegetable-oil, weight: -0.4, breakfast: -0.9, main: -0.5, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 14, exp: 164 }
+  - { a: cereal, b: sweet-potatoes, weight: -0.45, source: nhanes-wweia, n: 2, exp: 18, note: "same role: alternatives, not a clash" }
+  - { a: cereal, b: olive-oil, weight: -0.45, recipe: -0.45, source: nhanes-wweia+ahn2011, n: 0, exp: 10 }
+  - { a: cereal, b: aromatics, weight: -0.55, breakfast: -0.45, main: -0.6, recipe: -0.2, source: nhanes-wweia+ahn2011, n: 2, exp: 102 }
+  - { a: cereal, b: peas, weight: -0.55, recipe: -0.25, source: nhanes-wweia, n: 0, exp: 15 }
+  - { a: cereal, b: zucchini, weight: -0.55, recipe: -0.1, source: nhanes-wweia, n: 0, exp: 14 }
+  - { a: cereal, b: corn, weight: -0.65, main: -0.15, source: nhanes-wweia, n: 4, exp: 43 }
+  - { a: cereal, b: cucumber, weight: -0.65, main: -0.15, recipe: -0.25, source: nhanes-wweia, n: 6, exp: 53 }
+  - { a: cereal, b: mushrooms, weight: -0.65, recipe: 0, source: nhanes-wweia, n: 0, exp: 17 }
+  - { a: cereal, b: cooking-greens, weight: -0.8, breakfast: -0.25, main: -0.4, source: nhanes-wweia, n: 4, exp: 62 }
+  - { a: cereal, b: bell-peppers, weight: -0.8, breakfast: -0.15, main: -0.4, recipe: -0.15, source: nhanes-wweia, n: 1, exp: 41 }
+  - { a: cereal, b: green-beans, weight: -0.8, main: -0.35, source: nhanes-wweia, n: 0, exp: 38 }
+  - { a: cereal, b: avocado, weight: -0.8, breakfast: -0.6, main: -0.2, source: nhanes-wweia, n: 2, exp: 45 }
+  - { a: cereal, b: cabbage, weight: -0.85, main: -0.35, recipe: -0.15, source: nhanes-wweia, n: 1, exp: 51 }
+  - { a: cereal, b: carrots, weight: -0.85, breakfast: -0.3, main: -0.25, recipe: -0.15, source: nhanes-wweia, n: 4, exp: 70 }
+  - { a: cereal, b: broccoli, weight: -0.85, main: -0.3, source: nhanes-wweia, n: 1, exp: 50 }
+  - { a: cereal, b: tortillas, weight: -0.95, breakfast: -0.9, main: -0.5, source: nhanes-wweia, n: 14, exp: 191, note: "same role: alternatives, not a clash" }
+  - { a: cereal, b: potatoes, weight: -0.95, breakfast: -0.9, main: -0.85, recipe: 0.1, source: nhanes-wweia, n: 5, exp: 259, note: "same role: alternatives, not a clash" }
+  - { a: cereal, b: lettuce, weight: -0.95, breakfast: -0.6, main: -0.7, recipe: 0, source: nhanes-wweia, n: 6, exp: 232 }
+  - { a: cereal, b: mixed-veg, weight: -0.95, breakfast: -0.8, main: -0.7, source: nhanes-wweia, n: 5, exp: 174 }
+  - { a: cereal, b: tomatoes, weight: -1, breakfast: -0.8, main: -0.75, recipe: -0.45, source: nhanes-wweia, n: 28, exp: 461 }
+  # --- tortillas
+  - { a: tortillas, b: avocado, weight: 0.8, breakfast: 0.45, main: 0.75, source: nhanes-wweia, n: 272, exp: 72 }
+  - { a: tortillas, b: tomatoes, weight: 0.5, breakfast: 0.95, main: 0.25, source: nhanes-wweia, n: 1305, exp: 744 }
+  - { a: tortillas, b: bell-peppers, weight: 0.45, main: 0.35, source: nhanes-wweia, n: 152, exp: 66 }
+  - { a: tortillas, b: vegetable-oil, weight: 0.3, breakfast: 0.65, main: 0.15, source: nhanes-wweia, n: 421, exp: 264 }
+  - { a: tortillas, b: mixed-veg, weight: 0.25, breakfast: 0.4, main: 0.1, source: nhanes-wweia, n: 400, exp: 281 }
+  - { a: tortillas, b: aromatics, weight: 0.2, breakfast: 0.55, main: 0.05, source: nhanes-wweia, n: 236, exp: 165 }
+  - { a: tortillas, b: corn, weight: 0.2, main: 0.05, source: nhanes-wweia, n: 101, exp: 69 }
+  - { a: tortillas, b: carrots, weight: -0.15, main: -0.25, source: nhanes-wweia, n: 83, exp: 114 }
+  - { a: tortillas, b: apples, weight: -0.15, breakfast: -0.1, main: -0.15, source: nhanes-wweia, n: 56, exp: 81 }
+  - { a: tortillas, b: potatoes, weight: -0.2, breakfast: 0.65, main: -0.5, source: nhanes-wweia, n: 298, exp: 418, note: "same role: alternatives, not a clash" }
+  - { a: tortillas, b: grapes, weight: -0.2, breakfast: -0.05, main: -0.2, source: nhanes-wweia, n: 25, exp: 42 }
+  - { a: tortillas, b: olive-oil, weight: -0.2, main: -0.3, source: nhanes-wweia, n: 7, exp: 17 }
+  - { a: tortillas, b: grain-salad-grains, weight: -0.25, main: -0.3, source: nhanes-wweia, n: 3, exp: 13, note: "same role: alternatives, not a clash" }
+  - { a: tortillas, b: peaches, weight: -0.25, main: -0.2, source: nhanes-wweia, n: 6, exp: 18 }
+  - { a: tortillas, b: broccoli, weight: -0.3, main: -0.4, source: nhanes-wweia, n: 40, exp: 80 }
+  - { a: tortillas, b: cucumber, weight: -0.3, main: -0.4, source: nhanes-wweia, n: 43, exp: 85 }
+  - { a: tortillas, b: peas, weight: -0.35, main: -0.4, source: nhanes-wweia, n: 6, exp: 23 }
+  - { a: tortillas, b: sweet-potatoes, weight: -0.4, main: -0.5, source: nhanes-wweia, n: 6, exp: 29, note: "same role: alternatives, not a clash" }
+  - { a: tortillas, b: cooking-greens, weight: -0.4, main: -0.5, source: nhanes-wweia, n: 37, exp: 101 }
+  - { a: tortillas, b: berries, weight: -0.4, breakfast: -0.35, main: -0.2, source: nhanes-wweia, n: 26, exp: 71 }
+  - { a: tortillas, b: raisins, weight: -0.4, breakfast: -0.25, main: -0.15, source: nhanes-wweia, n: 4, exp: 22 }
+  - { a: tortillas, b: bananas, weight: -0.5, breakfast: -0.5, main: -0.25, source: nhanes-wweia, n: 53, exp: 159 }
+  - { a: tortillas, b: green-beans, weight: -0.55, main: -0.7, source: nhanes-wweia, n: 11, exp: 62 }
+  - { a: tortillas, b: butter, weight: -0.65, breakfast: -0.4, main: -0.65, source: nhanes-wweia, n: 53, exp: 210 }
+  # --- grain-salad-grains
+  - { a: grain-salad-grains, b: cooking-greens, weight: 0.5, main: 0.45, source: nhanes-wweia, n: 23, exp: 4 }
+  - { a: grain-salad-grains, b: carrots, weight: 0.3, main: 0.25, recipe: 0.7, source: nhanes-wweia, n: 16, exp: 5 }
+  - { a: grain-salad-grains, b: aromatics, weight: 0.25, main: 0.35, recipe: 0.05, source: nhanes-wweia+ahn2011, n: 27, exp: 7 }
+  - { a: grain-salad-grains, b: broccoli, weight: 0.25, main: 0.15, recipe: 0.05, source: nhanes-wweia, n: 11, exp: 3 }
+  - { a: grain-salad-grains, b: bell-peppers, weight: 0.25, main: 0.2, recipe: -0.15, source: nhanes-wweia, n: 10, exp: 3 }
+  - { a: grain-salad-grains, b: mixed-veg, weight: 0.2, main: 0.15, source: nhanes-wweia, n: 24, exp: 12 }
+  - { a: grain-salad-grains, b: vegetable-oil, weight: 0.2, main: 0.2, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 27, exp: 11 }
+  - { a: grain-salad-grains, b: lettuce, weight: 0.15, main: 0.05, recipe: 0, source: nhanes-wweia, n: 24, exp: 16 }
+  - { a: grain-salad-grains, b: peas, weight: 0.15, source: ahn2011, n: 18, exp: 7 }
+  - { a: grain-salad-grains, b: mushrooms, weight: 0.15, source: ahn2011, n: 45, exp: 23 }
+  - { a: grain-salad-grains, b: potatoes, weight: -0.2, main: -0.3, recipe: 0, source: nhanes-wweia, n: 7, exp: 18, note: "same role: alternatives, not a clash" }
+  # --- potatoes
+  - { a: potatoes, b: green-beans, weight: 0.7, main: 0.6, source: nhanes-wweia, n: 269, exp: 84 }
+  - { a: potatoes, b: corn, weight: 0.6, main: 0.45, source: nhanes-wweia, n: 248, exp: 93 }
+  - { a: potatoes, b: peas, weight: 0.45, main: 0.35, recipe: 0.35, source: nhanes-wweia, n: 86, exp: 32 }
+  - { a: potatoes, b: butter, weight: 0.4, breakfast: 0.2, main: 0.65, recipe: 0.35, source: nhanes-wweia+ahn2011, n: 519, exp: 285 }
+  - { a: potatoes, b: cabbage, weight: 0.35, main: 0.2, recipe: 0.3, source: nhanes-wweia, n: 204, exp: 111 }
+  - { a: potatoes, b: mushrooms, weight: 0.35, main: 0.25, recipe: -0.05, source: nhanes-wweia, n: 84, exp: 38 }
+  - { a: potatoes, b: aromatics, weight: 0.3, breakfast: 0.55, main: 0.2, recipe: 0.25, source: nhanes-wweia+ahn2011, n: 400, exp: 224 }
+  - { a: potatoes, b: broccoli, weight: 0.25, main: 0.1, recipe: 0, source: nhanes-wweia, n: 170, exp: 109 }
+  - { a: potatoes, b: lettuce, weight: 0.25, breakfast: 0.25, main: 0.05, recipe: -0.45, source: nhanes-wweia, n: 713, exp: 508 }
+  - { a: potatoes, b: carrots, weight: 0.2, main: 0.05, recipe: 0.85, source: nhanes-wweia, n: 214, exp: 154 }
+  - { a: potatoes, b: mixed-veg, weight: 0.2, breakfast: 0.7, main: 0, source: nhanes-wweia, n: 507, exp: 382 }
+  - { a: potatoes, b: tomatoes, weight: 0.05, breakfast: 0.55, main: -0.25, recipe: -0.15, source: nhanes-wweia, n: 1048, exp: 1011 }
+  - { a: potatoes, b: vegetable-oil, weight: 0.05, breakfast: 0.45, main: 0.05, recipe: -0.05, source: nhanes-wweia+ahn2011, n: 460, exp: 359 }
+  - { a: potatoes, b: orange-juice, weight: -0.15, breakfast: 0.3, main: -0.15, recipe: -0.8, source: nhanes-wweia, n: 117, exp: 163 }
+  - { a: potatoes, b: oranges, weight: -0.2, breakfast: 0.05, main: -0.25, recipe: -0.75, source: nhanes-wweia, n: 43, exp: 68 }
+  - { a: potatoes, b: apples, weight: -0.25, breakfast: -0.25, main: -0.3, recipe: -0.4, source: nhanes-wweia, n: 60, exp: 110 }
+  - { a: potatoes, b: raisins, weight: -0.25, breakfast: -0.35, main: 0, recipe: -0.45, source: nhanes-wweia, n: 13, exp: 31 }
+  - { a: potatoes, b: grapes, weight: -0.25, breakfast: 0.05, main: -0.35, recipe: -0.5, source: nhanes-wweia, n: 30, exp: 58 }
+  - { a: potatoes, b: berries, weight: -0.35, breakfast: -0.15, main: -0.2, recipe: -0.9, source: nhanes-wweia, n: 44, exp: 96 }
+  - { a: potatoes, b: bananas, weight: -0.65, breakfast: -0.5, main: -0.4, recipe: -0.5, source: nhanes-wweia, n: 51, exp: 216 }
+  # --- sweet-potatoes
+  - { a: sweet-potatoes, b: cooking-greens, weight: 0.7, main: 0.65, source: nhanes-wweia, n: 54, exp: 10 }
+  - { a: sweet-potatoes, b: green-beans, weight: 0.5, main: 0.45, source: nhanes-wweia, n: 28, exp: 6 }
+  - { a: sweet-potatoes, b: broccoli, weight: 0.45, main: 0.35, recipe: -0.2, source: nhanes-wweia, n: 28, exp: 8 }
+  - { a: sweet-potatoes, b: butter, weight: 0.45, main: 0.8, recipe: 0.3, source: nhanes-wweia+ahn2011, n: 74, exp: 20 }
+  - { a: sweet-potatoes, b: cabbage, weight: 0.4, main: 0.3, recipe: -0.05, source: nhanes-wweia, n: 27, exp: 8 }
+  - { a: sweet-potatoes, b: corn, weight: 0.4, main: 0.3, source: nhanes-wweia, n: 24, exp: 7 }
+  - { a: sweet-potatoes, b: vegetable-oil, weight: 0.35, main: 0.55, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 86, exp: 25 }
+  - { a: sweet-potatoes, b: carrots, weight: 0.25, main: 0.15, recipe: 0.25, source: nhanes-wweia, n: 25, exp: 11 }
+  - { a: sweet-potatoes, b: cucumber, weight: 0.2, main: 0.1, recipe: -0.35, source: nhanes-wweia, n: 16, exp: 8 }
+  - { a: sweet-potatoes, b: orange-juice, weight: -0.15, recipe: 0.45, source: nhanes-wweia, n: 5, exp: 11 }
+  - { a: sweet-potatoes, b: bananas, weight: -0.2, main: -0.1, source: nhanes-wweia, n: 6, exp: 15 }
+  - { a: sweet-potatoes, b: mushrooms, weight: -0.25, source: ahn2011, n: 5, exp: 35 }
+  # --- cabbage
+  - { a: cabbage, b: carrots, weight: 0.95, main: 0.9, recipe: 0.9, source: nhanes-wweia, n: 192, exp: 30 }
+  - { a: cabbage, b: vegetable-oil, weight: 0.55, main: 0.65, recipe: 0.45, source: nhanes-wweia+ahn2011, n: 217, exp: 70 }
+  - { a: cabbage, b: lettuce, weight: 0.45, main: 0.25, recipe: 0.05, source: nhanes-wweia, n: 217, exp: 99 }
+  - { a: cabbage, b: broccoli, weight: 0.4, main: 0.25, recipe: 0.2, source: nhanes-wweia, n: 54, exp: 21 }
+  - { a: cabbage, b: cooking-greens, weight: 0.4, main: 0.3, source: nhanes-wweia, n: 67, exp: 27 }
+  - { a: cabbage, b: cucumber, weight: 0.4, main: 0.25, recipe: 0.15, source: nhanes-wweia, n: 57, exp: 23 }
+  - { a: cabbage, b: corn, weight: 0.35, main: 0.2, source: nhanes-wweia, n: 44, exp: 18 }
+  - { a: cabbage, b: raisins, weight: 0.3, main: 0.5, recipe: -0.1, source: nhanes-wweia, n: 18, exp: 6 }
+  - { a: cabbage, b: aromatics, weight: 0.25, main: 0.25, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 103, exp: 44 }
+  - { a: cabbage, b: apples, weight: 0.25, main: 0.25, recipe: 0.35, source: nhanes-wweia, n: 40, exp: 22 }
+  - { a: cabbage, b: bell-peppers, weight: 0.2, main: 0.1, recipe: 0.1, source: nhanes-wweia, n: 32, exp: 18 }
+  - { a: cabbage, b: zucchini, weight: 0.2, main: 0.05, recipe: 0.05, source: nhanes-wweia, n: 13, exp: 6 }
+  - { a: cabbage, b: mushrooms, weight: 0.2, main: 0.1, recipe: -0.15, source: nhanes-wweia, n: 16, exp: 7 }
+  - { a: cabbage, b: bananas, weight: -0.3, main: -0.05, recipe: -0.15, source: nhanes-wweia, n: 17, exp: 42 }
+  - { a: cabbage, b: orange-juice, weight: -0.4, main: -0.15, recipe: -0.3, source: nhanes-wweia, n: 7, exp: 32 }
+  # --- carrots
+  - { a: carrots, b: lettuce, weight: 1, breakfast: 0.55, main: 1, recipe: 0.05, source: nhanes-wweia, n: 710, exp: 138 }
+  - { a: carrots, b: broccoli, weight: 0.95, main: 0.95, recipe: 0.6, source: nhanes-wweia, n: 237, exp: 30 }
+  - { a: carrots, b: cucumber, weight: 0.95, main: 0.95, recipe: 0.35, source: nhanes-wweia, n: 219, exp: 31 }
+  - { a: carrots, b: cooking-greens, weight: 0.75, main: 0.6, recipe: 0.1, source: nhanes-wweia, n: 152, exp: 37 }
+  - { a: carrots, b: bell-peppers, weight: 0.65, main: 0.5, recipe: 0.2, source: nhanes-wweia, n: 98, exp: 25 }
+  - { a: carrots, b: peas, weight: 0.65, main: 0.55, recipe: 0.75, source: nhanes-wweia, n: 46, exp: 9 }
+  - { a: carrots, b: zucchini, weight: 0.65, main: 0.55, recipe: 0.6, source: nhanes-wweia, n: 45, exp: 8 }
+  - { a: carrots, b: aromatics, weight: 0.55, main: 0.6, recipe: 0.35, source: nhanes-wweia+ahn2011, n: 226, exp: 61 }
+  - { a: carrots, b: tomatoes, weight: 0.55, breakfast: 0.6, main: 0.3, recipe: 0.1, source: nhanes-wweia, n: 570, exp: 275 }
+  - { a: carrots, b: corn, weight: 0.5, main: 0.35, source: nhanes-wweia, n: 75, exp: 25 }
+  - { a: carrots, b: green-beans, weight: 0.5, main: 0.35, source: nhanes-wweia, n: 72, exp: 23 }
+  - { a: carrots, b: mushrooms, weight: 0.5, main: 0.4, recipe: 0.4, source: nhanes-wweia, n: 40, exp: 10 }
+  - { a: carrots, b: mixed-veg, weight: 0.35, main: 0.2, source: nhanes-wweia, n: 197, exp: 104 }
+  - { a: carrots, b: grapes, weight: 0.25, main: 0.2, recipe: -0.25, source: nhanes-wweia, n: 32, exp: 16 }
+  - { a: carrots, b: olive-oil, weight: 0.25, main: 0.4, recipe: 0, source: nhanes-wweia+ahn2011, n: 27, exp: 6 }
+  - { a: carrots, b: vegetable-oil, weight: 0.25, main: 0.25, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 169, exp: 98 }
+  - { a: carrots, b: avocado, weight: 0.15, main: 0.05, recipe: -0.35, source: nhanes-wweia, n: 39, exp: 27 }
+  - { a: carrots, b: apples, weight: 0.15, main: 0.1, recipe: -0.05, source: nhanes-wweia, n: 42, exp: 30 }
+  - { a: carrots, b: raisins, weight: 0.15, main: 0.3, recipe: 0.05, source: nhanes-wweia, n: 15, exp: 8 }
+  - { a: carrots, b: butter, weight: 0.1, main: 0.35, recipe: 0, source: nhanes-wweia+ahn2011, n: 110, exp: 78 }
+  - { a: carrots, b: orange-juice, weight: -0.2, main: 0.1, recipe: -0.25, source: nhanes-wweia, n: 26, exp: 44 }
+  - { a: carrots, b: bananas, weight: -0.25, main: -0.05, recipe: -0.5, source: nhanes-wweia, n: 28, exp: 59 }
+  # --- aromatics
+  - { a: aromatics, b: tomatoes, weight: 0.9, breakfast: 0.75, main: 0.75, recipe: 0.85, source: nhanes-wweia+ahn2011, n: 1178, exp: 400 }
+  - { a: aromatics, b: bell-peppers, weight: 0.8, breakfast: 0.65, main: 0.95, recipe: 0.65, source: nhanes-wweia+ahn2011, n: 326, exp: 36 }
+  - { a: aromatics, b: mushrooms, weight: 0.6, main: 0.75, recipe: 0.3, source: nhanes-wweia+ahn2011, n: 92, exp: 15 }
+  - { a: aromatics, b: olive-oil, weight: 0.6, main: 0.5, recipe: 0.55, source: nhanes-wweia+ahn2011, n: 42, exp: 9 }
+  - { a: aromatics, b: zucchini, weight: 0.55, main: 0.7, recipe: 0.25, source: nhanes-wweia+ahn2011, n: 73, exp: 12 }
+  - { a: aromatics, b: cucumber, weight: 0.55, main: 0.95, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 267, exp: 46 }
+  - { a: aromatics, b: lettuce, weight: 0.5, breakfast: 0.65, main: 1, recipe: 0.05, source: nhanes-wweia+ahn2011, n: 1029, exp: 201 }
+  - { a: aromatics, b: cooking-greens, weight: 0.4, main: 0.5, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 175, exp: 54 }
+  - { a: aromatics, b: avocado, weight: 0.35, main: 0.4, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 110, exp: 39 }
+  - { a: aromatics, b: peas, weight: 0.25, main: 0.25, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 34, exp: 13 }
+  - { a: aromatics, b: vegetable-oil, weight: 0.25, breakfast: 0.4, main: 0.35, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 273, exp: 142 }
+  - { a: aromatics, b: broccoli, weight: 0.2, main: 0.15, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 79, exp: 43 }
+  - { a: aromatics, b: corn, weight: 0.2, main: 0.1, source: nhanes-wweia, n: 62, exp: 37 }
+  - { a: aromatics, b: oranges, weight: -0.2, main: 0, recipe: -0.45, source: nhanes-wweia+ahn2011, n: 31, exp: 27 }
+  - { a: aromatics, b: grapes, weight: -0.2, main: 0, recipe: -0.45, source: nhanes-wweia+ahn2011, n: 25, exp: 23 }
+  - { a: aromatics, b: apples, weight: -0.25, main: -0.1, recipe: -0.45, source: nhanes-wweia+ahn2011, n: 34, exp: 44 }
+  - { a: aromatics, b: raisins, weight: -0.25, main: 0.05, recipe: -0.35, source: nhanes-wweia+ahn2011, n: 7, exp: 12 }
+  - { a: aromatics, b: peaches, weight: -0.25, main: 0.05, recipe: -0.5, source: nhanes-wweia+ahn2011, n: 11, exp: 9 }
+  - { a: aromatics, b: orange-juice, weight: -0.3, breakfast: 0, main: 0.05, recipe: -0.4, source: nhanes-wweia+ahn2011, n: 37, exp: 64 }
+  - { a: aromatics, b: bananas, weight: -0.5, breakfast: -0.05, main: -0.15, recipe: -0.65, source: nhanes-wweia+ahn2011, n: 31, exp: 85 }
+  - { a: aromatics, b: berries, weight: -0.55, main: -0.1, recipe: -0.9, source: nhanes-wweia+ahn2011, n: 20, exp: 38 }
+  # --- broccoli
+  - { a: broccoli, b: zucchini, weight: 0.65, main: 0.5, recipe: 0.25, source: nhanes-wweia, n: 35, exp: 6 }
+  - { a: broccoli, b: mushrooms, weight: 0.45, main: 0.35, recipe: 0.45, source: nhanes-wweia, n: 28, exp: 7 }
+  - { a: broccoli, b: corn, weight: 0.4, main: 0.3, source: nhanes-wweia, n: 51, exp: 18 }
+  - { a: broccoli, b: green-beans, weight: 0.4, main: 0.25, source: nhanes-wweia, n: 45, exp: 16 }
+  - { a: broccoli, b: vegetable-oil, weight: 0.4, main: 0.55, recipe: 0.2, source: nhanes-wweia+ahn2011, n: 187, exp: 69 }
+  - { a: broccoli, b: cooking-greens, weight: 0.3, main: 0.2, source: nhanes-wweia, n: 57, exp: 26 }
+  - { a: broccoli, b: bell-peppers, weight: 0.3, main: 0.2, recipe: 0.2, source: nhanes-wweia, n: 39, exp: 17 }
+  - { a: broccoli, b: cucumber, weight: 0.25, main: 0.1, recipe: -0.05, source: nhanes-wweia, n: 43, exp: 22 }
+  - { a: broccoli, b: lettuce, weight: 0.2, main: 0, recipe: -0.15, source: nhanes-wweia, n: 145, exp: 98 }
+  - { a: broccoli, b: peas, weight: 0.2, main: 0.15, recipe: 0.25, source: nhanes-wweia, n: 14, exp: 6 }
+  - { a: broccoli, b: raisins, weight: 0.2, main: 0.25, recipe: 0.2, source: nhanes-wweia, n: 13, exp: 6 }
+  - { a: broccoli, b: butter, weight: 0.2, main: 0.5, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 103, exp: 55 }
+  - { a: broccoli, b: olive-oil, weight: 0.15, main: 0.2, recipe: 0.05, source: nhanes-wweia+ahn2011, n: 13, exp: 4 }
+  - { a: broccoli, b: orange-juice, weight: -0.25, main: 0, recipe: -0.15, source: nhanes-wweia, n: 13, exp: 31 }
+  - { a: broccoli, b: bananas, weight: -0.35, main: -0.15, recipe: -0.25, source: nhanes-wweia, n: 13, exp: 42 }
+  # --- cooking-greens
+  - { a: cooking-greens, b: cucumber, weight: 0.85, main: 0.7, source: nhanes-wweia, n: 137, exp: 28 }
+  - { a: cooking-greens, b: bell-peppers, weight: 0.8, main: 0.7, recipe: 0, source: nhanes-wweia, n: 112, exp: 22 }
+  - { a: cooking-greens, b: lettuce, weight: 0.7, main: 0.55, source: nhanes-wweia, n: 359, exp: 122 }
+  - { a: cooking-greens, b: mushrooms, weight: 0.55, main: 0.4, recipe: -0.1, source: nhanes-wweia, n: 39, exp: 9 }
+  - { a: cooking-greens, b: olive-oil, weight: 0.55, main: 0.6, recipe: 0.4, source: nhanes-wweia+ahn2011, n: 36, exp: 5 }
+  - { a: cooking-greens, b: tomatoes, weight: 0.45, breakfast: 0.35, main: 0.25, recipe: -0.1, source: nhanes-wweia, n: 464, exp: 243 }
+  - { a: cooking-greens, b: avocado, weight: 0.45, main: 0.35, source: nhanes-wweia, n: 65, exp: 23 }
+  - { a: cooking-greens, b: corn, weight: 0.3, main: 0.2, source: nhanes-wweia, n: 48, exp: 22 }
+  - { a: cooking-greens, b: zucchini, weight: 0.25, main: 0.2, source: nhanes-wweia, n: 19, exp: 7 }
+  - { a: cooking-greens, b: raisins, weight: 0.25, main: 0.45, source: nhanes-wweia, n: 17, exp: 7 }
+  - { a: cooking-greens, b: peas, weight: 0.2, main: 0.15, source: nhanes-wweia, n: 17, exp: 8 }
+  - { a: cooking-greens, b: grapes, weight: 0.2, main: 0.2, source: nhanes-wweia, n: 25, exp: 14 }
+  - { a: cooking-greens, b: vegetable-oil, weight: 0.2, breakfast: 0.6, main: 0.55, recipe: -0.15, source: nhanes-wweia+ahn2011, n: 235, exp: 86 }
+  - { a: cooking-greens, b: green-beans, weight: 0.15, main: 0, source: nhanes-wweia, n: 29, exp: 20 }
+  - { a: cooking-greens, b: apples, weight: 0.15, main: 0.15, source: nhanes-wweia, n: 38, exp: 27 }
+  - { a: cooking-greens, b: berries, weight: 0.15, main: 0.25, source: nhanes-wweia, n: 34, exp: 23 }
+  - { a: cooking-greens, b: bananas, weight: -0.25, breakfast: -0.05, main: -0.05, source: nhanes-wweia, n: 26, exp: 52 }
+  - { a: cooking-greens, b: orange-juice, weight: -0.3, breakfast: 0, main: -0.1, source: nhanes-wweia, n: 14, exp: 39 }
+  # --- lettuce
+  - { a: lettuce, b: tomatoes, weight: 1, breakfast: 0.9, main: 1, recipe: 0.45, source: nhanes-wweia, n: 3261, exp: 906 }
+  - { a: lettuce, b: cucumber, weight: 1, breakfast: 0.6, main: 1, recipe: 0.85, source: nhanes-wweia, n: 761, exp: 103 }
+  - { a: lettuce, b: bell-peppers, weight: 0.95, main: 0.85, recipe: 0.15, source: nhanes-wweia, n: 376, exp: 81 }
+  - { a: lettuce, b: avocado, weight: 0.75, breakfast: 0.5, main: 0.65, recipe: 0.9, source: nhanes-wweia, n: 299, exp: 87 }
+  - { a: lettuce, b: olive-oil, weight: 0.5, main: 0.7, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 104, exp: 20 }
+  - { a: lettuce, b: mushrooms, weight: 0.45, main: 0.3, recipe: -0.3, source: nhanes-wweia, n: 85, exp: 34 }
+  - { a: lettuce, b: corn, weight: 0.25, main: 0.1, source: nhanes-wweia, n: 139, exp: 84 }
+  - { a: lettuce, b: vegetable-oil, weight: 0.25, breakfast: 0.05, main: -0.1, recipe: 0.5, source: nhanes-wweia+ahn2011, n: 314, exp: 322 }
+  - { a: lettuce, b: peas, weight: 0.2, main: 0.05, recipe: 0.25, source: nhanes-wweia, n: 46, exp: 28 }
+  - { a: lettuce, b: zucchini, weight: 0.2, main: 0.1, recipe: -0.45, source: nhanes-wweia, n: 48, exp: 28 }
+  - { a: lettuce, b: apples, weight: 0.15, main: 0.1, recipe: 0.15, source: nhanes-wweia, n: 126, exp: 99 }
+  - { a: lettuce, b: grapes, weight: 0.15, main: 0.15, recipe: 0.55, source: nhanes-wweia, n: 72, exp: 52 }
+  - { a: lettuce, b: raisins, weight: 0.05, main: 0.35, recipe: -0.1, source: nhanes-wweia, n: 33, exp: 27 }
+  - { a: lettuce, b: green-beans, weight: -0.1, main: -0.3, source: nhanes-wweia, n: 56, exp: 75 }
+  - { a: lettuce, b: mixed-veg, weight: -0.2, main: -0.4, source: nhanes-wweia, n: 243, exp: 342 }
+  - { a: lettuce, b: orange-juice, weight: -0.35, breakfast: -0.2, main: 0.05, recipe: -0.05, source: nhanes-wweia, n: 69, exp: 146 }
+  - { a: lettuce, b: butter, weight: -0.45, breakfast: -0.1, main: -0.05, recipe: -0.65, source: nhanes-wweia+ahn2011, n: 181, exp: 256 }
+  - { a: lettuce, b: bananas, weight: -0.5, breakfast: -0.25, main: -0.2, recipe: -0.15, source: nhanes-wweia, n: 63, exp: 194 }
+  # --- bell-peppers
+  - { a: bell-peppers, b: cucumber, weight: 0.95, main: 0.95, recipe: 0.2, source: nhanes-wweia, n: 135, exp: 18 }
+  - { a: bell-peppers, b: tomatoes, weight: 0.65, breakfast: 0.45, main: 0.5, recipe: 0.75, source: nhanes-wweia, n: 433, exp: 161 }
+  - { a: bell-peppers, b: mushrooms, weight: 0.65, main: 0.55, recipe: 0.3, source: nhanes-wweia, n: 37, exp: 6 }
+  - { a: bell-peppers, b: avocado, weight: 0.65, main: 0.55, recipe: 0.05, source: nhanes-wweia, n: 68, exp: 16 }
+  - { a: bell-peppers, b: zucchini, weight: 0.6, main: 0.55, recipe: 0.5, source: nhanes-wweia, n: 30, exp: 5 }
+  - { a: bell-peppers, b: mixed-veg, weight: 0.45, main: 0.35, source: nhanes-wweia, n: 148, exp: 61 }
+  - { a: bell-peppers, b: olive-oil, weight: 0.45, main: 0.35, recipe: 0.55, source: nhanes-wweia+ahn2011, n: 17, exp: 4 }
+  - { a: bell-peppers, b: corn, weight: 0.3, main: 0.15, source: nhanes-wweia, n: 33, exp: 15 }
+  - { a: bell-peppers, b: peas, weight: 0.25, main: 0.15, recipe: 0.25, source: nhanes-wweia, n: 14, exp: 5 }
+  - { a: bell-peppers, b: vegetable-oil, weight: 0.2, main: 0.2, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 98, exp: 57 }
+  - { a: bell-peppers, b: peaches, weight: -0.15, source: ahn2011, n: 27, exp: 56 }
+  - { a: bell-peppers, b: pumpkin, weight: -0.2, source: ahn2011, n: 28, exp: 77 }
+  - { a: bell-peppers, b: raisins, weight: -0.2, source: ahn2011, n: 82, exp: 171 }
+  - { a: bell-peppers, b: orange-juice, weight: -0.3, main: -0.05, recipe: -0.35, source: nhanes-wweia, n: 8, exp: 26 }
+  - { a: bell-peppers, b: bananas, weight: -0.35, main: -0.15, recipe: -0.4, source: nhanes-wweia, n: 10, exp: 34 }
+  # --- tomatoes
+  - { a: tomatoes, b: cucumber, weight: 1, breakfast: 0.75, main: 0.9, recipe: 0.2, source: nhanes-wweia, n: 796, exp: 206 }
+  - { a: tomatoes, b: avocado, weight: 0.75, breakfast: 0.75, main: 0.65, recipe: 0.6, source: nhanes-wweia, n: 515, exp: 174 }
+  - { a: tomatoes, b: mixed-veg, weight: 0.65, breakfast: 0.95, main: 0.35, source: nhanes-wweia, n: 1418, exp: 681 }
+  - { a: tomatoes, b: olive-oil, weight: 0.55, main: 0.35, recipe: 0.7, source: nhanes-wweia+ahn2011, n: 99, exp: 40 }
+  - { a: tomatoes, b: zucchini, weight: 0.25, main: 0.1, recipe: 0.5, source: nhanes-wweia, n: 93, exp: 55 }
+  - { a: tomatoes, b: corn, weight: 0.15, main: -0.05, source: nhanes-wweia, n: 214, exp: 166 }
+  - { a: tomatoes, b: raisins, weight: -0.15, breakfast: -0.1, main: 0.05, recipe: -0.4, source: nhanes-wweia, n: 35, exp: 54 }
+  - { a: tomatoes, b: apples, weight: -0.2, breakfast: -0.05, main: -0.25, recipe: -0.75, source: nhanes-wweia, n: 138, exp: 197 }
+  - { a: tomatoes, b: berries, weight: -0.2, breakfast: -0.1, main: 0, recipe: -0.9, source: nhanes-wweia, n: 119, exp: 172 }
+  - { a: tomatoes, b: orange-juice, weight: -0.25, breakfast: 0.05, main: 0.05, recipe: -0.6, source: nhanes-wweia, n: 186, exp: 290 }
+  - { a: tomatoes, b: butter, weight: -0.45, breakfast: -0.1, main: -0.2, recipe: -0.6, source: nhanes-wweia+ahn2011, n: 312, exp: 509 }
+  - { a: tomatoes, b: bananas, weight: -0.55, breakfast: -0.4, main: -0.3, recipe: -0.5, source: nhanes-wweia, n: 133, exp: 385 }
+  # --- pumpkin
+  - { a: pumpkin, b: olive-oil, weight: -0.2, source: ahn2011, n: 43, exp: 100 }
+  # --- mixed-veg
+  - { a: mixed-veg, b: mushrooms, weight: 0.3, main: 0.25, source: nhanes-wweia, n: 54, exp: 25 }
+  - { a: mixed-veg, b: avocado, weight: 0.2, main: 0.05, source: nhanes-wweia, n: 95, exp: 66 }
+  - { a: mixed-veg, b: apples, weight: -0.15, breakfast: -0.15, main: -0.15, source: nhanes-wweia, n: 51, exp: 74 }
+  - { a: mixed-veg, b: butter, weight: -0.2, breakfast: -0.1, main: -0.1, source: nhanes-wweia, n: 126, exp: 192 }
+  - { a: mixed-veg, b: raisins, weight: -0.25, main: 0, source: nhanes-wweia, n: 8, exp: 21 }
+  - { a: mixed-veg, b: berries, weight: -0.3, breakfast: -0.1, main: -0.15, source: nhanes-wweia, n: 30, exp: 65 }
+  - { a: mixed-veg, b: bananas, weight: -0.4, breakfast: -0.25, main: -0.15, source: nhanes-wweia, n: 57, exp: 145 }
+  # --- peas
+  - { a: peas, b: corn, weight: 0.6, main: 0.5, source: nhanes-wweia, n: 30, exp: 5 }
+  - { a: peas, b: vegetable-oil, weight: 0.25, main: 0.25, recipe: 0.25, source: nhanes-wweia+ahn2011, n: 41, exp: 20 }
+  - { a: peas, b: green-beans, weight: 0.15, main: 0.1, source: nhanes-wweia, n: 10, exp: 5 }
+  - { a: peas, b: mushrooms, weight: 0.15, source: ahn2011, n: 160, exp: 92 }
+  - { a: peas, b: butter, weight: 0.1, main: 0.45, recipe: -0.05, source: nhanes-wweia+ahn2011, n: 37, exp: 16 }
+  - { a: peas, b: oranges, weight: -0.15, source: ahn2011, n: 10, exp: 31 }
+  - { a: peas, b: bananas, weight: -0.2, main: -0.05, recipe: -0.2, source: nhanes-wweia, n: 4, exp: 12 }
+  - { a: peas, b: orange-juice, weight: -0.2, recipe: -0.35, source: nhanes-wweia, n: 2, exp: 9 }
+  # --- corn
+  - { a: corn, b: butter, weight: 0.65, main: 0.9, source: nhanes-wweia, n: 155, exp: 47 }
+  - { a: corn, b: green-beans, weight: 0.55, main: 0.45, source: nhanes-wweia, n: 53, exp: 14 }
+  - { a: corn, b: avocado, weight: 0.3, main: 0.25, source: nhanes-wweia, n: 38, exp: 16 }
+  - { a: corn, b: mushrooms, weight: 0.25, main: 0.2, source: nhanes-wweia, n: 16, exp: 6 }
+  - { a: corn, b: cucumber, weight: 0.2, main: 0.1, source: nhanes-wweia, n: 35, exp: 19 }
+  - { a: corn, b: vegetable-oil, weight: 0.2, main: 0.15, source: nhanes-wweia, n: 90, exp: 59 }
+  - { a: corn, b: oranges, weight: -0.15, main: -0.2, source: nhanes-wweia, n: 4, exp: 11 }
+  - { a: corn, b: berries, weight: -0.15, main: -0.05, source: nhanes-wweia, n: 7, exp: 16 }
+  - { a: corn, b: orange-juice, weight: -0.25, main: -0.05, source: nhanes-wweia, n: 10, exp: 27 }
+  - { a: corn, b: bananas, weight: -0.45, main: -0.25, source: nhanes-wweia, n: 8, exp: 36 }
+  # --- green-beans
+  - { a: green-beans, b: vegetable-oil, weight: 0.5, main: 0.5, source: nhanes-wweia, n: 142, exp: 53 }
+  - { a: green-beans, b: mushrooms, weight: 0.4, main: 0.3, source: nhanes-wweia, n: 22, exp: 6 }
+  - { a: green-beans, b: butter, weight: 0.25, main: 0.35, source: nhanes-wweia, n: 70, exp: 42 }
+  - { a: green-beans, b: zucchini, weight: 0.15, main: 0.1, source: nhanes-wweia, n: 10, exp: 5 }
+  - { a: green-beans, b: cucumber, weight: 0.15, main: 0.05, source: nhanes-wweia, n: 27, exp: 17 }
+  - { a: green-beans, b: oranges, weight: -0.15, main: -0.15, source: nhanes-wweia, n: 4, exp: 10 }
+  - { a: green-beans, b: orange-juice, weight: -0.25, main: -0.05, source: nhanes-wweia, n: 9, exp: 24 }
+  - { a: green-beans, b: avocado, weight: -0.3, main: -0.4, source: nhanes-wweia, n: 3, exp: 14 }
+  - { a: green-beans, b: bananas, weight: -0.3, main: -0.1, source: nhanes-wweia, n: 11, exp: 32 }
+  # --- zucchini
+  - { a: zucchini, b: mushrooms, weight: 0.6, main: 0.55, recipe: 0.3, source: nhanes-wweia, n: 18, exp: 2 }
+  - { a: zucchini, b: vegetable-oil, weight: 0.35, main: 0.75, recipe: 0, source: nhanes-wweia+ahn2011, n: 93, exp: 20 }
+  - { a: zucchini, b: olive-oil, weight: 0.25, source: ahn2011, n: 437, exp: 221 }
+  - { a: zucchini, b: cucumber, weight: 0.2, main: 0.15, recipe: -0.35, source: nhanes-wweia, n: 15, exp: 6 }
+  - { a: zucchini, b: berries, weight: -0.15, recipe: -0.5, source: nhanes-wweia, n: 1, exp: 5 }
+  - { a: zucchini, b: grapes, weight: -0.15, source: ahn2011, n: 0, exp: 6 }
+  - { a: zucchini, b: bananas, weight: -0.25, main: -0.05, recipe: -0.2, source: nhanes-wweia, n: 3, exp: 12 }
+  - { a: zucchini, b: oranges, weight: -0.25, source: ahn2011, n: 4, exp: 28 }
+  # --- cucumber
+  - { a: cucumber, b: avocado, weight: 0.5, main: 0.4, recipe: 0.5, source: nhanes-wweia, n: 63, exp: 20 }
+  - { a: cucumber, b: olive-oil, weight: 0.35, main: 0.6, recipe: 0, source: nhanes-wweia+ahn2011, n: 33, exp: 5 }
+  - { a: cucumber, b: mushrooms, weight: 0.3, main: 0.25, recipe: -0.35, source: nhanes-wweia, n: 22, exp: 8 }
+  - { a: cucumber, b: vegetable-oil, weight: 0.3, main: 0.2, recipe: 0.4, source: nhanes-wweia+ahn2011, n: 116, exp: 73 }
+  - { a: cucumber, b: grapes, weight: 0.2, main: 0.15, recipe: 0, source: nhanes-wweia, n: 21, exp: 12 }
+  - { a: cucumber, b: apples, weight: 0.15, main: 0.15, recipe: -0.1, source: nhanes-wweia, n: 32, exp: 22 }
+  - { a: cucumber, b: bananas, weight: -0.4, main: -0.15, recipe: -0.2, source: nhanes-wweia, n: 12, exp: 44 }
+  - { a: cucumber, b: butter, weight: -0.4, main: 0.15, recipe: -0.85, source: nhanes-wweia+ahn2011, n: 57, exp: 58 }
+  - { a: cucumber, b: orange-juice, weight: -0.45, main: -0.15, recipe: -0.25, source: nhanes-wweia, n: 7, exp: 33 }
+  # --- mushrooms
+  - { a: mushrooms, b: vegetable-oil, weight: 0.2, breakfast: 0.5, main: 0.4, recipe: -0.1, source: nhanes-wweia+ahn2011, n: 71, exp: 24 }
+  - { a: mushrooms, b: butter, weight: 0.2, main: 0.15, recipe: 0.3, source: nhanes-wweia+ahn2011, n: 23, exp: 19 }
+  - { a: mushrooms, b: grapes, weight: -0.15, source: ahn2011, n: 5, exp: 22 }
+  - { a: mushrooms, b: orange-juice, weight: -0.15, recipe: -0.55, source: nhanes-wweia, n: 5, exp: 11 }
+  - { a: mushrooms, b: bananas, weight: -0.25, main: -0.05, recipe: -0.5, source: nhanes-wweia, n: 4, exp: 14 }
+  - { a: mushrooms, b: oranges, weight: -0.25, source: ahn2011, n: 29, exp: 103 }
+  - { a: mushrooms, b: raisins, weight: -0.3, source: ahn2011, n: 14, exp: 81 }
+  - { a: mushrooms, b: peaches, weight: -0.35, source: ahn2011, n: 0, exp: 27 }
+  # --- avocado
+  - { a: avocado, b: olive-oil, weight: 0.3, main: 0.4, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 20, exp: 4 }
+  - { a: avocado, b: vegetable-oil, weight: 0.2, breakfast: 0.25, main: 0.25, recipe: 0.1, source: nhanes-wweia+ahn2011, n: 113, exp: 62 }
+  - { a: avocado, b: orange-juice, weight: -0.2, breakfast: -0.15, main: 0.05, recipe: 0.05, source: nhanes-wweia, n: 15, exp: 28 }
+  - { a: avocado, b: bananas, weight: -0.3, breakfast: -0.1, main: -0.15, recipe: -0.1, source: nhanes-wweia, n: 14, exp: 37 }
+  - { a: avocado, b: butter, weight: -0.35, breakfast: 0.05, main: -0.1, recipe: -0.6, source: nhanes-wweia+ahn2011, n: 33, exp: 49 }
+  # --- bananas
+  - { a: bananas, b: berries, weight: 0.75, breakfast: 0.6, main: 0.6, recipe: 0.9, source: nhanes-wweia, n: 151, exp: 37 }
+  - { a: bananas, b: apples, weight: 0.6, breakfast: 0.35, main: 0.8, recipe: 0.55, source: nhanes-wweia, n: 129, exp: 42 }
+  - { a: bananas, b: oranges, weight: 0.45, breakfast: 0.2, main: 0.65, recipe: 0.55, source: nhanes-wweia, n: 69, exp: 26 }
+  - { a: bananas, b: raisins, weight: 0.45, breakfast: 0.35, recipe: 0.55, source: nhanes-wweia, n: 38, exp: 12 }
+  - { a: bananas, b: orange-juice, weight: 0.4, breakfast: 0.25, main: 0.1, recipe: 0.65, source: nhanes-wweia, n: 138, exp: 62 }
+  - { a: bananas, b: grapes, weight: 0.2, breakfast: 0.05, main: 0.35, recipe: 0.6, source: nhanes-wweia, n: 36, exp: 22 }
+  - { a: bananas, b: peaches, weight: 0.2, breakfast: 0.1, recipe: 0.4, source: nhanes-wweia, n: 18, exp: 9 }
+  - { a: bananas, b: butter, weight: -0.15, breakfast: -0.3, main: -0.1, recipe: -0.2, source: nhanes-wweia+ahn2011, n: 83, exp: 109 }
+  - { a: bananas, b: vegetable-oil, weight: -0.2, breakfast: -0.4, main: -0.1, recipe: -0.05, source: nhanes-wweia+ahn2011, n: 66, exp: 137 }
+  - { a: bananas, b: olive-oil, weight: -0.25, recipe: -0.6, source: nhanes-wweia+ahn2011, n: 10, exp: 9 }
+  # --- apples
+  - { a: apples, b: oranges, weight: 0.65, breakfast: 0.45, main: 0.65, recipe: 0.6, source: nhanes-wweia, n: 61, exp: 13 }
+  - { a: apples, b: raisins, weight: 0.6, breakfast: 0.3, main: 0.7, recipe: 0.95, source: nhanes-wweia, n: 33, exp: 6 }
+  - { a: apples, b: grapes, weight: 0.5, breakfast: 0.3, main: 0.5, recipe: 0.85, source: nhanes-wweia, n: 42, exp: 11 }
+  - { a: apples, b: berries, weight: 0.45, breakfast: 0.35, main: 0.45, recipe: 0.45, source: nhanes-wweia, n: 55, exp: 19 }
+  - { a: apples, b: peaches, weight: 0.3, main: 0.25, recipe: 0.35, source: nhanes-wweia, n: 15, exp: 5 }
+  - { a: apples, b: orange-juice, weight: -0.15, breakfast: -0.15, main: -0.05, recipe: 0.35, source: nhanes-wweia, n: 20, exp: 32 }
+  - { a: apples, b: olive-oil, weight: -0.25, source: ahn2011, n: 147, exp: 350 }
+  # --- oranges
+  - { a: oranges, b: grapes, weight: 0.4, main: 0.45, recipe: 0.85, source: nhanes-wweia, n: 25, exp: 7 }
+  - { a: oranges, b: raisins, weight: 0.25, source: ahn2011, n: 73, exp: 28 }
+  - { a: oranges, b: berries, weight: 0.2, breakfast: 0.15, main: 0.2, recipe: 0.7, source: nhanes-wweia, n: 23, exp: 12 }
+  - { a: oranges, b: peaches, weight: 0.15, source: ahn2011, n: 21, exp: 9 }
+  - { a: oranges, b: butter, weight: -0.15, breakfast: 0.05, main: -0.1, recipe: -0.25, source: nhanes-wweia+ahn2011, n: 30, exp: 34 }
+  # --- berries
+  - { a: berries, b: grapes, weight: 0.9, breakfast: 0.75, main: 0.85, recipe: 0.85, source: nhanes-wweia, n: 85, exp: 10 }
+  - { a: berries, b: peaches, weight: 0.4, recipe: 0.7, source: nhanes-wweia, n: 18, exp: 4 }
+  - { a: berries, b: raisins, weight: 0.3, breakfast: 0.25, recipe: -0.1, source: nhanes-wweia, n: 16, exp: 5 }
+  - { a: berries, b: orange-juice, weight: 0.25, breakfast: 0.15, main: 0, recipe: 0.55, source: nhanes-wweia, n: 50, exp: 28 }
+  - { a: berries, b: vegetable-oil, weight: -0.15, breakfast: -0.1, main: 0, recipe: -0.25, source: nhanes-wweia+ahn2011, n: 50, exp: 61 }
+  - { a: berries, b: olive-oil, weight: -0.3, source: ahn2011, n: 68, exp: 209 }
+  # --- raisins
+  - { a: raisins, b: orange-juice, weight: 0.35, breakfast: 0.25, recipe: 0.3, source: nhanes-wweia, n: 27, exp: 9 }
+  - { a: raisins, b: grapes, weight: 0.15, source: ahn2011, n: 18, exp: 6 }
+  - { a: raisins, b: vegetable-oil, weight: -0.1, breakfast: -0.35, main: -0.1, recipe: 0.15, source: nhanes-wweia+ahn2011, n: 5, exp: 19 }
+  # --- grapes
+  - { a: grapes, b: peaches, weight: 0.2, source: ahn2011, n: 11, exp: 2 }
+  - { a: grapes, b: butter, weight: -0.15, breakfast: 0, main: -0.05, recipe: -0.25, source: nhanes-wweia+ahn2011, n: 24, exp: 29 }
+  # --- peaches
+  - { a: peaches, b: olive-oil, weight: -0.2, source: ahn2011, n: 23, exp: 73 }
+  - { a: peaches, b: vegetable-oil, weight: -0.2, main: -0.05, recipe: -0.3, source: nhanes-wweia+ahn2011, n: 10, exp: 15 }
+  # --- orange-juice
+  - { a: orange-juice, b: butter, weight: 0.15, breakfast: 0.45, main: -0.05, recipe: -0.15, source: nhanes-wweia+ahn2011, n: 185, exp: 82 }
+  # --- olive-oil
+  - { a: olive-oil, b: butter, weight: -0.25, main: 0, recipe: -0.55, source: nhanes-wweia+ahn2011, n: 10, exp: 11, note: "same role: alternatives, not a clash" }
+  - { a: olive-oil, b: vegetable-oil, weight: -0.35, main: 0.3, recipe: -1, source: nhanes-wweia+ahn2011, n: 35, exp: 14, note: "same role: alternatives, not a clash" }
+  # --- vegetable-oil
+  - { a: vegetable-oil, b: butter, weight: -0.3, breakfast: 0.25, main: 0.2, recipe: -0.75, source: nhanes-wweia+ahn2011, n: 248, exp: 181, note: "same role: alternatives, not a clash" }
+  # --- kirby-judgment
+  - { a: liver, b: aromatics, weight: 0.6, source: kirby-judgment, note: "liver and onions; too rare in both datasets to measure (32 NHANES meals with liver)" }
+  - { a: whey, b: milk, weight: 0.7, source: kirby-judgment, note: "protein shake base" }
+  - { a: whey, b: oats, weight: 0.5, source: kirby-judgment, note: "stirred into oatmeal / overnight oats" }
+  - { a: whey, b: bananas, weight: 0.6, source: kirby-judgment, note: "shake/smoothie fruit" }
+  - { a: whey, b: berries, weight: 0.6, source: kirby-judgment, note: "shake/smoothie fruit" }
+  - { a: whey, b: yogurt, weight: 0.4, source: kirby-judgment, note: "stirred into yogurt" }
+  - { a: whey, b: peanut-butter, weight: 0.4, source: kirby-judgment, note: "shake add-in" }
+  - { a: whey, b: poultry, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: beef, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: pork, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: deli-meat, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: canned-tuna, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: oily-fish, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: white-fish, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: shrimp, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: beans, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: lentils-peas, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: rice, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: pasta, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: tortillas, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: potatoes, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: aromatics, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: broccoli, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: cooking-greens, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: tomatoes, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }
+  - { a: whey, b: lettuce, weight: -0.5, source: kirby-judgment, note: "unflavored powder is a shake ingredient; not eaten with savory foods" }

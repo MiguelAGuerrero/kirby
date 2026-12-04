@@ -6,7 +6,8 @@ import { plan } from "../engine/optimize";
 import { computeTargets, defaultProfile } from "../engine/targets";
 import { templateFor } from "../engine/templates";
 import type { Blueprint, Targets } from "../engine/types";
-import { buildMeal, customToFood, fairShare, newPantry, pantryDay, roundOutToday, stockLeft, today, topUp, weekCheck, type PantryState } from "./asyougo";
+import { compilePairings, PairingsFileZ } from "./pairings";
+import { buildMeal, PAIR_VETO, customToFood, fairShare, newPantry, pantryDay, roundOutToday, stockLeft, today, topUp, weekCheck, type PantryState } from "./asyougo";
 
 describe("pantry days", () => {
   it("counts the shopping day as day 1 and the days left including today", () => {
@@ -91,6 +92,19 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
         if (i.foodId !== start.foodId) expect(i.grams).toBeLessThanOrEqual(fairShare(pantry.stock[i.foodId]!, 7, foods.get(i.foodId)!) + 1);
       }
       expect(o.macros.proteinG).toBeGreaterThan(0.6 * (td.left.proteinG / 3));
+    }
+  });
+
+  it("pairs foods that go together and never two that clash (pairing weights)", async () => {
+    const pairings = compilePairings(PairingsFileZ.parse(JSON.parse(readFileSync("public/data/pairings.v1.json", "utf8"))));
+    expect(pairings.weight("chicken-thigh", "peanut-butter")).toBeLessThanOrEqual(PAIR_VETO);
+    expect(pairings.weight("white-rice-enriched", "black-beans-dry")).toBeGreaterThan(0.5);
+    for (const start of bp.items.slice(0, 8)) {
+      for (const o of await buildMeal({ foodId: start.foodId, grams: start.gramsPerDay / 2 }, { ...ctx(), pairings })) {
+        if (o.dish) continue;
+        const ids = o.items.map((i) => i.foodId);
+        for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, (pairings.breakfastShare(start.foodId) ?? 0) >= 0.6 ? "breakfast" : "main") > PAIR_VETO || pairings.sameRole(a, b), `${a} + ${b}`).toBe(true);
+      }
     }
   });
 

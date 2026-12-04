@@ -13,6 +13,7 @@ import {
   type MealContext, type MealOption, type Macros, type Shortfall, type TopUp, type WeekCheck,
 } from "./asyougo";
 import { isoDay, money, shortName } from "./format";
+import { loadPairings, type Pairings } from "./pairings";
 import { ensureSolver } from "./solver";
 import { kitchenUnits, stepGrams, unitCount, unitText } from "./units";
 
@@ -25,14 +26,16 @@ const nutrientName = (s: Shortfall) => (s.nutrient === "energy" ? "calories" : N
 function useEat() {
   const { data, pantry, targets, profile, blueprint, userPrices } = useKirby();
   const day = isoDay();
+  const [pairings, setPairings] = useState<Pairings | null>(null);
+  useEffect(() => { void loadPairings().then(setPairings); }, []);
   return useMemo(() => {
     if (!data || !pantry || !targets || !profile || (profile.members?.length ?? 0) > 0) return null;
     const foods = new Map(data.foods.map((f) => [f.id, f]));
     for (const c of pantry.custom) foods.set(c.id, customToFood(c, data.foods[0]!));
-    const ctx: MealContext = { pantry, day, foods, targets, profile, dishes: data.dishes ? { dishes: data.dishes.dishes, pantry: data.dishes.pantry } : null };
+    const ctx: MealContext = { pantry, day, foods, targets, profile, pairings, dishes: data.dishes ? { dishes: data.dishes.dishes, pantry: data.dishes.pantry } : null };
     const perDay = new Map((blueprint?.items ?? []).map((i) => [i.foodId, i.gramsPerDay]));
     return { ctx, foods, perDay, weekFoods: (blueprint?.items ?? []).map((i) => i.foodId), userPrices };
-  }, [data, pantry, targets, profile, blueprint, userPrices, day]);
+  }, [data, pantry, targets, profile, blueprint, userPrices, day, pairings]);
 }
 
 /** A typical amount of a food: a meal's share of its daily amount, or a serving. */
@@ -313,7 +316,9 @@ function BuildMealSheet({ e, onClose }: { e: Eat; onClose: () => void }) {
     if (!start) return;
     setBusy(true);
     await ensureSolver();
-    setOptions(await buildMeal(start, e.ctx));
+    // The day's first meal before 11 is breakfast; otherwise the starting food decides (SPEC §5.19).
+    const style = td.mealsLogged === 0 && new Date().getHours() < 11 ? "breakfast" as const : undefined;
+    setOptions(await buildMeal(start, { ...e.ctx, ...(style ? { style } : {}) }));
     setBusy(false);
   };
   const log = (items: Array<{ foodId: string; grams: number }>) => { s.logFoods(items, e.ctx.day, meal); onClose(); };

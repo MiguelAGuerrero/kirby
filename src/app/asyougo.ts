@@ -17,6 +17,7 @@ import { eligibleDishes } from "../engine/dishes";
 import { loadHighs } from "../engine/highs";
 import { LpBuilder } from "../engine/lp";
 import { priceTable } from "../engine/optimize";
+import type { MealStyle, Pairings } from "./pairings";
 import type { Profile, Targets, UserPriceSource } from "../engine/types";
 
 // ------------------------------------------------------------------ state
@@ -320,7 +321,14 @@ export interface MealContext {
   targets: Targets;
   profile: Profile;
   dishes?: { dishes: readonly Dish[]; pantry?: readonly PantryItem[] } | null;
+  /** Pairing weights (./pairings.ts); without them, partners come from the dish library alone. */
+  pairings?: Pairings | null;
+  /** Breakfast or a main meal; when absent, from the starting food (breakfast when most of its meals are). */
+  style?: MealStyle;
 }
+
+/** A pairing weight at or below this against any food already chosen rules a partner out, unless the two are alternatives for one role. */
+export const PAIR_VETO = -0.5;
 
 /** Each pantry food's fair share for one meal (SPEC §5.19). */
 function shares(ctx: MealContext): { left: Map<string, number>; caps: Map<string, number> } {
@@ -376,30 +384,34 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
   }
 
   if (!sets.length) {
-    // Partners by how often they share a dish with what's already chosen, then vegetables before fruit, then the most
-    // food left.
+    // Partners by how well they go with what's already chosen: the pairing weight (what people eat together in one
+    // meal) plus a bonus of up to +1 for sharing dishes in the library; a strong clash rules a food out. Then
+    // vegetables before fruit, then the most food left.
     const aff = affinity(ctx.dishes?.dishes);
+    const P = ctx.pairings ?? null;
+    const style: MealStyle | undefined = ctx.style ?? (P ? ((P.breakfastShare(start.foodId) ?? 0) >= 0.6 ? "breakfast" : "main") : undefined);
     const covered = new Set(kindsOf(ctx.foods.get(start.foodId)!));
     const ids = [start.foodId];
+    const score = (id: string) => ids.reduce((s, c) => s + (P ? P.weight(c, id, style) + 0.25 * Math.min(aff(c, id), 4) : aff(c, id)), 0);
+    const clashes = (id: string) => P !== null && ids.some((c) => P.weight(c, id, style) <= PAIR_VETO && !P.sameRole(c, id));
+    const candidates = (k: Kind) => [...caps.keys()].filter((id) => !ids.includes(id) && has(id) && kindsOf(ctx.foods.get(id)!).includes(k) && !clashes(id) && ctx.foods.get(id)!.per100g.energy_kcal >= 5); // not salt or seasonings
+    const veg = (id: string) => (ctx.foods.get(id)!.group === "vegetable" ? 1 : 0);
+    const stock = (id: string) => (left.get(id) ?? 0) * macrosOf(ctx.foods.get(id)!, 1).kcal;
     for (const k of ["protein", "starch", "produce", "fat"] as Kind[]) {
       if (covered.has(k)) continue;
       if (k === "fat" && size.fatG <= 0) continue;
-      const score = (id: string) => ids.reduce((s, c) => s + aff(c, id), 0);
-      const veg = (id: string) => (ctx.foods.get(id)!.group === "vegetable" ? 1 : 0);
-      const stock = (id: string) => (left.get(id) ?? 0) * macrosOf(ctx.foods.get(id)!, 1).kcal;
-      const best = [...caps.keys()].filter((id) => !ids.includes(id) && has(id) && kindsOf(ctx.foods.get(id)!).includes(k)).sort((a, b) => score(b) - score(a) || veg(b) - veg(a) || stock(b) - stock(a))[0];
+      const best = candidates(k).sort((a, b) => score(b) - score(a) || veg(b) - veg(a) || stock(b) - stock(a))[0];
       if (best) { ids.push(best); for (const kk of kindsOf(ctx.foods.get(best)!)) covered.add(kk); }
     }
     // Fair-share caps can leave one food per role short of the meal's size: add the next partner for whatever is
-    // furthest behind (protein first, then energy), up to 6 foods.
+    // furthest behind (protein first, then energy), up to 6 foods, by the same score and veto.
     for (let round = 0; ids.length < 6 && round < 3; round++) {
       const r = await fit(ids, size, caps, ctx.foods, fixed);
       if (!r) break;
       const m = totalOf(r.items, ctx.foods);
       const k: Kind | null = m.proteinG < 0.85 * size.proteinG ? "protein" : m.kcal < 0.85 * size.kcal ? (size.carbG > size.fatG * 2 ? "starch" : "fat") : null;
       if (!k) break;
-      const score = (id: string) => ids.reduce((s, c) => s + aff(c, id), 0);
-      const next = [...caps.keys()].filter((id) => !ids.includes(id) && has(id) && kindsOf(ctx.foods.get(id)!).includes(k)).sort((a, b) => score(b) - score(a) || (left.get(b) ?? 0) - (left.get(a) ?? 0))[0];
+      const next = candidates(k).sort((a, b) => score(b) - score(a) || (left.get(b) ?? 0) - (left.get(a) ?? 0))[0];
       if (!next) break;
       ids.push(next);
     }

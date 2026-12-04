@@ -108,7 +108,7 @@ Eating for several goals at once is a lot to keep in your head: high protein, a 
 
 **[v0.5]** Parked, with no date: the meal-by-meal view, the household multiplier, "More filling", sensitive mode and health-outcome packs. Each one widens the product away from nutrition per dollar and brings new claims or safety surface. The v1.5 supplement database and kitchen filter stay, because both change what the cheapest adequate basket is.
 
-**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging, photo AI, adaptive TDEE, brand recommendations, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
+**Not in v1:** accounts or sync, recipes or day-by-day meal plans, food logging beyond the pantry log of §5.19 (proposed), photo AI, adaptive TDEE, brand recommendations, **retailer price APIs** (Kroger's API needs a client secret that only a server can keep, and Kirby has no server), tests or biomarkers, AI chat, **guidance for managing medical conditions or medications** (Kirby gives a scope notice instead, §2.1), keto (it conflicts with the fiber and 30-plants targets), users under 18, planning for children, languages other than English.
 
 ### 1.5 Audience (from the persona review)
 - **Best fit for v1:** budget-minded single adults who cook. That covers lifters, vegans and vegetarians, and pregnant or nursing users, whose cited safety guidance is the strongest differentiator. Older adults fit once the plain path is polished.
@@ -1201,6 +1201,38 @@ Every target is met in every case. In the familiar pool, man 30's Balanced week 
 **Large amounts** (`src/engine/amounts.ts`). `scripts/usual/nhanes.py` also measures each USDA food-pattern group (beans, meat and poultry, nuts and seeds, dairy, grains, vegetable subgroups, fruit, oils) as a whole: the 90th percentile of the group's equivalents per 2,000 kcal among adults eating it that day (`reference.usualGroups`; beans 1.13 cup-eq, meat and poultry 6.7 oz-eq). Beans are judged as a group, not bean by bean: three kinds each at a usual amount are still a lot of beans. For vegetarian and vegan people, beans and soy stand in for meat, so their high adds the meat high (1 cup beans = 4 oz-eq). When a group reaches **2×** its high (`LARGE_GROUP_FACTOR`) for the basket's energy, a warning note says so: "About 5¼ cups of beans, lentils and peas a day. That's 3× what most people eat (1¾ cups cooked pinto beans, …). It's the cheapest way to meet your targets on your budget." Two choices: **Keep it** (`largeAmountsOk`, the note doesn't ask again) or **Use ordinary amounts** (`amountCaps`: the group capped at its high per 2,000 kcal, scaled at solve time, elastic so it never makes a plan infeasible); the re-solve shows the cost change with Undo. Measured: the 200 g week goes from $49.94 with 5¼ cups of beans a day to $66.34 with more chicken, eggs, cheese, bread and pasta, every target met.
 
 **Open:** the 2× threshold and the 5 g/100 g protein-dense cut-off are Kirby's choices; the note doesn't show the cost of ordinary amounts before the tap (that needs a second solve).
+
+### 5.19 Eat as you go [v0.9, proposed]
+**Why.** Kirby is for intuitive eaters ("Kirby eats everything"): people who don't follow a meal plan and want to know they're still getting what they need. The weekly list (§5.1–5.18) makes the week possible; this makes it hold up when the person eats 2 cups of oats instead of 1, or skips the fruit today. The question stays the same, "can I meet my targets within my budget?", asked again as the week goes.
+
+**Scope change.** This brings a narrow kind of food logging into v1 (§1.4 listed it as out): logging only from the person's own pantry, by food and amount, with no food database search, no photos and no barcode lookup of unknown foods. Kirby still never assigns foods to days or meals (§1.2): every meal starts from a food the person picked, and every suggestion is something they can take or leave.
+
+**The pantry.** Done shopping (§2.4) turns the week's list into the pantry: each food with the amount bought (the list amount, adjustable per line if they bought more or less). The pantry lives with the trip state on the device only. Logging draws it down. Starting a new list starts a new pantry.
+
+**Logging what you ate.** By food and amount, from the pantry: scroll the list, tap a food, set the amount in kitchen units (pre-filled with its "Each day" amount, §5.18), and save. A log can be the whole day at once or one meal at a time. A day runs from midnight to midnight.
+
+**Food from outside the list.** Not counted. After logging, Kirby can offer "Add it to your pantry?" With a full entry (name, amount, and the label's calories, protein, carbs, fat, fiber and sodium per serving), it counts from then on like any pantry food. Without one, Kirby counts nothing for it and says the day's numbers leave it out. Kirby never estimates an unknown food.
+
+**Build a meal.** The person starts with one pantry food and an amount ("2 cups of oats"). Kirby completes it into a whole meal:
+- **Size:** what's left of today's targets (protein, calories, carbs and fat ranges) split across the meals left today. Meals left = meals a day (a setting, default 3) minus meals logged today, at least 1. A late first meal is bigger; a light day leaves more for dinner.
+- **Which foods:** dishes first. Dishes from the dish library (§5.14) that use the starting food and can be made from what's in the pantry, ordered as on the Dishes sheet. If none fits, a pairing by food group from the pantry: a protein food, a starch, a vegetable or fruit, and a fat where the meal needs one. Kirby suggests no food the pantry doesn't hold.
+- **How much of each:** a small LP over the chosen foods. It reaches the meal's protein first, then its calories and the carb and fat ranges. Each food is capped at its fair share of the stock: what's left of it divided by the meals left this week, times 1.5, so one meal never uses up something the rest of the week needs. The starting food's amount is kept as given.
+- The person changes any amount, swaps a food, or removes one. "I ate this" logs it.
+
+**Recalculate or trust the process.** After every log, one check: can the food left in the pantry still meet the targets for the rest of the week? This is the fixed-set LP from the matrix's quick result (§5.8), with the pantry's remaining amounts as upper bounds and the days left. It takes milliseconds.
+1. **Trust the process.** The pantry still covers the rest of the week. Nothing to do and nothing shown beyond the logged numbers. Most swaps and bigger or smaller portions land here.
+2. **Round out today.** The week is fine but today is short (protein below its target, or calories more than 10% below). Kirby suggests a top-up from the pantry using the same LP as Build a meal, sized to the gap. No recalculation.
+3. **Recalculate the week.** The pantry can't cover the rest of the week. Kirby re-solves the remaining days over the pantry, shows the new "Each day" amounts, and names the target that falls short. If the pantry can't meet the targets at all, it offers the smallest top-up shop that does: the full solve over all allowed foods with the pantry free and already bought, minimising the extra cost, shown as a short list with its cost against the budget left.
+
+"Round it out" therefore depends on the pantry. If the pantry can still serve the targets, Kirby rounds out from it; if it can't, the round-out is the top-up shop.
+
+**Not yet decided.**
+- Households (§5.10): whose day a log counts against when the pantry is shared. Until decided, eat-as-you-go is for single-adult profiles.
+- The 1.5× fair-share factor and the 10% calorie threshold for "today is short" are first guesses.
+- Whether a top-up shop counts against this week's budget or is shown on its own.
+- Micronutrients: they are weekly averages (§5.18), so they only enter tier 3 (the week check), never the daily round-out.
+
+**Code (planned):** `src/store/pantry.ts` (stock and logs, device-only, beside `trip.ts`); `src/engine/asyougo.ts` (the week check, the meal LP and the top-up solve, pure and tested); a Log sheet and a Build a meal sheet opened from the Kitchen tab.
 
 ## 6. Alerts: built-in nutrition knowledge
 

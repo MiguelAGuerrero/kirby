@@ -1168,18 +1168,22 @@ The food set has no dried herbs or spices; the pantry kit (§5.14) holds them. G
 - **How much: a charge above the usual amount.** In the `familiar` stage, each food's amount above its g90 (scaled to the basket's energy) costs **$4 a week per g90 over**, and each food used costs **$0, $0.50, $1.50 or $3 a week** by tier (free for foods the picked cuisines use, which keep the −$0.25 bonus). The stage trades these against the week's cost inside the cost band and locks with 2% / $0.10 of slack.
 - A weight-only version was tried first and did nearly nothing: the `familiar` stage runs after cost with little time, and cheap rare plants made plant variety cheapest. An LP-only cost check was also wrong for the same reason (no minimum servings or variety).
 
-**Measured** (interactive time limits, full solves; minimum cost of the familiar pool vs every food, then the pool used):
+**Measured** (v0.9, rebuilt matrix with daily protein and group usual amounts; app path: matrix result then refine, 6 s interactive limit; weekly cost of the plan and the pool it used):
 
-| Profile | Familiar | All foods | Balanced | Cheapest |
-|---|---|---|---|---|
-| Man 30 | $30.46 | $28.10 | familiar | uncommon |
-| Woman 30 | $37.60 | $30.30 | uncommon | uncommon |
-| Vegetarian man 40 | $45.71 | $32.66 | uncommon | uncommon |
-| Vegan woman 26 | $49.87 | $29.80 | uncommon | uncommon |
-| Woman 68 | $31.10 | $28.85 | familiar | uncommon |
-| Man 30, Italian | $27.35 | $28.10 | familiar | uncommon |
+| Profile | Balanced | Cheapest |
+|---|---|---|
+| Man 30 | $25.59 familiar | $24.53 familiar |
+| Woman 30 | $28.95 familiar | $25.18 familiar |
+| Vegetarian man 40 | $28.50 familiar | $28.09 familiar |
+| Vegan woman 26 | $42.31 familiar | $38.98 familiar |
+| Woman 68 | $28.33 familiar | $29.92 familiar |
+| Man 30, Italian | $25.72 familiar | $24.53 familiar |
 
-Every target is met in every case. In the familiar pool, man 30's Balanced week is eggs, milk, cold cereal, bread, bananas, orange juice, chicken thighs, tuna, peanut butter, cheddar, pasta, black beans, chickpeas, broccoli, corn, peppers, cabbage and mushrooms. The uncommon pool keeps a few of the cheap foods (sardines, split peas) where they save more than 5–15%.
+Every target is met in every case, with no uncommon foods except one in the Italian week. Tofu and lentils now count as familiar for vegetarian and vegan people (stand-ins, above), which is why those profiles no longer widen.
+
+**Open: the pool probes are search-limited.** The familiar-vs-uncommon decision compares each pool's minimum cost, but those minima come from time- or node-limited solves. Re-measured on their own, the every-food pool came out dearer than the familiar pool in 4 of 6 profiles (interactive limits) and in 4 of 6 again with reproducible node limits, which a true minimum can't do (it's a superset). So the choice leans familiar partly by search luck. Fixes to consider: probe with an LP relaxation or a longer, node-capped solve, or compare against the matrix cell's cost.
+
+Earlier (v0.8 matrix): in the familiar pool, man 30's Balanced week is eggs, milk, cold cereal, bread, bananas, orange juice, chicken thighs, tuna, peanut butter, cheddar, pasta, black beans, chickpeas, broccoli, corn, peppers, cabbage and mushrooms. The uncommon pool keeps a few of the cheap foods (sardines, split peas) where they save more than 5–15%.
 
 **Preview** (Step 4 and Settings → What you like to cook): "Your list starts from foods like these", the familiar pool grouped by breakfast, lunch and dinner, and snacks (by the survey's meal shares), the picked cuisines' foods first; seasonings and fats are left out. It updates as cuisines, pattern and allergies change. It previews the pool, not the plan.
 

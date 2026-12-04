@@ -1164,24 +1164,24 @@ The food set has no dried herbs or spices; the pantry kit (§5.14) holds them. G
 **By eating pattern.** For vegetarian, vegan and pescatarian people, uncommon foods in the legume and protein groups (tofu, tempeh, lentils, split peas, soy milk, tilapia, sardines) count as common: they are those people's everyday protein, even though few US adults overall eat them (`STAND_IN_GROUPS`). Rare ones stay rare.
 
 **Optimizer** (`src/engine/usual.ts`, `plan` in `src/engine/optimize.ts`):
-- **Which foods: a curated pool, widened only when needed.** The familiar pool is everyday and common foods, plus foods the picked cuisines' everyday dishes use (§5.14) and liked foods. If its minimum cost (solved through the `cost` stage, so nutrition and plant variety count) is more than **15% above** the uncommon pool's (**5%** in Cheapest week), or it can't meet every target within the budget, the solve widens to uncommon foods. Rare foods come in only when no curated pool can meet every target within the budget: cost alone never brings them in, so even the cheapest week stays culinarily sensible. The blueprint records which pool it used (`Blueprint.pool`). This is the soft part: nothing is ever excluded when a target or the budget needs it.
+- **Which foods: a curated pool, widened only when needed.** The familiar pool is everyday and common foods, plus foods the picked cuisines' everyday dishes use (§5.14) and liked foods. If its minimum cost (the LP relaxation solved through the `cost` stage, so nutrition and plant variety count; `PlanRequest.relax`) is more than **15% above** the uncommon pool's (**5%** in Cheapest week), or it can't meet every target within the budget, the solve widens to uncommon foods. Rare foods come in only when no curated pool can meet every target within the budget: cost alone never brings them in, so even the cheapest week stays culinarily sensible. The blueprint records which pool it used (`Blueprint.pool`). This is the soft part: nothing is ever excluded when a target or the budget needs it.
 - **How much: a charge above the usual amount.** In the `familiar` stage, each food's amount above its g90 (scaled to the basket's energy) costs **$4 a week per g90 over**, and each food used costs **$0, $0.50, $1.50 or $3 a week** by tier (free for foods the picked cuisines use, which keep the −$0.25 bonus). The stage trades these against the week's cost inside the cost band and locks with 2% / $0.10 of slack.
 - A weight-only version was tried first and did nearly nothing: the `familiar` stage runs after cost with little time, and cheap rare plants made plant variety cheapest. An LP-only cost check was also wrong for the same reason (no minimum servings or variety).
 
-**Measured** (v0.9, rebuilt matrix with daily protein and group usual amounts; app path: matrix result then refine, 6 s interactive limit; weekly cost of the plan and the pool it used):
+**Measured** (v0.9, full solves at the 6 s interactive limit; relaxed minimum cost per day of the familiar and uncommon pools, then the plan's weekly cost and pool):
 
-| Profile | Balanced | Cheapest |
-|---|---|---|
-| Man 30 | $25.59 familiar | $24.53 familiar |
-| Woman 30 | $28.95 familiar | $25.18 familiar |
-| Vegetarian man 40 | $28.50 familiar | $28.09 familiar |
-| Vegan woman 26 | $42.31 familiar | $38.98 familiar |
-| Woman 68 | $28.33 familiar | $29.92 familiar |
-| Man 30, Italian | $25.72 familiar | $24.53 familiar |
+| Profile | Familiar | Uncommon | Balanced | Cheapest |
+|---|---|---|---|---|
+| Man 30 | $3.72 | $3.62 (+2.8%) | $25.45 familiar | $24.26 familiar |
+| Woman 30 | $3.76 | $3.63 (+3.6%) | $25.02 familiar | $23.80 familiar |
+| Vegetarian man 40 | $3.94 | $3.94 (0%) | $25.97 familiar | $24.39 familiar |
+| Vegan woman 26 | $3.86 | $3.86 (0%) | $31.01 familiar | $31.49 familiar |
+| Woman 68 | $3.64 | $3.32 (+9.6%) | $28.50 familiar | $22.11 uncommon |
+| Man 30, Italian | $3.66 | $3.62 (+1.1%) | $25.84 familiar | $24.26 familiar |
 
-Every target is met in every case, with no uncommon foods except one in the Italian week. Tofu and lentils now count as familiar for vegetarian and vegan people (stand-ins, above), which is why those profiles no longer widen.
+Every target is met in every case. Tofu and lentils count as familiar for vegetarian and vegan people (stand-ins, above), so their familiar pool costs the same as the uncommon one. Woman 68's familiar week costs about 10% more: within the Balanced tolerance, beyond the Cheapest one, where the uncommon pool saves about $6 a week.
 
-**Open: the pool probes are search-limited.** The familiar-vs-uncommon decision compares each pool's minimum cost, but those minima come from time- or node-limited solves. Re-measured on their own, the every-food pool came out dearer than the familiar pool in 4 of 6 profiles (interactive limits) and in 4 of 6 again with reproducible node limits, which a true minimum can't do (it's a superset). So the choice leans familiar partly by search luck. Fixes to consider: probe with an LP relaxation or a longer, node-capped solve, or compare against the matrix cell's cost.
+**Why the relaxation.** The probes used to be time-limited MIP solves (half the solve's time limit). Those minima depended on how far the search got: re-measured, the every-food pool came out dearer than the familiar pool in 4 of 6 profiles, which a true minimum can't do (it's a superset), so the choice leaned familiar partly by luck. The relaxation is solved to optimality, so a wider pool is never dearer (checked in all 12 cases above), it takes about 0.1 s per pool, and it treats both pools alike. It drops minimum servings and package sizes, so it understates the absolute cost (about $26 a week against plans of $24–31), not the comparison.
 
 Earlier (v0.8 matrix): in the familiar pool, man 30's Balanced week is eggs, milk, cold cereal, bread, bananas, orange juice, chicken thighs, tuna, peanut butter, cheddar, pasta, black beans, chickpeas, broccoli, corn, peppers, cabbage and mushrooms. The uncommon pool keeps a few of the cheap foods (sardines, split peas) where they save more than 5–15%.
 

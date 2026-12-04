@@ -36,6 +36,11 @@ export interface PlanRequest {
    * the current plan settled on, so they compare like with like and cost one solve each.
    */
   pool?: Blueprint["pool"];
+  /**
+   * Solve the LP relaxation (every integer column continuous). The pool probes use it (SPEC §5.17): it is solved to
+   * optimality, so a pool's minimum never depends on search luck and a wider pool is never dearer than one inside it.
+   */
+  relax?: boolean;
   /** Stop after this stage (the familiar-pool cost probe, SPEC §5.17, stops after "cost"). */
   stopAfterStage?: string;
   /** Cost tolerance for the template stage (τ). */
@@ -807,8 +812,9 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
   const [familiar, uncommon] = pools;
   if (familiar?.label === "familiar" && uncommon?.label === "uncommon") {
     const minCost = async (ids: Set<string> | null) => {
-      // Half the time limit: a probe only needs the minimum cost, not a finished plan.
-      const r = await planIn({ ...req, targets: t, stopAfterStage: "cost", ...(req.timeLimitSec ? { timeLimitSec: req.timeLimitSec / 2 } : {}) }, ids);
+      // The LP relaxation through the cost stage: exact (no time or node limit decides it), so the comparison is
+      // like for like, and fast. It drops minimum servings and package sizes in both pools alike.
+      const r = await planIn({ ...req, targets: t, stopAfterStage: "cost", relax: true }, ids);
       const c = r.stages.find((s) => s.name === "cost")?.objective;
       return r.status !== "infeasible" && c !== undefined && Number.isFinite(c) ? c : Infinity;
     };
@@ -870,6 +876,10 @@ interface RunResult {
 }
 
 function runModel(highs: Awaited<ReturnType<typeof loadHighs>>, b: Built, t: Targets, req: PlanRequest): RunResult {
+  if (req.relax) {
+    for (const c of b.lp.cols) c.integer = false;
+    b.integer = false;
+  }
   const nCols = b.lp.cols.length;
   const model = b.lp.toModel(highs, new Float64Array(nCols));
   const stagesOut: Blueprint["stages"] = [];

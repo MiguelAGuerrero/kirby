@@ -487,8 +487,9 @@ export async function topUp(p: PantryState, day: string, foods: ReadonlyMap<stri
     const s = lp.addCol(`s_${r.id}`, 0, Infinity);
     const already = eatenToday.reduce((a, l) => { const f = foods.get(l.foodId); return f ? a + l.grams * perGram(f, r.id) : a; }, 0);
     const entries: Array<[number, number]> = [...[...have].map(([id, c]) => [c, perGram(foods.get(id)!, r.id)] as [number, number]), ...[...buy].map(([id, c]) => [c, perGram(foods.get(id)!, r.id)] as [number, number])];
-    // Only what's needed to clear the week check's bar (WEEK_OK) is bought.
-    lp.addRow(`r_${r.id}`, [...entries, [s, 1]], r.ok * r.min * D - already, Infinity);
+    // Only what's needed to clear the week check's bar (WEEK_OK) is bought, with 1% to spare so the check passes
+    // once it's in the pantry (exactly at the bar, rounding can leave it a hair short).
+    lp.addRow(`r_${r.id}`, [...entries, [s, 1]], Math.min(1, r.ok + 0.01) * r.min * D - already, Infinity);
     obj.push([s, 1000 / r.min]);
     return s;
   });
@@ -501,6 +502,6 @@ export async function topUp(p: PantryState, day: string, foods: ReadonlyMap<stri
     const pr = prices.get(id)!;
     return [{ foodId: id, grams: Math.round(sol[buy.get(id)!]!), packages: k, label: pr.label, cost: k * pr.packagePrice }];
   });
-  const stillShort = rows.flatMap((r, i) => { const missing = sol[slack[i]!]!; return missing / D > 0.005 * r.min ? [{ nutrient: r.id, have: r.ok * r.min - missing / D, need: r.min }] : []; });
+  const stillShort = rows.flatMap((r, i) => { const missing = sol[slack[i]!]!; return missing / D > 0.005 * r.min ? [{ nutrient: r.id, have: Math.min(1, r.ok + 0.01) * r.min - missing / D, need: r.min }] : []; });
   return { items: items.sort((a, b) => b.cost - a.cost), cost: items.reduce((s, i) => s + i.cost, 0), stillShort };
 }

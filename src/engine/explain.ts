@@ -82,7 +82,9 @@ function summarize(mode: CompromiseOption["mode"], bp: Blueprint, base: Blueprin
 
 /** The three trade-off options shown when the budget can't cover every target (SPEC §5.5). */
 export async function compromises(req: PlanRequest, current: Blueprint): Promise<CompromiseOption[]> {
-  const [balanced, stretch] = await Promise.all([plan({ ...req, mode: "balanced" }), plan({ ...req, mode: "stretch" })]);
+  // The current plan's candidate pool (SPEC §5.17): like-for-like options, one solve each.
+  const pool = current.pool ?? "all";
+  const [balanced, stretch] = await Promise.all([plan({ ...req, mode: "balanced", pool }), plan({ ...req, mode: "stretch", pool })]);
   return [summarize("default", current, current), summarize("balanced", balanced, current), summarize("stretch", stretch, current)];
 }
 

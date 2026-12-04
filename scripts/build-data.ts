@@ -235,7 +235,8 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
       estimate: estimateFor(c, priceMap[c.id], priceSources),
     });
   });
-  const usual = attachUsual(foods, readJson<UsualFile>(join(root, "data/canonical/usual.json")));
+  const usualFile = readJson<UsualFile>(join(root, "data/canonical/usual.json"));
+  const usual = attachUsual(foods, usualFile);
   log(`usual: ${usual.survey} foods with survey amounts (NHANES 2017-2018), ${usual.serving} on servings (too few survey eaters: ${usual.servingIds.join(", ")})`);
   const iodineMapped = curated.filter((c) => !("unmapped" in iodineMap[c.id]!));
   const iodineByNdb = iodineMapped.filter((c) => (iodineMap[c.id] as { match: string }).match === "ndb").length;
@@ -251,7 +252,7 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
   log(`perishability: ${curated.length - unmapped.length} foods from FSIS FoodKeeper (${overrides} with a mapped shelfDays override), ${unmapped.length} unmapped (curated shelf kept: ${unmapped.join(", ") || "none"})`);
 
   const foodsFile = FoodsFileZ.parse({ version: DATA_VERSION, generatedAt, foods });
-  const reference = ReferenceFileZ.parse(buildReference(dri, patterns, citations, generatedAt));
+  const reference = ReferenceFileZ.parse({ ...buildReference(dri, patterns, citations, generatedAt), usualGroups: usualGroups(usualFile) });
   const dupIds = citations.map((c) => c.id).filter((id, i, a) => a.indexOf(id) !== i);
   if (dupIds.length) throw new Error(`duplicate citation ids: ${dupIds.join(", ")}`);
 
@@ -289,7 +290,7 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
 }
 
 interface UsualRecord { reach: number; g50: number | null; g90: number | null; meals: Record<"breakfast" | "lunch" | "dinner" | "snack", number>; n: number }
-type UsualFile = { foods: Record<string, UsualRecord> };
+type UsualFile = { foods: Record<string, UsualRecord>; groups?: Record<string, { g50: number | null; g90: number | null; n: number; reachDay: number }> };
 /** Fewer survey eaters than this and the amounts come from servings instead (SPEC §5.17). */
 export const USUAL_MIN_EATERS = 30;
 
@@ -311,6 +312,15 @@ export function attachUsual(foods: Array<{ id: string; caps: { minServingG: numb
     };
   }
   return { survey: foods.length - servingIds.length, serving: servingIds.length, servingIds };
+}
+
+/** Group usual amounts (SPEC §5.18) with enough survey eaters; groups with fewer are left out (no note, no cap). */
+export function usualGroups(file: UsualFile) {
+  const out: Record<string, { g50: number; g90: number; n: number; reachDay: number }> = {};
+  for (const [g, r] of Object.entries(file.groups ?? {})) {
+    if (r.n >= USUAL_MIN_EATERS && r.g50 !== null && r.g90 !== null) out[g] = { g50: r.g50, g90: Math.max(r.g90, r.g50), n: r.n, reachDay: r.reachDay };
+  }
+  return out;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

@@ -2,7 +2,9 @@
  * Alert catalog (SPEC §6) and the severity/aggregation rules (§6.1).
  * Conditions are typed predicates over the plan context; every alert lists its citations.
  */
-import type { Food, NutrientId } from "../data/schema";
+import type { Food, NutrientId, ReferenceFile, TemplateGroupId } from "../data/schema";
+import { GROUP_NOUN, largeGroups } from "../engine/amounts";
+import { kitchenAmount, quarters } from "../engine/kitchen";
 import type { Blueprint, Profile, Targets } from "../engine/types";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
 import { RICE_IAS_UG_PER_WEEK } from "../engine/knowhow";
@@ -14,6 +16,8 @@ export interface AlertContext {
   foods: Map<string, Food>;
   /** Optional cause per short nutrient from the explainer (§5.6). */
   causes?: Partial<Record<NutrientId, string>>;
+  /** Group usual amounts (reference file), for the large-amount note (SPEC §5.18). */
+  usualGroups?: ReferenceFile["usualGroups"];
 }
 
 export type Severity = "warning" | "caution" | "info";
@@ -27,7 +31,7 @@ export interface FiredAlert {
   title: string;
   message: string;
   citationIds: string[];
-  action?: { label: string; op: "showTradeoffs" | "lockFood" | "addSupplement"; arg?: Profile["supplements"][number] | string };
+  action?: { label: string; op: "showTradeoffs" | "lockFood" | "addSupplement" | "amountChoice"; arg?: Profile["supplements"][number] | string };
   children?: FiredAlert[];
 }
 
@@ -172,6 +176,19 @@ export function evaluateAlerts(c: AlertContext): FiredAlert[] {
         add({ id: "perishable.period", category: "F", severity: "info", aggregate: "perishables", title: `Buy ${f.name.split(",")[0]} weekly`, message: f.perishability.frozenAltId ? "Or use the frozen version." : "It won't keep for the whole period.", citationIds: [] });
       }
     }
+  }
+  // Large amounts (SPEC §5.18): say so and let the person choose, rather than silently accepting or preventing it.
+  for (const lg of largeGroups(c.blueprint.items, c.foods, c.usualGroups, c.targets.kcalBasket, p)) {
+    const noun = GROUP_NOUN[lg.group]!;
+    const total = noun.unit === "cups" ? `${quarters(lg.amount)} ${lg.amount > 1.125 ? "cups" : "cup"}` : noun.unit === "oz" ? `${Math.round(lg.amount)} oz` : noun.unit === "eggs" ? `${Math.round(lg.amount)}` : `${Math.round(lg.amount)} g`;
+    const list = lg.foods.slice(0, 3).map((m) => `${kitchenAmount(m.food, m.gramsPerDay)} ${m.food.name.split(",")[0]!.toLowerCase()}`).join(", ");
+    add({
+      id: `amount.large.${lg.group}`, category: "B", severity: "warning",
+      title: `About ${total} of ${noun.name} a day`,
+      message: `That's ${lg.factor >= 2.95 ? Math.round(lg.factor) : (Math.round(lg.factor * 2) / 2).toString().replace(".5", "½")}× what most people eat (${list}). It's the cheapest way to meet your targets on your budget. Keep it, or use ordinary amounts and let other foods make up the difference; the week may cost more.`,
+      citationIds: ["nhanes-wweia-2017-2018"],
+      action: { label: "Use ordinary amounts", op: "amountChoice", arg: lg.group satisfies TemplateGroupId },
+    });
   }
   return out;
 }

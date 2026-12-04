@@ -56,6 +56,13 @@ export interface Profile {
    * foods eaten every day, with at most a few extras, and no minimum number of different foods. Absent = "variety".
    */
   eatingRhythm?: "same" | "variety";
+  /**
+   * Large amounts (SPEC §5.18). `amountCaps`: food-pattern groups the person wants kept at ordinary amounts, as
+   * USDA equivalents per 2,000 kcal (scaled to the basket at solve time). `largeAmountsOk`: groups the person chose to
+   * keep at a large amount ("Keep it"), so the note doesn't ask again.
+   */
+  amountCaps?: Partial<Record<TemplateGroupId, number>>;
+  largeAmountsOk?: TemplateGroupId[];
   /** Other people this basket feeds (SPEC §5.10). The profile itself is the primary person. */
   members?: HouseholdMember[];
   /** Shopping trips and storage (SPEC §5.9). */

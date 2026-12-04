@@ -31,6 +31,11 @@ export interface PlanRequest {
   warmStart?: Map<string, number>;
   minDistinct?: number;
   timeLimitSec?: number;
+  /**
+   * Solve in this candidate pool only (SPEC §5.17), without probing or widening: the trade-off options use the pool
+   * the current plan settled on, so they compare like with like and cost one solve each.
+   */
+  pool?: Blueprint["pool"];
   /** Stop after this stage (the familiar-pool cost probe, SPEC §5.17, stops after "cost"). */
   stopAfterStage?: string;
   /** Cost tolerance for the template stage (τ). */
@@ -244,6 +249,11 @@ interface Built {
   roundOutCols: Partial<Record<RoundOutId, number>>;
   /** Sodium the pantry reservation had to give up (mg/day), minimized right after the nutrition stages (SPEC §5.14). */
   reserveTerms: Array<[number, number]>;
+  /**
+   * Every day, not just on average (SPEC §5.18): slack for protein from daily foods, and for "same every day" calories
+   * from daily foods and the extras. Its own stage after every nutrition stage, so it never costs another target.
+   */
+  dailyTerms: Array<[number, number]>;
   /** Packages-per-trip columns for trip-bound packaged foods, one per package size (SPEC §5.9). */
   packs: Map<string, Array<{ col: number; opt: PackOption }>>;
   budgetDay: number;
@@ -292,6 +302,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
 
   const feasibilityTerms: Array<[number, number]> = [];
   const dailyOf = dailyAmounts(lp, x, ub, scale);
+  const dailyTerms: Array<[number, number]> = [];
   // Nutrient-share diversity is solved after protein and micronutrients: adequacy beats diversity.
   const diversityTerms: Array<[number, number]> = [];
   const elastic = (name: string, weight: number) => {
@@ -305,8 +316,12 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   const eRow = sumBy((f) => f.per100g.energy_kcal / 100);
   const eLo = elastic("energy_lo", 100 / E);
   const eHi = elastic("energy_hi", 100 / E);
-  const eDaily = same ? foods.flatMap((f) => (f.per100g.energy_kcal > 0 ? dailyOf.counted(f, f.per100g.energy_kcal / 100, "dkcal") : [])) : eRow;
-  lp.addRow("energy_lo", [...eDaily, [eLo, 1]], 0.97 * E, Infinity);
+  lp.addRow("energy_lo", [...eRow, [eLo, 1]], 0.97 * E, Infinity);
+  if (same) {
+    const sk = lp.addCol("s_daily_kcal", 0, 1);
+    lp.addRow("daily_kcal", [...foods.flatMap((f) => (f.per100g.energy_kcal > 0 ? dailyOf.counted(f, f.per100g.energy_kcal / 100, "dkcal") : [])), [sk, 0.97 * E]], 0.97 * E, Infinity);
+    dailyTerms.push([sk, 1]);
+  }
   lp.addRow("energy_hi", [...eRow, [eHi, -1]], -Infinity, 1.03 * E);
 
   // Macro bands ±5 percentage points of basket energy
@@ -336,12 +351,17 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     if (ntMin !== undefined && ntMin > 0 && nt.counted && hasSource) {
       const s = lp.addCol(`s_${nt.nutrient}`, 0, 1);
       slackBy.set(nt.nutrient, s);
-      const amount = nt.nutrient === "protein_g" && integer
-        ? foods.flatMap((f): Array<[number, number]> => {
+      const amount = sumBy((f) => countedPerGram(f, nt.nutrient, conservative ? "low" : "mid"));
+      if (nt.nutrient === "protein_g" && integer) {
+        // Daily protein (SPEC §5.18): the same target, from foods eaten every day; pursued in the "daily" stage.
+        const daily = foods.flatMap((f): Array<[number, number]> => {
           const pg = countedPerGram(f, "protein_g", conservative ? "low" : "mid");
           return pg <= 0 ? [] : pg < DAILY_PROTEIN_DENSE ? [[x.get(f.id)!, pg]] : dailyOf.counted(f, pg, "dprot");
-        })
-        : sumBy((f) => countedPerGram(f, nt.nutrient, conservative ? "low" : "mid"));
+        });
+        const sd = lp.addCol("s_daily_protein", 0, 1);
+        lp.addRow("daily_protein", [...daily, [sd, ntMin]], ntMin, Infinity);
+        dailyTerms.push([sd, 1]);
+      }
       if (nt.nutrient === "iron_mg" && t.ironRamp) {
         // Iron ramp (SPEC §5.15): need = R − c·m, where R is the no-meat requirement (maxFactor × RDA, under the UL)
         // and m ≤ full is the cooked meat, fish and poultry credited, so m = full brings the need back to the RDA.
@@ -384,6 +404,12 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   void stretch;
 
   // Red & processed meat ≤ 350 g/week (NNR 2023)
+  // "Use ordinary amounts" (SPEC §5.18): a food-pattern group kept at its usual high, scaled to the basket's energy.
+  // Elastic, so a cap that can't hold with every target met never makes the plan infeasible.
+  for (const [g, per2000] of Object.entries(p.amountCaps ?? {}) as Array<[TemplateGroupId, number]>) {
+    const row = foods.filter((f) => (f.equiv[g] ?? 0) > 0).map((f) => [x.get(f.id)!, f.equiv[g]! / 100] as [number, number]);
+    if (row.length) lp.addRow(`amount_cap_${g}`, [...row, [elastic(`amount_cap_${g}`, 50 / Math.max(per2000, 0.1)), -1]], -Infinity, (per2000 * E) / 2000);
+  }
   const red = foods.filter((f) => f.tags.redMeat || f.tags.processedMeat);
   if (red.length) lp.addRow("red_meat", red.map((f) => [x.get(f.id)!, 1] as [number, number]), -Infinity, 50 * scale);
   // Rice arsenic: one weekly budget across rice types (SPEC §5.15). A locked rice wins only as far as the lock forces
@@ -465,7 +491,9 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
         const d = dailyOf.daily(f);
         if (d !== undefined) extras.push([d, -1]);
       }
-      lp.addRow("same_extras", [...extras, [elastic("same_extras", 3), -1]], -Infinity, SAME_DAY_EXTRAS);
+      const over = lp.addCol("same_extras_over", 0, Infinity);
+      lp.addRow("same_extras", [...extras, [over, -1]], -Infinity, SAME_DAY_EXTRAS);
+      dailyTerms.push([over, 0.1]);
     }
     const groups = new Map<FoodGroup, Food[]>();
     for (const f of foods) groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
@@ -657,7 +685,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
 
   const avoidFormTerms: Array<[number, number]> = integer ? foods.filter((f) => formPrefFor(f, p.formPrefs) === "avoid" && !locked.has(f.id)).map((f) => [y.get(f.id)!, 1] as [number, number]) : [];
 
-  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, familiarTerms, roundOutTerms, roundOutObjTerms, roundOutCols, familiarObjTerms, reserveTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
+  return { lp, x, y, slackBy, extraSlack, costTerms, costObjTerms, avoidFormTerms, familiarTerms, roundOutTerms, roundOutObjTerms, roundOutCols, familiarObjTerms, reserveTerms, dailyTerms, feasibilityTerms, diversityTerms, varietyCol, templateTerms, prefTerms, tripTerms, varyTerms, shuffleTerms, packs, budgetDay, foods, integer };
 }
 
 interface Stage {
@@ -718,6 +746,14 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
     stages.forEach((st, i) => { if (NUTRITION.includes(st.name)) after = i + 1; });
     stages.splice(after, 0, { name: "pantry_sodium", terms: b.reserveTerms, relTol: 0.01, absTol: 1 });
   }
+  // Every day, not just on average (SPEC §5.18): after every nutrition stage, so daily protein (and for "same every
+  // day", daily calories and few extras) never costs another target; before cost, so it isn't traded for money.
+  if (b.dailyTerms.length) {
+    const NUTRITION = ["feasibility", "all_targets", "balanced", "protein", "micros", "diversity", "pantry_sodium"];
+    let after = 0;
+    stages.forEach((st, i) => { if (NUTRITION.includes(st.name)) after = i + 1; });
+    stages.splice(after, 0, { name: "daily", terms: b.dailyTerms, relTol: 0.01, absTol: 1e-3 });
+  }
   if (!costDone) {
     stages.push({ name: "cost", terms: b.costObjTerms, relTol: budgetTol, absTol: 0.01 });
     if (b.tripTerms.length) stages.push({ name: "trip", terms: b.tripTerms, relTol: 0.2, absTol: 0.05 });
@@ -726,7 +762,7 @@ function stagesFor(b: Built, t: Targets, req: PlanRequest): Stage[] {
   // (round 2 audit P1), and before plant variety, which it would otherwise be unable to trade within.
   // Avoided food forms (SPEC §5.12) are settled at the same point, first: an avoided form stays only when nutrition
   // or cost needed it, never just to add plant variety or match the template.
-  const settled = ["feasibility", "all_targets", "balanced", "protein", "micros", "diversity", "pantry_sodium", "cost", "trip"];
+  const settled = ["feasibility", "all_targets", "balanced", "protein", "micros", "diversity", "pantry_sodium", "daily", "cost", "trip"];
   let at = 0;
   stages.forEach((st, i) => { if (settled.includes(st.name)) at = i + 1; });
   const inserted: Stage[] = [];
@@ -763,6 +799,10 @@ export async function plan(req: PlanRequest): Promise<Blueprint> {
   const allowed = allowedFoods(req.profile, req.foods);
   const pools = curatedPools(allowed, req.dishes, cm?.familiarFoods, keep, req.profile.eatingPattern);
   const ok = (bp: Blueprint) => bp.status !== "infeasible" && !bp.overBudget && bp.targetsMet >= bp.targetsCounted;
+  if (req.pool) {
+    const p = pools.find((x) => x.label === req.pool) ?? pools[pools.length - 1]!;
+    return { ...(await planIn({ ...req, targets: t }, p.ids)), pool: p.label };
+  }
   let start = 0;
   const [familiar, uncommon] = pools;
   if (familiar?.label === "familiar" && uncommon?.label === "uncommon") {

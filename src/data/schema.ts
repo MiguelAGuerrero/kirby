@@ -219,6 +219,11 @@ export const ReferenceFileZ = z.object({
   dri: z.array(DriRowZ),
   patterns: z.array(PatternTableRowZ),
   citations: z.array(CitationZ),
+  /**
+   * Usual amounts per food-pattern group (SPEC §5.18), NHANES 2017-2018: median and 90th percentile of the group's
+   * USDA equivalents (cup-eq, oz-eq; oils in grams) per 2,000 kcal on a day, among adults eating any of it.
+   */
+  usualGroups: z.partialRecord(z.enum(TEMPLATE_GROUPS), z.object({ g50: z.number().nonnegative(), g90: z.number().nonnegative(), n: z.number().int(), reachDay: z.number() })).optional(),
 });
 export type ReferenceFile = z.infer<typeof ReferenceFileZ>;
 

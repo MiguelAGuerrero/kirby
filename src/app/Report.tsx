@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import type { NutrientId } from "../data/schema";
+import type { NutrientId, TemplateGroupId } from "../data/schema";
+import { ordinaryCap } from "../engine/amounts";
 import { EvidencePips, Icon, MacroBar, RangeBar, SeverityMarker, Sheet } from "../components/visuals";
 import { NumberField } from "../components/NumberField";
 import { NUTRIENT_LABEL, formatAmount } from "../engine/labels";
@@ -39,8 +40,8 @@ export function Report() {
   const alerts = useMemo(() => {
     if (!bp || !profile || !targets) return [];
     const causeMsgs = Object.fromEntries(Object.entries(causes).map(([k, v]) => [k, v!.message])) as Partial<Record<NutrientId, string>>;
-    return groupAlerts(evaluateAlerts({ profile, blueprint: bp, targets, foods, causes: causeMsgs }), profile.eatingPattern);
-  }, [bp, profile, targets, foods, causes]);
+    return groupAlerts(evaluateAlerts({ profile, blueprint: bp, targets, foods, causes: causeMsgs, usualGroups: data?.reference.usualGroups }), profile.eatingPattern);
+  }, [bp, profile, targets, foods, causes, data?.reference.usualGroups]);
 
   // Pantry sodium the plan keeps inside the sodium limit (SPEC §5.14): only when cuisines are picked, like the optimizer.
   const pantrySodium = useMemo(() => {
@@ -384,6 +385,14 @@ function AlertBlock({ a, isOpen, onToggle, onTradeoffs }: { a: FiredAlert; isOpe
   const updateProfile = useKirby((s) => s.updateProfile);
   const src = sourceLine(a.citationIds, citations);
   const supplement = a.action?.op === "addSupplement" ? (a.action.arg as Profile["supplements"][number]) : undefined;
+  const usualGroups = useKirby((s) => s.data?.reference.usualGroups);
+  const group = a.action?.op === "amountChoice" ? (a.action.arg as TemplateGroupId) : undefined;
+  const ordinary = () => {
+    if (!profile || !group || !usualGroups) return;
+    const cap = ordinaryCap(group, usualGroups, profile.eatingPattern);
+    if (cap !== null) updateProfile({ amountCaps: { ...profile.amountCaps, [group]: cap } });
+  };
+  const keep = () => profile && group && updateProfile({ largeAmountsOk: [...new Set([...(profile.largeAmountsOk ?? []), group])] });
   return (
     <AlertRow id={a.id} open={isOpen} onToggle={onToggle} severity={a.severity} title={a.title} word={a.enforced ? "Handled" : WORD[a.severity]!}>
       {a.children ? (
@@ -397,6 +406,12 @@ function AlertBlock({ a, isOpen, onToggle, onTradeoffs }: { a: FiredAlert; isOpe
         {src ? <span className="row xsmall muted" style={{ gap: 6, flexWrap: "wrap" }}>{src.text}{a.category !== "scope" && src.verified && <EvidencePips grade={src.grade} />}{!src.verified && <span className="badge badge-warn">source not yet verified</span>}</span> : <span />}
         {a.action?.op === "showTradeoffs" && hasTradeoffs && <button type="button" className="btn btn-dark" style={{ fontSize: 13, whiteSpace: "nowrap" }} onClick={onTradeoffs}>Trade-offs</button>}
         {a.action?.op === "showTradeoffs" && !hasTradeoffs && pending && <span className="row xsmall muted"><span className="spinner" aria-hidden="true" />Finding trade-offs…</span>}
+        {group && profile && (
+          <span className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn" style={{ fontSize: 13, whiteSpace: "nowrap" }} onClick={keep}>Keep it</button>
+            <button type="button" className="btn btn-dark" style={{ fontSize: 13, whiteSpace: "nowrap" }} onClick={ordinary}>Use ordinary amounts</button>
+          </span>
+        )}
         {supplement && profile && !profile.supplements.includes(supplement) && <button type="button" className="btn" style={{ fontSize: 13, whiteSpace: "nowrap" }} onClick={() => updateProfile({ supplements: [...profile.supplements, supplement] })}>{a.action!.label}</button>}
       </div>
     </AlertRow>

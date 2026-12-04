@@ -3,7 +3,7 @@
  * defaults field by field; anything invalid falls back to the default instead of breaking the app.
  */
 import { z } from "zod";
-import { ALLERGENS, CUISINE_IDS, EATING_PATTERNS, FOOD_GROUPS, NUTRIENTS, type CuisineId } from "../data/schema";
+import { ALLERGENS, CUISINE_IDS, EATING_PATTERNS, FOOD_GROUPS, NUTRIENTS, TEMPLATE_GROUPS, type CuisineId } from "../data/schema";
 import { defaultProfile } from "../engine/targets";
 import type { Profile } from "../engine/types";
 import { FEATURES } from "../features";
@@ -89,6 +89,8 @@ const ProfileFieldsZ = z.object({
   budgetMode: z.enum(["balanced", "cheapest", "usual"]),
   plantsGoal: z.boolean(),
   eatingRhythm: z.enum(["same", "variety"]),
+  amountCaps: z.partialRecord(z.enum(TEMPLATE_GROUPS), z.number().finite().positive().max(1000)),
+  largeAmountsOk: z.array(z.enum(TEMPLATE_GROUPS)).max(TEMPLATE_GROUPS.length).transform((a) => [...new Set(a)]),
   members: MembersZ,
   shopping: z.object({ tripsPerWeek: z.union([z.literal(1), z.literal(2)]), freezer: z.boolean() }),
   formPrefs: FormPrefsZ,

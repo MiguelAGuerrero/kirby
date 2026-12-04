@@ -16,6 +16,8 @@ Per Kirby food:
             "eat it" = at least a quarter of the food's minimum serving that day
   reachDay  the same on a single day (day 1, WTDRD1)
   g50, g90  among day-1 eaters: weighted median and 90th percentile of edible grams per 2,000 kcal eaten that day
+Per food-pattern group (`groups`): the same g50 and g90 of the group's USDA equivalents (cup-eq or oz-eq, summed
+over its foods) per 2,000 kcal, among adults eating any of the group that day.
   meals     share of the family's grams eaten at breakfast / lunch / dinner / snacks (day 1)
   n         unweighted day-1 eaters
 """
@@ -120,6 +122,7 @@ def main():
     demo = pd.read_sas(os.path.join(CACHE, "DEMO_J.xpt"), format="xport")[["SEQN", "RIDAGEYR"]]
     adults = set(demo[demo.RIDAGEYR >= ADULT].SEQN.astype(int))
     grams = collections.defaultdict(float)  # (day, seqn, fid) -> edible grams
+    equiv = collections.defaultdict(float)  # (day, seqn, group) -> USDA food-pattern equivalents (cup-eq or oz-eq)
     meal_g = collections.defaultdict(float)  # (fid, meal) -> weighted grams, day 1
     kcal = collections.defaultdict(float)  # (day, seqn) -> kcal
     wt1, wt2 = {}, {}
@@ -139,6 +142,12 @@ def main():
                 continue
             meal = MEALS.get(int(occ) if occ == occ else -1, "snack")
             for sr, share in expand(int(code)).items():
+                # Group totals: one food per ingredient code (dry and canned beans share codes), in that food's
+                # equivalents, so canned and dry beans add up in cups and meats in ounces.
+                if by_code.get(sr):
+                    fid0, k0 = by_code[sr][0]
+                    for grp, per100 in foods[fid0].get("equiv", {}).items():
+                        equiv[(day, seqn, grp)] += g * share * k0 * per100 / 100
                 for fid, k in by_code.get(sr, ()):
                     eaten = g * share * k
                     grams[(day, seqn, fid)] += eaten
@@ -166,8 +175,23 @@ def main():
             "n": len(eat1),
             "codes": len(families[fid]),
         }
+    # Per food-pattern group (legumes, meat and poultry, nuts and seeds...): how much people who eat the group eat of
+    # it on a day, summed over its foods, in equivalents per 2,000 kcal. A plan's legumes are judged as a whole: three
+    # kinds of beans each at a usual amount add up to far more beans than anyone usually eats.
+    groups = {}
+    for grp in sorted({k for f in families for k in foods[f].get("equiv", {})}):
+        eaters = [s for s in day1 if equiv.get((1, s, grp), 0) > 0]
+        per2000 = [equiv[(1, s, grp)] * 2000 / kcal[(1, s)] for s in eaters]
+        w = [wt1[s] for s in eaters]
+        groups[grp] = {
+            "reachDay": round(sum(w) / w1tot, 4),
+            "g50": round(wpct(per2000, w, 0.5), 2) if eaters else None,
+            "g90": round(wpct(per2000, w, 0.9), 2) if eaters else None,
+            "n": len(eaters),
+        }
     canon = {
         "source": "nhanes.wweia.2017-2018",
+        "groups": groups,
         "builtAt": date.today().isoformat(),
         "population": f"adults {ADULT}+, day 1 n={len(day1)}, both days n={len(two)}",
         "foods": out,
@@ -186,6 +210,8 @@ def main():
             "files": files,
         }, fh, indent=2)
         fh.write("\n")
+    for grp, r in groups.items():
+        print(f"group {grp:20s} day {r['reachDay']*100:5.1f}%  g50 {r['g50']}  g90 {r['g90']} equivalents per 2,000 kcal  n {r['n']}")
     for fid, r in sorted(out.items(), key=lambda kv: -kv[1]["reach"]):
         print(f"{fid:26s} reach {r['reach']*100:5.1f}%  day {r['reachDay']*100:5.1f}%  g50 {r['g50']}  g90 {r['g90']}  n {r['n']}")
 

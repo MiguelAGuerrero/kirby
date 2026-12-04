@@ -6,7 +6,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Sheet } from "../components/visuals";
 import type { Food } from "../data/schema";
-import { kitchenAmount } from "../engine/kitchen";
 import { NUTRIENT_LABEL } from "../engine/labels";
 import { useKirby } from "../store/store";
 import {
@@ -15,7 +14,10 @@ import {
 } from "./asyougo";
 import { isoDay, money, shortName } from "./format";
 import { ensureSolver } from "./solver";
+import { kitchenUnits, stepGrams, unitCount, unitText } from "./units";
 
+/** An amount in the food's first kitchen unit ("2 cups cooked", "3 large eggs", "6 tbsp"), as the picker shows it. */
+const amt = (f: Food, g: number) => unitText(g, kitchenUnits(f)[0]!);
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 const nutrientName = (s: Shortfall) => (s.nutrient === "energy" ? "calories" : NUTRIENT_LABEL[s.nutrient].toLowerCase());
 
@@ -36,8 +38,10 @@ function useEat() {
 /** A typical amount of a food: a meal's share of its daily amount, or a serving. */
 function usualGrams(f: Food, perDay: ReadonlyMap<string, number>, mealsPerDay: number, wholeDay: boolean): number {
   const d = perDay.get(f.id);
-  if (d) return Math.max(1, Math.round(wholeDay ? d : d / mealsPerDay));
-  return Math.round(f.caps.minServingG);
+  const g = d ? (wholeDay ? d : d / mealsPerDay) : f.caps.minServingG;
+  // Snap to the food's first kitchen unit, so what's shown ("¾ cup") is what's logged.
+  const u = kitchenUnits(f)[0]!;
+  return u.id === "g" ? Math.max(1, Math.round(g)) : Math.max(u.step, unitCount(g, u)) * u.grams;
 }
 
 function Meter({ label, value, target, unit }: { label: string; value: number; target: number; unit: string }) {
@@ -58,7 +62,7 @@ export function TodaySection() {
   const s = useKirby();
   const household = useKirby((x) => (x.profile?.members?.length ?? 0) > 0 && x.pantry !== null);
   const [check, setCheck] = useState<WeekCheck | null>(null);
-  const [sheet, setSheet] = useState<null | "log" | "build" | "round" | "recalc">(null);
+  const [sheet, setSheet] = useState<null | "log" | "build" | "round" | "recalc" | "stock">(null);
   useEffect(() => {
     if (!e) return;
     let live = true;
@@ -100,17 +104,25 @@ export function TodaySection() {
             const f = foods.get(l.foodId);
             return (
               <div key={l.id} className="between small" style={{ borderTop: "1px solid var(--line-2)", padding: "4px 0" }}>
-                <span>{l.meal ? `Meal ${l.meal} · ` : ""}{f ? `${shortName(f.name)}, ${kitchenAmount(f, l.grams)}` : l.foodId}</span>
+                <span>{l.meal ? `Meal ${l.meal} · ` : ""}{f ? `${shortName(f.name)}, ${amt(f, l.grams)}` : l.foodId}</span>
                 <button type="button" className="chip-x" aria-label={`Remove ${f ? shortName(f.name) : "log"}`} onClick={() => s.removeLog(l.id)}>×</button>
               </div>
             );
           })}
         </div>
       )}
+      <div className="between small" style={{ gap: 8, flexWrap: "wrap" }}>
+        <div className="chips" role="group" aria-label="Meals a day" style={{ alignItems: "center" }}>
+          <span className="muted">Meals a day</span>
+          {[2, 3, 4, 5].map((k) => <button key={k} type="button" className="chip" style={{ minHeight: 36, padding: "0 12px" }} aria-pressed={ctx.pantry.mealsPerDay === k} onClick={() => s.setMealsPerDay(k)}>{k}</button>)}
+        </div>
+        <button type="button" className="btn" style={{ fontSize: 13 }} onClick={() => setSheet("stock")}>What you bought</button>
+      </div>
       {offList.length > 0 && <p className="xsmall muted">Not counted: {offList.map((o) => o.name).join(", ")}. Add a food to your pantry with its label to count it.</p>}
       {sheet === "log" && <LogSheet e={e} onClose={() => setSheet(null)} />}
       {sheet === "build" && <BuildMealSheet e={e} onClose={() => setSheet(null)} />}
       {sheet === "round" && <RoundOutSheet e={e} onClose={() => setSheet(null)} />}
+      {sheet === "stock" && <StockSheet e={e} onClose={() => setSheet(null)} />}
       {sheet === "recalc" && check && <RecalcSheet e={e} check={check} onClose={() => setSheet(null)} />}
     </section>
   );
@@ -133,19 +145,59 @@ function MealPicker({ meal, setMeal, perDay }: { meal: number | null; setMeal: (
   );
 }
 
-/** Grams with the kitchen amount beside them, and ½× 1× 2× of the usual amount. */
+/**
+ * An amount in kitchen units: − "1¾ cups cooked" +, the food's units to pick from (cups, pieces, oz, tbsp, grams),
+ * and "Usual" back to the starting amount. Grams, protein and calories underneath.
+ */
 function Amount({ food, grams, usual, onChange }: { food: Food; grams: number; usual: number; onChange: (g: number) => void }) {
+  const units = useMemo(() => kitchenUnits(food), [food]);
+  const [ui, setUi] = useState(0);
+  const u = units[Math.min(ui, units.length - 1)]!;
+  const name = shortName(food.name);
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <div className="chips">
-        {[0.5, 1, 2].map((k) => <button key={k} type="button" className="chip" aria-pressed={Math.round(usual * k) === Math.round(grams)} onClick={() => onChange(Math.round(usual * k))}>{k === 0.5 ? "½×" : `${k}×`}</button>)}
-        <label className="input-wrap" style={{ width: 130, height: 44 }}>
-          <input type="number" inputMode="decimal" min={1} aria-label={`${shortName(food.name)} grams`} value={Math.round(grams) || ""} onChange={(ev) => onChange(Number(ev.target.value) || 0)} />
-          <span className="small muted">g</span>
-        </label>
+      <div className="chips" style={{ alignItems: "center" }}>
+        <button type="button" className="chip" style={{ width: 44, justifyContent: "center", padding: 0 }} aria-label={`Less ${name}`} onClick={() => onChange(stepGrams(grams, u, -1))}>−</button>
+        <span className="num" style={{ minWidth: 110, textAlign: "center", fontWeight: 600 }} aria-live="polite" aria-label={`${name} amount`}>{unitText(grams, u)}</span>
+        <button type="button" className="chip" style={{ width: 44, justifyContent: "center", padding: 0 }} aria-label={`More ${name}`} onClick={() => onChange(stepGrams(grams, u, 1))}>+</button>
+        {Math.round(usual) !== Math.round(grams) && <button type="button" className="chip" onClick={() => onChange(usual)}>Usual</button>}
       </div>
-      <span className="xsmall muted">{grams > 0 ? `${kitchenAmount(food, grams)} · ${macroLine(totalOf([{ foodId: food.id, grams }], new Map([[food.id, food]])))}` : ""}</span>
+      {units.length > 1 && (
+        <div className="chips" role="group" aria-label={`Measure ${name} in`}>
+          {units.map((x, k) => <button key={x.id} type="button" className="chip" style={{ minHeight: 36, fontSize: 13 }} aria-pressed={k === ui} onClick={() => { setUi(k); if (x.id !== "g") onChange(Math.max(x.step, unitCount(grams, x)) * x.grams); }}>{x.many}</button>)}
+        </div>
+      )}
+      <span className="xsmall muted">{grams > 0 ? `${Math.round(grams)} g · ${macroLine(totalOf([{ foodId: food.id, grams }], new Map([[food.id, food]])))}` : ""}</span>
     </div>
+  );
+}
+
+/** What was bought, line by line: change an amount when you bought more or less, or remove a food. */
+function StockSheet({ e, onClose }: { e: Eat; onClose: () => void }) {
+  const s = useKirby();
+  const [open, setOpen] = useState<string | null>(null);
+  const left = stockLeft(e.ctx.pantry);
+  const rows = Object.entries(e.ctx.pantry.stock).flatMap(([id, g]) => { const f = e.foods.get(id); return f ? [{ food: f, bought: g, left: left.get(id) ?? 0 }] : []; });
+  return (
+    <Sheet title="What you bought" onClose={onClose}>
+      <div className="stack-lg">
+        <p className="small" style={{ color: "var(--text-2)", lineHeight: 1.45 }}>Kirby starts from your list. Change any line you bought more or less of, and the week check follows.</p>
+        <div className="stack" style={{ gap: 0 }} role="list" aria-label="Bought">
+          {rows.map(({ food, bought, left: l }) => (
+            <div key={food.id} role="listitem" className="stack" style={{ gap: 6, borderTop: "1px solid var(--line-2)", padding: "8px 0" }}>
+              <div className="between">
+                <button type="button" style={{ background: "none", border: 0, padding: 0, textAlign: "left", cursor: "pointer", minHeight: 44, flex: 1 }} aria-expanded={open === food.id} onClick={() => setOpen(open === food.id ? null : food.id)}>
+                  <span style={{ fontWeight: 600 }}>{shortName(food.name)}</span>
+                  <span className="xsmall muted" style={{ display: "block" }}>{amt(food, bought)} bought · {amt(food, l)} left</span>
+                </button>
+                <button type="button" className="chip-x" aria-label={`Remove ${shortName(food.name)}`} onClick={() => s.setStock(food.id, 0)}>×</button>
+              </div>
+              {open === food.id && <Amount food={food} grams={bought} usual={bought} onChange={(g) => s.setStock(food.id, g)} />}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Sheet>
   );
 }
 
@@ -170,8 +222,8 @@ function LogSheet({ e, onClose }: { e: Eat; onClose: () => void }) {
             return (
               <div key={food.id} role="listitem" className="stack" style={{ gap: 6, borderTop: "1px solid var(--line-2)", padding: "8px 0" }}>
                 <button type="button" className="between" style={{ background: "none", border: 0, padding: 0, textAlign: "left", cursor: "pointer", minHeight: 44 }} aria-expanded={open === food.id} onClick={() => { setOpen(open === food.id ? null : food.id); if (g === undefined) setPicked({ ...picked, [food.id]: usual }); }}>
-                  <span style={{ fontWeight: 600 }}>{shortName(food.name)}{g ? ` · ${kitchenAmount(food, g)}` : ""}</span>
-                  <span className="xsmall muted">{kitchenAmount(food, left)} left</span>
+                  <span style={{ fontWeight: 600 }}>{shortName(food.name)}{g ? ` · ${amt(food, g)}` : ""}</span>
+                  <span className="xsmall muted">{amt(food, left)} left</span>
                 </button>
                 {open === food.id && <Amount food={food} grams={g ?? usual} usual={usual} onChange={(v) => setPicked({ ...picked, [food.id]: v })} />}
               </div>
@@ -282,7 +334,7 @@ function BuildMealSheet({ e, onClose }: { e: Eat; onClose: () => void }) {
               <button key={k} type="button" role="listitem" className="dish-card" style={{ textAlign: "left" }} onClick={() => setChosen(o)}>
                 <span className="stack" style={{ gap: 2 }}>
                   <span style={{ fontWeight: 700 }}>{o.dish ?? "From your kitchen"}</span>
-                  <span className="small">{o.items.map((i) => `${shortName(e.foods.get(i.foodId)!.name)} ${kitchenAmount(e.foods.get(i.foodId)!, i.grams)}`).join(" · ")}</span>
+                  <span className="small">{o.items.map((i) => `${shortName(e.foods.get(i.foodId)!.name)} ${amt(e.foods.get(i.foodId)!, i.grams)}`).join(" · ")}</span>
                   <span className="xsmall muted">{macroLine(o.macros)}</span>
                 </span>
               </button>
@@ -299,7 +351,7 @@ function BuildMealSheet({ e, onClose }: { e: Eat; onClose: () => void }) {
                   <div key={food.id} role="listitem" className="stack" style={{ gap: 6, borderTop: "1px solid var(--line-2)", padding: "8px 0" }}>
                     <button type="button" className="between" style={{ background: "none", border: 0, padding: 0, textAlign: "left", cursor: "pointer", minHeight: 44 }} aria-pressed={on} onClick={() => setStart(on ? null : { foodId: food.id, grams: Math.min(usual, left) })}>
                       <span style={{ fontWeight: on ? 700 : 600 }}>{shortName(food.name)}</span>
-                      <span className="xsmall muted">{kitchenAmount(food, left)} left</span>
+                      <span className="xsmall muted">{amt(food, left)} left</span>
                     </button>
                     {on && <Amount food={food} grams={start.grams} usual={usual} onChange={(g) => setStart({ foodId: food.id, grams: g })} />}
                   </div>
@@ -362,7 +414,7 @@ function RecalcSheet({ e, check, onClose }: { e: Eat; check: WeekCheck; onClose:
         {rows.length > 0 && (
           <section className="stack" style={{ gap: 4 }} aria-label="Each day from now">
             <h3 className="eyebrow muted">Or, from what you have: each day from now</h3>
-            {rows.map((r) => <span key={r.f.id} className="small">{shortName(r.f.name)}: {kitchenAmount(r.f, r.g)}</span>)}
+            {rows.map((r) => <span key={r.f.id} className="small">{shortName(r.f.name)}: {amt(r.f, r.g)}</span>)}
             <span className="xsmall muted">The closest your kitchen gets to your targets without shopping.</span>
           </section>
         )}

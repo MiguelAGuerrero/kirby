@@ -45,6 +45,27 @@ test.describe("eat as you go", () => {
     await expect(today.getByLabel("Eaten today")).toContainText("Meal 1");
   });
 
+  test("amounts step in kitchen units, meals a day and what you bought can change", async ({ page }) => {
+    const today = page.getByRole("region", { name: "Today" });
+    await today.getByRole("group", { name: "Meals a day" }).getByRole("button", { name: "4" }).click();
+    await today.getByRole("button", { name: "Log food" }).click();
+    const sheet = page.getByRole("dialog", { name: "Log food" });
+    await expect(sheet.getByRole("group", { name: "Which meal" }).getByRole("button", { name: "Meal 4" })).toBeVisible();
+    const row = sheet.getByRole("list", { name: "Your pantry" }).getByRole("listitem").first();
+    await row.getByRole("button").first().click();
+    const amount = row.getByLabel(/ amount$/);
+    const before = await amount.textContent();
+    await row.getByRole("button", { name: /^More / }).click();
+    await expect(amount).not.toHaveText(before!);
+    await expect(row.getByRole("button", { name: "Usual" })).toBeVisible();
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await today.getByRole("button", { name: "What you bought" }).click();
+    const bought = page.getByRole("dialog", { name: "What you bought" }).getByRole("list", { name: "Bought" }).getByRole("listitem");
+    const n = await bought.count();
+    await bought.first().getByRole("button", { name: /^Remove / }).click();
+    await expect(bought).toHaveCount(n - 1);
+  });
+
   test("food from outside the list is noted, not counted", async ({ page }) => {
     const today = page.getByRole("region", { name: "Today" });
     await today.getByRole("button", { name: "Log food" }).click();

@@ -2,6 +2,7 @@
  * Candidate matrix: an active-set cache (SPEC §5.8). Cells store WHICH foods to use; amounts are
  * recomputed on the device. Sets are de-duplicated and stored as gap + varint + base64.
  */
+import { SAME_FOOD } from "./forms";
 import { z } from "zod";
 import type { EatingPattern, Food } from "../data/schema";
 import { allowedFoods } from "./optimize";
@@ -138,6 +139,13 @@ export function adaptSet(set: string[], p: Profile, foods: Food[], substitutes: 
   }
   for (const l of p.likedFoods) if (l.locked && allowed.has(l.foodId)) out.add(l.foodId);
   for (const id of extra) if (allowed.has(id)) out.add(id);
+  // One form of a food (SPEC §5.2): the first one in keeps its place; a locked food always stays.
+  const lockedIds = new Set(p.likedFoods.filter((l) => l.locked).map((l) => l.foodId));
+  for (const g of SAME_FOOD) {
+    const inSet = [...out].filter((id) => g.includes(id));
+    const keep = inSet.find((id) => lockedIds.has(id)) ?? inSet[0];
+    for (const id of inSet) if (id !== keep && !lockedIds.has(id)) out.delete(id);
+  }
   return [...out];
 }
 

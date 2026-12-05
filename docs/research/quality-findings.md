@@ -22,10 +22,17 @@ All but F9 are fixed, and their rules now run in the suite for every profile. Fi
 | F1, F5, F6, F14 | Per-meal cap (`mealCap`: NHANES 90th percentile, scaled; oil, butter and nut butters 2 tbsp); dishes keep required and named foods, are offered only as a meal, and are named after their stand-ins | 01048da |
 | F7, F8, F13 | Breakfast partners are breakfast foods and never cooking oil; main meals and Round out today never get oats or cereal; milk joins cereal and oats | 025d348 |
 | F2, F3, F4 | First trip counts whole packages exactly (98% of budget); grain floor; legumes ≤ 3 cup-eq a day; butter in the added-fat cap; each oil or butter ≤ 2× its usual daily high | a861715 |
-| F9 | Open, a judgment: re-checked after F3. A legume meal now falls back to the next kind of partner when the first has none left (carrots after the oil's 2 tbsp), but man 30's pinto-bean dinner still reaches 61–64% of the meal's calories: the week's only starches are oats (breakfast) and pasta (pasta + pinto beans −0.5 in NHANES, ruled out). The rule stays out of the suite | — |
+| F9, F15, F16 | Culinary sense over survey scores (the user's call: lists and suggestions should be culinarily sensible). A pair a library dish uses together is never a clash (pasta e fagioli; pinto beans stand in for borlotti in it and in minestrone); any measured negative pairing (≤ −0.15) rules a partner out, and size top-ups must go with the meal; a small stock still makes one real portion (half a can of tomatoes in one dinner); one form of a food a week (`SAME_FOOD`); a cuisine's signature foods weigh up to 4× (Italian: canned tomatoes, pasta, garlic, onions); dairy ≤ 4 cup-eq a day | (this change) |
 
-The Italian week's character (F4, second part: no tomatoes or olive oil) is a design question, not changed: cuisines
-are a $0.25 tie-break (SPEC §5.14).
+F15 (found by `src/engine/cuisine.test.ts` after F2–F4): the no-cuisine week bought light **and** albacore tuna, and
+dried **and** canned chickpeas, so it counted more "familiar Italian" foods than the Italian week (12 to 11) though
+the Italian week had 6× the pasta, mozzarella and garlic. Two forms of one food on one list is the bug.
+
+F16 (found re-checking Build a meal): mild mismatches passed the −0.5 veto to fill calories (tuna + white bread +
+peanut butter + chickpeas; sardines + pasta + carrots + 58 g peanuts), and the Italian kitchen never put its tomatoes
+in a meal: 17 g a day spread over the week's meals was under a serving every time.
+
+Still open: olive oil. The Italian week has no olive oil; a $7.49 bottle is more than the cuisine bonus pays for.
 
 ## Findings as first measured
 

@@ -251,11 +251,12 @@ export function mealSize(td: Today): MealSize {
 }
 
 /**
- * A food's fair share for one meal: FAIR_SHARE days' worth of what's left (what's left over the days left). Per day,
- * not per meal: a meal uses a few of the week's foods, not a slice of every one.
+ * A food's fair share for one meal: FAIR_SHARE days' worth of what's left (what's left over the days left), and at
+ * least one serving while that much is left. Per day, not per meal: a meal uses a few of the week's foods, not a
+ * slice of every one; half a can of tomatoes goes into one dinner, not 26 g into each.
  */
 export function fairShare(leftG: number, daysLeft: number, f: Food): number {
-  return Math.min(leftG, (FAIR_SHARE * leftG) / Math.max(1, daysLeft), f.caps.maxGPerServing ?? f.caps.maxGPerDay);
+  return Math.min(leftG, Math.max(f.caps.minServingG, (FAIR_SHARE * leftG) / Math.max(1, daysLeft)), f.caps.maxGPerServing ?? f.caps.maxGPerDay);
 }
 
 /**
@@ -328,6 +329,13 @@ async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<str
   const sol = await solve(lp, [...obj, ...pairTerms], 1.5);
   if (!sol) return null;
   const items = [...x].flatMap(([id, c]) => (sol[c]! >= 1 ? [{ foodId: id, grams: Math.round(sol[c]!) }] : []));
+  // Taste chooses the foods; the amounts are then solved again for exactly those foods, so a time-limited search
+  // never leaves a chosen food short (measured: 135 g of chicken where the same three foods allowed 182 g).
+  if (pairs || maxFoods !== undefined) {
+    const chosen = items.map((i) => i.foodId);
+    const again = await fit(chosen, size, caps, foods, fixed, undefined, undefined, new Set(chosen.filter((id) => !fixed.has(id))));
+    if (again) return again;
+  }
   // The miss is the nutritional fit only, so options compare on targets whatever their pairing.
   const miss = obj.reduce((s, [c, w]) => s + w * sol[c]!, 0);
   return { items, miss };
@@ -358,8 +366,13 @@ export interface MealContext {
   style?: MealStyle;
 }
 
-/** A pairing weight at or below this against any food already chosen rules a partner out. So does a second food for the same role (same category, or alternatives). */
-export const PAIR_VETO = -0.5;
+/**
+ * A pairing weight at or below this against any food already chosen rules a partner out: any pair people measurably
+ * eat together less than chance (the data omits |weight| < 0.15 as neutral), so a meal never gets tuna with peanut
+ * butter or pasta with peanuts just to fill calories. A pair a library dish uses together is exempt. So is ruled out
+ * a second food for the same role (same category, or alternatives).
+ */
+export const PAIR_VETO = -0.15;
 
 /** Each pantry food's fair share for one meal (SPEC §5.19). */
 /**
@@ -408,14 +421,14 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
   const seen = new Set<string>();
   const add = async (dish: string | null, ids: string[], required: ReadonlySet<string>, name?: (items: ReadonlyArray<{ foodId: string }>) => string) => {
     const key = [...ids].sort().join("|");
-    if (seen.has(key)) return;
-    seen.add(key);
+    if (seen.has(key)) return; // offered already; a dish turned down as too small can still come back as a pairing
     const r = await fit(ids, size, caps, ctx.foods, fixed, undefined, undefined, required);
     if (!r) return;
     const macros = totalOf(r.items, ctx.foods);
     // A dish is offered as a meal only when it is one: two foods or more, a protein-rich food, and at least half the
     // meal's calories (not "egg drop soup" as one egg, or cabbage fried in oil).
     if (dish !== null && (r.items.length < 2 || !r.items.some((i) => ctx.foods.get(i.foodId)!.per100g.protein_g >= 10) || macros.kcal < 0.5 * size.kcal)) return;
+    seen.add(key);
     out.push({ dish: name ? name(r.items) : dish, items: r.items, macros, miss: r.miss });
   };
 
@@ -464,7 +477,8 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
     const ids = [start.foodId];
     const score = (id: string) => ids.reduce((s, c) => s + (P ? P.weight(c, id, style) + 0.25 * Math.min(aff(c, id), 4) : aff(c, id)), 0);
     // Ruled out: a strong clash with a food already chosen, or a second food for the same role (two kinds of beans).
-    const clashes = (id: string) => P !== null && ids.some((c) => P.oneOf(c, id) || P.weight(c, id, style) <= PAIR_VETO);
+    // A pair a library dish uses together is a tradition, not a clash, whatever the survey says (pasta with beans: pasta e fagioli).
+    const clashes = (id: string) => P !== null && ids.some((c) => P.oneOf(c, id) || (P.weight(c, id, style) <= PAIR_VETO && aff(c, id) === 0));
     // The meal's style rules partners in or out (SPEC §5.19): at breakfast, foods people eat at breakfast (at least 15%
     // of their meals are breakfasts: eggs, dairy, fruit, bread, nut butter; not chicken, beans or carrots) and no
     // cooking oil; at a main meal, nothing that is almost only a breakfast food (oats, cereal: 80% or more).
@@ -488,7 +502,7 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
       if (best) { ids.push(best); for (const kk of kindsOf(ctx.foods.get(best)!)) covered.add(kk); }
     }
     // Fair-share caps can leave one food per role short of the meal's size: add the next partner for whatever is
-    // furthest behind (protein first, then energy), up to 6 foods, by the same score and veto.
+    // furthest behind (protein first, then energy), up to 6 foods, by the same score and veto, if it goes with the meal.
     for (let round = 0; ids.length < 6 && round < 3; round++) {
       const r = await fit(ids, size, caps, ctx.foods, fixed);
       if (!r) break;
@@ -498,7 +512,8 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
       const order: Kind[] | null = m.proteinG < 0.85 * size.proteinG ? ["protein", "starch", "fat"]
         : m.kcal < 0.85 * size.kcal ? (size.carbG > size.fatG * 2 ? ["starch", "fat", "protein", "produce"] : ["fat", "starch", "protein", "produce"]) : null;
       if (!order) break;
-      const next = order.map((k) => candidates(k).sort((a, b) => score(b) - score(a) || (left.get(b) ?? 0) - (left.get(a) ?? 0))[0]).find((id) => id !== undefined);
+      // Only a partner that goes with the meal so far (a positive pairing score): a lighter meal beats a grab-bag.
+      const next = order.map((k) => candidates(k).filter((id) => score(id) > 0).sort((a, b) => score(b) - score(a) || (left.get(b) ?? 0) - (left.get(a) ?? 0))[0]).find((id) => id !== undefined);
       if (!next) break;
       ids.push(next);
     }
@@ -524,7 +539,7 @@ export async function roundOutToday(ctx: MealContext): Promise<MealOption | null
   const aff = affinity(ctx.dishes?.dishes);
   const pairs: PairScore | undefined = P ? {
     score: (a, b) => P.weight(a, b, style) + 0.25 * Math.min(aff(a, b), 4),
-    clash: (a, b) => P.oneOf(a, b) || P.weight(a, b, style) <= PAIR_VETO,
+    clash: (a, b) => P.oneOf(a, b) || (P.weight(a, b, style) <= PAIR_VETO && aff(a, b) === 0),
   } : undefined;
   // Not salt or seasonings; and at a main meal nothing that is almost only eaten at breakfast (oats, cereal).
   const styleOk = (id: string) => { const b = P?.breakfastShare(id) ?? null; return b === null || (style === "main" ? b < 0.8 : true); };

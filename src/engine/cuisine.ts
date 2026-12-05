@@ -18,6 +18,13 @@ export type PlanDishes = Pick<DishesFile, "dishes" | "pantry">;
  */
 export const FAMILIAR_FOOD_WEIGHT = 0.25;
 
+/**
+ * A cuisine's signature foods weigh more (SPEC §5.14): the bonus is FAMILIAR_FOOD_WEIGHT per everyday dish that uses
+ * the food, up to this many dishes. Tomatoes and olive oil, used across Italian cooking, pull harder than a food one
+ * dish uses, so an Italian week has the foods that make it Italian when they cost little more.
+ */
+export const SIGNATURE_DISHES_MAX = 4;
+
 /** Staples of the selected cuisines added to the matrix's adapted set, per cuisine (SPEC §5.8 step 1), and in all. */
 export const STAPLES_PER_CUISINE = 10;
 export const MAX_STAPLES = 24;
@@ -25,6 +32,8 @@ export const MAX_STAPLES = 24;
 export interface CuisineModel {
   /** Foods in any role (required or optional) of the picked cuisines' eligible dishes. */
   familiarFoods: Set<string>;
+  /** The familiar-food bonus per food, dollars a week: FAMILIAR_FOOD_WEIGHT × dishes using it, up to SIGNATURE_DISHES_MAX. */
+  familiarWeight: Map<string, number>;
   /** Pantry sodium reserved inside the sodium limit, when the picked cuisines' dishes use salty seasonings. */
   reserve: PantryReserve | null;
 }
@@ -39,6 +48,8 @@ export function cuisineModel(profile: Profile, foods: Food[], t: Targets, data: 
   if (!cuisines.length || !data) return null;
   const eligible = selectedDishes(profile, foods, data);
   const familiarFoods = foodsIn(eligible);
+  const familiarWeight = new Map<string, number>();
+  for (const e of eligible) for (const id of foodsIn([e])) familiarWeight.set(id, Math.min(SIGNATURE_DISHES_MAX * FAMILIAR_FOOD_WEIGHT, (familiarWeight.get(id) ?? 0) + FAMILIAR_FOOD_WEIGHT));
   const sodium = t.nutrients.find((n) => n.nutrient === ("sodium_mg" satisfies NutrientId));
   let reserve: PantryReserve | null = null;
   if (sodium?.max !== undefined && !sodium.supplementOverUl && eligible.length) {
@@ -47,7 +58,7 @@ export function cuisineModel(profile: Profile, foods: Food[], t: Targets, data: 
     const r = pantrySodiumReserve(eligible, data.pantry, profile, { sodiumMaxMgPerDay: sodium.max });
     if (r.sodiumMgPerWeek > 0) reserve = r;
   }
-  return { familiarFoods, reserve };
+  return { familiarFoods, familiarWeight, reserve };
 }
 
 const selectedDishes = (profile: Profile, foods: Food[], data: PlanDishes) =>

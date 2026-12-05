@@ -34,6 +34,8 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
   let bp: Blueprint;
   let t: Targets;
   let pantry: PantryState;
+  // A pair some library dish uses together (pasta and beans: pasta e fagioli; chicken and eggs: fried rice) is a tradition, not a clash.
+  const inADish = (a: string, b: string) => dishes.dishes.some((d) => { const all = d.roles.flatMap((r) => r.slots.flat()); return all.includes(a) && all.includes(b); });
   const ctx = () => ({ pantry, day: DAY, foods, targets: t, profile, dishes: { dishes: dishes.dishes, pantry: dishes.pantry } });
 
   beforeAll(async () => {
@@ -113,7 +115,7 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
         if (o.dish) continue;
         const ids = o.items.map((i) => i.foodId);
         for (const i of o.items) if (i.foodId !== start.foodId) expect(i.grams, i.foodId).toBeGreaterThanOrEqual(minPortion(foods.get(i.foodId)!) - 1);
-        for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, (pairings.breakfastShare(start.foodId) ?? 0) >= 0.6 ? "breakfast" : "main") > PAIR_VETO && !pairings.oneOf(a, b), `${a} + ${b}`).toBe(true);
+        for (const a of ids) for (const b of ids) if (a < b) expect((pairings.weight(a, b, (pairings.breakfastShare(start.foodId) ?? 0) >= 0.6 ? "breakfast" : "main") > PAIR_VETO || inADish(a, b)) && !pairings.oneOf(a, b), `${a} + ${b}`).toBe(true);
       }
     }
   });
@@ -134,13 +136,16 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
     // Three different short days: a third, half and two thirds of the day eaten.
     for (const share of [1 / 3, 1 / 2, 2 / 3]) {
       const logs = bp.items.map((i, k) => ({ id: String(k), day: DAY, meal: null, foodId: i.foodId, grams: i.gramsPerDay * share }));
-      const plain = await roundOutToday({ ...ctx(), pantry: { ...pantry, logs } });
+      // The baseline keeps the hard rules (one food per role, no clashes) and drops only the taste reward, so the
+      // comparison is the tie-break alone.
+      const rulesOnly = { ...pairings, weight: (a: string, b: string, st?: "breakfast" | "main") => { const w = pairings.weight(a, b, st); return w <= PAIR_VETO ? w : 0; } };
+      const plain = await roundOutToday({ ...ctx(), pantry: { ...pantry, logs }, pairings: rulesOnly });
       const r = await roundOutToday({ ...ctx(), pantry: { ...pantry, logs }, pairings });
       expect(r).not.toBeNull();
       expect(r!.items.length).toBeLessThanOrEqual(3);
       const ids = r!.items.map((i) => i.foodId);
       for (const i of r!.items) expect(i.grams, i.foodId).toBeGreaterThanOrEqual(minPortion(foods.get(i.foodId)!) - 1);
-      for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, "main") > PAIR_VETO && !pairings.oneOf(a, b), `${a} + ${b}`).toBe(true);
+      for (const a of ids) for (const b of ids) if (a < b) expect((pairings.weight(a, b, "main") > PAIR_VETO || inADish(a, b)) && !pairings.oneOf(a, b), `${a} + ${b}`).toBe(true);
       // Taste breaks ties; it doesn't cost the targets: protein within 5% of the plain round-out.
       expect(r!.macros.proteinG).toBeGreaterThanOrEqual(0.95 * plain!.macros.proteinG);
     }

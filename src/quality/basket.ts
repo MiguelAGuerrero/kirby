@@ -6,12 +6,13 @@
  * in docs/research/quality-findings.md that records it. Every other profile still runs it.
  */
 import { beforeAll, describe, expect, it } from "vitest";
+import { SAME_FOOD } from "../engine/forms";
 import { priceTable } from "../engine/optimize";
 import { equivOf, food, foodList, isAnimal, isMeatOrFish, proteinRich, solveWeek, SOLVE_TIMEOUT, TBSP_FAT_G, usualDailyHigh, type ProfileName, type Week } from "./setup";
 
 export type BasketRule =
   | "targets" | "protein-energy" | "pattern" | "variety" | "produce" | "grain" | "protein-variety" | "usual-amounts" | "real-portions"
-  | "dairy" | "produce-amounts" | "added-fat" | "salt" | "legumes" | "cost" | "whole-packages" | "checkout";
+  | "dairy" | "produce-amounts" | "added-fat" | "salt" | "legumes" | "cost" | "whole-packages" | "checkout" | "one-form";
 
 const items = (w: Week) => w.bp.items.map((i) => ({ ...i, f: food(i.foodId) }));
 const list = (w: Week) => items(w).map((i) => `${i.foodId} ${Math.round(i.gramsPerDay)} g/day`).join(", ");
@@ -62,6 +63,12 @@ export function basketRules(name: ProfileName, knownFindings: Partial<Record<Bas
     rule("grain", "includes a grain food (bread, rice, pasta, oats, cereal or tortillas)", () => {
       // Dietary Guidelines 2020–2025: 6–10 oz-eq of grains a day in every food pattern, vegetarian included.
       expect(items(w).filter((i) => i.f.group === "grain").map((i) => i.foodId), list(w)).not.toEqual([]);
+    });
+
+    rule("one-form", "buys one form of a food: not two tunas, dried and canned chickpeas, or two pastas", () => {
+      const ids = new Set(w.bp.items.map((i) => i.foodId));
+      const twice = SAME_FOOD.map((g) => g.filter((id) => ids.has(id))).filter((g) => g.length > 1);
+      expect(twice, list(w)).toEqual([]);
     });
 
     rule("protein-variety", "has at least two different protein-rich foods", () => {

@@ -8,7 +8,7 @@ import { LpBuilder } from "./lp";
 import { computeTargets } from "./targets";
 import { absorbFactor, cookedMfpPerGram, processedMeatAllowed, RICE_IAS_UG_PER_WEEK, ROUND_OUTS, roundOutCoef, roundOutGaps, roundOutGoals, type RoundOutId } from "./knowhow";
 import { displayQuantity, checkoutCost, purchaseQuantity } from "./rounding";
-import { formPrefFor, formWeight, formOf } from "./forms";
+import { formPrefFor, formWeight, formOf, SAME_FOOD } from "./forms";
 import { eatFirst, isTripBound, shoppingOf, storageOf, tripWindow, usableDays } from "./storage";
 import { cuisineModel, FAMILIAR_FOOD_WEIGHT, type CuisineModel, type PlanDishes } from "./cuisine";
 import { curatedPools, OVER_USUAL_PER_G90, usualModel } from "./usual";
@@ -502,6 +502,11 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
       lp.addRow("same_extras", [...extras, [over, -1]], -Infinity, SAME_DAY_EXTRAS);
       dailyTerms.push([over, 0.1]);
     }
+    // One form of a food a week (SPEC §5.2): not two tunas or dried and canned chickpeas; locks win.
+    for (const g of SAME_FOOD) {
+      const ids = g.filter((id) => y.has(id));
+      if (ids.length > 1 && ids.filter((id) => locked.has(id)).length < 2) lp.addRow(`same_food_${ids[0]}`, ids.map((id) => [y.get(id)!, 1] as [number, number]), -Infinity, 1);
+    }
     const groups = new Map<FoodGroup, Food[]>();
     for (const f of foods) groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
     const wCols: Array<[number, number]> = [];
@@ -594,6 +599,10 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
     // cooked beans, lentils and split peas a day and 72 g of fiber (F3).
     const legumes = sumEq(["legumes"]);
     if (legumes.length) lp.addRow("legumes_cap", legumes, -Infinity, 3 * Math.max(1, t.kcalBasket / (2600 * scale)) * scale);
+    // Dairy (milk, yogurt, cheese, soy milk) at most 4 cup-equivalents a day, 1 above the Dietary Guidelines' 3: the
+    // vegetarian week reached 4.1 cups from milk, soy milk and yogurt together.
+    const dairy = sumEq(["dairy"]);
+    if (dairy.length) lp.addRow("dairy_cap", dairy, -Infinity, 4 * Math.max(1, t.kcalBasket / (2600 * scale)) * scale);
     // Fruit, vegetables and grains: soft floors at half the pattern's amounts, pursued with micronutrients. Grains
     // so that every week has bread, rice, pasta or oats (the vegetarian week had none, F3).
     const VEG: TemplateGroupId[] = ["veg_dark_green", "veg_red_orange", "veg_starchy", "veg_other"];
@@ -664,7 +673,7 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   // charge for each amount above what people usually eat. Dollars a week, traded against the week's cost inside the
   // cost band. Kirby builds a grocery list, not a menu: it never counts or rewards complete dishes.
   const familiarTerms: Array<[number, number]> = [];
-  if (integer && cm) for (const id of cm.familiarFoods) if (y.has(id)) familiarTerms.push([y.get(id)!, -FAMILIAR_FOOD_WEIGHT]);
+  if (integer && cm) for (const id of cm.familiarFoods) if (y.has(id)) familiarTerms.push([y.get(id)!, -(cm.familiarWeight.get(id) ?? FAMILIAR_FOOD_WEIGHT)]);
   const um = usualModel(foods, t, req.dishes, cm?.familiarFoods, req.profile.eatingPattern);
   if (integer) for (const [id, c] of um.charge) if (y.has(id)) familiarTerms.push([y.get(id)!, c]);
   for (const f of foods) {

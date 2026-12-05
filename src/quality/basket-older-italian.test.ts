@@ -20,6 +20,12 @@ basketRules("man 30, Italian", {}, (week) => {
   it("an Italian week has pasta on the list", () => {
     expect(week().bp.items.filter((i) => food(i.foodId).id.includes("pasta")).length).toBeGreaterThan(0);
   });
+  it("an Italian week has tomatoes and garlic or onions, the base of most Italian sauces", () => {
+    // Italian everyday dishes in data/dishes.yaml: canned tomatoes in 8, garlic and onions in 4 each.
+    const ids = week().bp.items.map((i) => i.foodId);
+    expect(ids.some((id) => id.startsWith("tomatoes")), ids.join(", ")).toBe(true);
+    expect(ids.some((id) => id === "garlic" || id === "onions"), ids.join(", ")).toBe(true);
+  });
   it("an Italian week can make at least one complete Italian dish", () => {
     const w = week();
     const m = matchDishes(w.bp.items, dishes.dishes, { profile: w.profile, foods: foodList, pantry: dishes.pantry });

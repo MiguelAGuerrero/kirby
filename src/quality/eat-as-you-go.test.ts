@@ -23,6 +23,8 @@ const show = (o: MealOption) => `${o.dish ?? "pairing"}: ${o.items.map((i) => `$
 const styleOf = (id: string) => ((pairings.breakfastShare(id) ?? 0) >= 0.6 ? "breakfast" : "main");
 /** Not salt or seasonings (Build a meal's own cut). */
 const startable = (id: string) => food(id).per100g.energy_kcal >= 5;
+/** A pair some library dish uses together (pasta and beans: pasta e fagioli) is a tradition, never a clash (SPEC §5.19). */
+const inADish = (a: string, b: string) => dishes.dishes.some((d) => { const ids = d.roles.flatMap((r) => r.slots.flat()); return ids.includes(a) && ids.includes(b); });
 
 /** A hand-stocked kitchen: breakfast foods (oats, cereal, milk, yogurt, berries) beside dinner foods (chicken, beans, rice). */
 const STOCKED: Record<string, number> = {
@@ -95,12 +97,12 @@ describe("eat as you go", () => {
       }
     });
 
-    it("a pairing meal never pairs foods that clash (chicken and peanut butter)", () => {
+    it("a pairing meal never pairs foods that clash (chicken and peanut butter), unless a library dish uses them together", () => {
       for (const m of meals) for (const o of m.options) {
         if (o.dish) continue;
         const ids = o.items.map((i) => i.foodId);
         const style = styleOf(m.start.foodId);
-        for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, style), `${m.k.name}: ${a} + ${b} (${style}) in ${show(o)}`).toBeGreaterThan(PAIR_VETO);
+        for (const a of ids) for (const b of ids) if (a < b && !inADish(a, b)) expect(pairings.weight(a, b, style), `${m.k.name}: ${a} + ${b} (${style}) in ${show(o)}`).toBeGreaterThan(PAIR_VETO);
       }
     });
 
@@ -304,7 +306,7 @@ describe("eat as you go", () => {
         const ids = r.items.map((i) => i.foodId);
         for (const a of ids) for (const b of ids) if (a < b) {
           expect(pairings.oneOf(a, b), `${k.name}: ${show(r)}`).toBe(false);
-          expect(pairings.weight(a, b, "main"), `${k.name}: ${show(r)}`).toBeGreaterThan(PAIR_VETO);
+          if (!inADish(a, b)) expect(pairings.weight(a, b, "main"), `${k.name}: ${show(r)}`).toBeGreaterThan(PAIR_VETO);
         }
       }
     });

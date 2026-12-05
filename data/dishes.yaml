@@ -414,7 +414,7 @@ dishes:
     name: Minestrone
     cuisine: italian
     patterns: "Ve"
-    roles: { beans: "kidney-beans-canned / @chickpeas", pasta: "@pasta", tomato: tomatoes-canned, veg: "zucchini / carrots / cabbage / @spinach" }
+    roles: { beans: "kidney-beans-canned / @chickpeas / pinto-beans-dry", pasta: "@pasta", tomato: tomatoes-canned, veg: "zucchini / carrots / cabbage / @spinach" }
     pantry: [italian-seasoning, bouillon]
     note: Vegan with vegetable bouillon
 
@@ -429,7 +429,7 @@ dishes:
     name: Pasta e ceci or pasta e fagioli
     cuisine: italian
     patterns: "Ve"
-    roles: { pasta: "@pasta", beans: "@chickpeas / kidney-beans-canned", tomato: tomatoes-canned, aromatics: "garlic + onions" }
+    roles: { pasta: "@pasta", beans: "@chickpeas / kidney-beans-canned / pinto-beans-dry", tomato: tomatoes-canned, aromatics: "garlic + onions" }
     pantry: [red-pepper-flakes, bouillon]
 
   - id: it-cacciatore

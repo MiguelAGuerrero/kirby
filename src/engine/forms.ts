@@ -54,3 +54,21 @@ export function formWeight(f: Food, prefs: FormPrefs | undefined): number {
   const p = formPrefFor(f, prefs);
   return p === "avoid" ? AVOID_WEIGHT : p === "prefer" ? PREFER_WEIGHT : 1;
 }
+
+/**
+ * Forms and varieties of one food that a cook buys one of in a week (SPEC §5.2): two tunas, dried and canned
+ * chickpeas or two pastas on one list read as a mistake, not variety. The optimizer picks at most one per group,
+ * unless the person locked more than one.
+ */
+export const SAME_FOOD: readonly (readonly string[])[] = [
+  ["tuna-light-canned", "tuna-albacore-canned"],
+  ["chickpeas-dry", "chickpeas-canned"],
+  ["black-beans-dry", "black-beans-canned"],
+  ["pasta-enriched", "whole-wheat-pasta"],
+  ["whole-wheat-bread", "white-bread-enriched"],
+  ["brown-rice", "white-rice-enriched"],
+  ["mushrooms-white", "mushrooms-white-uv", "mushrooms-crimini-uv"],
+  ["spinach-fresh", "spinach-frozen"],
+  ["greek-yogurt-nonfat", "yogurt-plain-lowfat"],
+  ["tilapia-frozen", "cod-frozen"],
+];

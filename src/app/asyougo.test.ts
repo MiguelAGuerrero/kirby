@@ -7,7 +7,7 @@ import { computeTargets, defaultProfile } from "../engine/targets";
 import { templateFor } from "../engine/templates";
 import type { Blueprint, Targets } from "../engine/types";
 import { compilePairings, PairingsFileZ } from "./pairings";
-import { buildMeal, PAIR_VETO, customToFood, fairShare, newPantry, pantryDay, roundOutToday, stockLeft, today, topUp, weekCheck, type PantryState } from "./asyougo";
+import { buildMeal, minPortion, PAIR_VETO, customToFood, fairShare, newPantry, pantryDay, roundOutToday, stockLeft, today, topUp, weekCheck, type PantryState } from "./asyougo";
 
 describe("pantry days", () => {
   it("counts the shopping day as day 1 and the days left including today", () => {
@@ -90,6 +90,8 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
       for (const i of o.items) {
         expect(pantry.stock[i.foodId]).toBeDefined();
         if (i.foodId !== start.foodId) expect(i.grams).toBeLessThanOrEqual(fairShare(pantry.stock[i.foodId]!, 7, foods.get(i.foodId)!) + 1);
+        // A real portion, never a token amount (an ounce of tuna).
+        if (i.foodId !== start.foodId) expect(i.grams, i.foodId).toBeGreaterThanOrEqual(minPortion(foods.get(i.foodId)!) - 1);
       }
       expect(o.macros.proteinG).toBeGreaterThan(0.6 * (td.left.proteinG / 3));
     }
@@ -110,6 +112,7 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
       for (const o of await buildMeal({ foodId: start.foodId, grams: start.gramsPerDay / 2 }, { ...ctx(), pairings })) {
         if (o.dish) continue;
         const ids = o.items.map((i) => i.foodId);
+        for (const i of o.items) if (i.foodId !== start.foodId) expect(i.grams, i.foodId).toBeGreaterThanOrEqual(minPortion(foods.get(i.foodId)!) - 1);
         for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, (pairings.breakfastShare(start.foodId) ?? 0) >= 0.6 ? "breakfast" : "main") > PAIR_VETO && !pairings.oneOf(a, b), `${a} + ${b}`).toBe(true);
       }
     }
@@ -136,6 +139,7 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
       expect(r).not.toBeNull();
       expect(r!.items.length).toBeLessThanOrEqual(3);
       const ids = r!.items.map((i) => i.foodId);
+      for (const i of r!.items) expect(i.grams, i.foodId).toBeGreaterThanOrEqual(minPortion(foods.get(i.foodId)!) - 1);
       for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, "main") > PAIR_VETO && !pairings.oneOf(a, b), `${a} + ${b}`).toBe(true);
       // Taste breaks ties; it doesn't cost the targets: protein within 5% of the plain round-out.
       expect(r!.macros.proteinG).toBeGreaterThanOrEqual(0.95 * plain!.macros.proteinG);

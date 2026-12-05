@@ -269,6 +269,9 @@ interface PairScore { score: (a: string, b: string) => number; clash: (a: string
 /** Each unit of pair score is worth this much of the meal's miss: a perfect pair (1.0) ≈ 3% of the protein target. */
 export const PAIR_REWARD = 0.3;
 
+/** The smallest amount Kirby suggests of a food in a meal: one serving (2 oz of canned fish, an egg, ½ cup of carrots). */
+export const minPortion = (f: Food) => f.caps.minServingG;
+
 async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<string, number>, foods: ReadonlyMap<string, Food>, fixed: ReadonlyMap<string, number>, maxFoods?: number, pairs?: PairScore): Promise<{ items: Array<{ foodId: string; grams: number }>; miss: number } | null> {
   const lp = new LpBuilder();
   const x = new Map<string, number>();
@@ -278,18 +281,18 @@ async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<str
     const f = foods.get(id)!;
     const g = fixed.get(id);
     if (g !== undefined) { x.set(id, lp.addCol(`x_${id}`, g, g)); continue; }
+    // A suggested food is a real portion or nothing (SPEC §5.19): at least one serving, within its fair share. A food
+    // whose fair share is under a serving isn't suggested at all.
     const cap = caps.get(id) ?? 0;
-    if (cap <= 0) continue;
+    const lo = minPortion(f);
+    if (cap < lo) continue;
     const c = lp.addCol(`x_${id}`, 0, cap);
     x.set(id, c);
-    if (maxFoods !== undefined) {
-      const y = lp.addCol(`y_${id}`, 0, 1, true);
-      ys.push(y);
-      yOf.set(id, y);
-      const lo = Math.min(cap, f.caps.minServingG / 2);
-      lp.addRow(`lo_${id}`, [[c, 1], [y, -lo]], 0, Infinity);
-      lp.addRow(`hi_${id}`, [[c, 1], [y, -cap]], -Infinity, 0);
-    }
+    const y = lp.addCol(`y_${id}`, 0, 1, true);
+    ys.push(y);
+    yOf.set(id, y);
+    lp.addRow(`lo_${id}`, [[c, 1], [y, -lo]], 0, Infinity);
+    lp.addRow(`hi_${id}`, [[c, 1], [y, -cap]], -Infinity, 0);
   }
   if (maxFoods !== undefined && ys.length) lp.addRow("count", ys.map((y) => [y, 1] as [number, number]), -Infinity, Math.max(0, maxFoods - fixed.size));
   const m = (k: keyof Macros) => [...x].map(([id, c]) => [c, macrosOf(foods.get(id)!, 1)[k]] as [number, number]);
@@ -381,7 +384,8 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
   const td = today(ctx.pantry, ctx.day, ctx.foods, ctx.targets);
   const size = mealSize(td);
   const { left, caps } = shares(ctx);
-  const has = (id: string) => (caps.get(id) ?? 0) >= (ctx.foods.get(id)?.caps.minServingG ?? Infinity) / 4;
+  // A partner needs at least a serving within its fair share; less would be a token amount.
+  const has = (id: string) => { const f = ctx.foods.get(id); return f !== undefined && (caps.get(id) ?? 0) >= minPortion(f); };
   const fixed = new Map([[start.foodId, start.grams]]);
   const sets: Array<{ dish: string | null; ids: string[] }> = [];
 

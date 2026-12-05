@@ -99,11 +99,18 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
     const pairings = compilePairings(PairingsFileZ.parse(JSON.parse(readFileSync("public/data/pairings.v1.json", "utf8"))));
     expect(pairings.weight("chicken-thigh", "peanut-butter")).toBeLessThanOrEqual(PAIR_VETO);
     expect(pairings.weight("white-rice-enriched", "black-beans-dry")).toBeGreaterThan(0.5);
+    // One kind of beans per meal.
+    expect(pairings.oneOf("pinto-beans-dry", "black-beans-dry")).toBe(true);
+    expect(pairings.oneOf("pinto-beans-dry", "chickpeas-dry")).toBe(true);
+    expect(pairings.oneOf("tuna-light-canned", "salmon-canned")).toBe(true);
+    expect(pairings.oneOf("chicken-thigh", "pork-loin-chops")).toBe(true);
+    expect(pairings.oneOf("pinto-beans-dry", "chicken-thigh")).toBe(false);
+    expect(pairings.oneOf("pinto-beans-dry", "white-rice-enriched")).toBe(false);
     for (const start of bp.items.slice(0, 8)) {
       for (const o of await buildMeal({ foodId: start.foodId, grams: start.gramsPerDay / 2 }, { ...ctx(), pairings })) {
         if (o.dish) continue;
         const ids = o.items.map((i) => i.foodId);
-        for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, (pairings.breakfastShare(start.foodId) ?? 0) >= 0.6 ? "breakfast" : "main") > PAIR_VETO || pairings.sameRole(a, b), `${a} + ${b}`).toBe(true);
+        for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, (pairings.breakfastShare(start.foodId) ?? 0) >= 0.6 ? "breakfast" : "main") > PAIR_VETO && !pairings.oneOf(a, b), `${a} + ${b}`).toBe(true);
       }
     }
   });
@@ -129,7 +136,7 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
       expect(r).not.toBeNull();
       expect(r!.items.length).toBeLessThanOrEqual(3);
       const ids = r!.items.map((i) => i.foodId);
-      for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, "main") > PAIR_VETO || pairings.sameRole(a, b), `${a} + ${b}`).toBe(true);
+      for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, "main") > PAIR_VETO && !pairings.oneOf(a, b), `${a} + ${b}`).toBe(true);
       // Taste breaks ties; it doesn't cost the targets: protein within 5% of the plain round-out.
       expect(r!.macros.proteinG).toBeGreaterThanOrEqual(0.95 * plain!.macros.proteinG);
     }

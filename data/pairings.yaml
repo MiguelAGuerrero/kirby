@@ -140,6 +140,15 @@ categories:
 mealStyle:
   breakfastShare: {poultry: 0.06, beef: 0.1, pork: 0.05, deli-meat: 0.17, liver: 0.09, eggs: 0.69, canned-tuna: 0.04, oily-fish: 0.06, white-fish: 0.07, shrimp: 0.04, milk: 0.68, yogurt: 0.56, cheese: 0.19, cottage-cheese: 0.14, beans: 0.12, chickpeas: 0.1, lentils-peas: 0.06, soy: 0.03, peanut-butter: 0.5, peanuts: 0.28, tree-nuts: 0.39, seeds: 0.52, tahini: 0.13, oats: 0.89, rice: 0.06, bread: 0.34, pasta: 0.04, cereal: 0.86, tortillas: 0.19, grain-salad-grains: 0.11, potatoes: 0.12, sweet-potatoes: 0.07, cabbage: 0.04, carrots: 0.03, aromatics: 0.06, broccoli: 0.03, cooking-greens: 0.08, lettuce: 0.03, bell-peppers: 0.05, tomatoes: 0.09, pumpkin: 0.24, mixed-veg: 0.1, peas: 0.04, corn: 0.04, green-beans: 0.02, zucchini: 0.04, cucumber: 0.03, mushrooms: 0.06, avocado: 0.13, bananas: 0.67, apples: 0.31, oranges: 0.29, berries: 0.57, raisins: 0.66, grapes: 0.29, peaches: 0.34, orange-juice: 0.72, olive-oil: 0.11, vegetable-oil: 0.26, butter: 0.51}
 
+# One per meal (Kirby judgment, SPEC §5.19): categories that fill the same role on a plate, so Build a meal and Round
+# out today pick one of them, not two (pinto and black beans in one meal, or an ounce each of tuna and salmon).
+# Foods in the same category are always one per meal; pairs whose note says "same role" are too.
+# NHANES does show some of these together (canned tuna + oily fish 0.6, chickpeas + lentils 0.45, both from few
+# meals: mixed seafood plates, dal with chickpeas); a suggestion from a pantry reads better with one.
+onePerMeal:
+  legumes: [beans, chickpeas, lentils-peas]
+  fish: [canned-tuna, oily-fish, white-fish, shrimp]
+
 pairs:
   # --- poultry
   - { a: poultry, b: rice, weight: 0.85, breakfast: 0.9, main: 0.6, recipe: 0.4, source: nhanes-wweia, n: 2368, exp: 1051 }

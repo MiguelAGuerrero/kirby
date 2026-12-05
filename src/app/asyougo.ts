@@ -263,7 +263,7 @@ export function fairShare(leftG: number, daysLeft: number, f: Food): number {
  * ranges (±25% around the meal's share). `fixed` foods keep their grams. With `maxFoods`, at most that many foods
  * (fixed ones included), each at least half a serving.
  */
-/** How well two foods go together, for choosing foods inside the MIP: a score and whether they clash outright. */
+/** How well two foods go together, for choosing foods inside the MIP: a score, and whether they can't both be chosen (a clash, or one role twice). */
 interface PairScore { score: (a: string, b: string) => number; clash: (a: string, b: string) => boolean }
 
 /** Each unit of pair score is worth this much of the meal's miss: a perfect pair (1.0) ≈ 3% of the protein target. */
@@ -352,7 +352,7 @@ export interface MealContext {
   style?: MealStyle;
 }
 
-/** A pairing weight at or below this against any food already chosen rules a partner out, unless the two are alternatives for one role. */
+/** A pairing weight at or below this against any food already chosen rules a partner out. So does a second food for the same role (same category, or alternatives). */
 export const PAIR_VETO = -0.5;
 
 /** Each pantry food's fair share for one meal (SPEC §5.19). */
@@ -418,7 +418,8 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
     const covered = new Set(kindsOf(ctx.foods.get(start.foodId)!));
     const ids = [start.foodId];
     const score = (id: string) => ids.reduce((s, c) => s + (P ? P.weight(c, id, style) + 0.25 * Math.min(aff(c, id), 4) : aff(c, id)), 0);
-    const clashes = (id: string) => P !== null && ids.some((c) => P.weight(c, id, style) <= PAIR_VETO && !P.sameRole(c, id));
+    // Ruled out: a strong clash with a food already chosen, or a second food for the same role (two kinds of beans).
+    const clashes = (id: string) => P !== null && ids.some((c) => P.oneOf(c, id) || P.weight(c, id, style) <= PAIR_VETO);
     const candidates = (k: Kind) => [...caps.keys()].filter((id) => !ids.includes(id) && has(id) && kindsOf(ctx.foods.get(id)!).includes(k) && !clashes(id) && ctx.foods.get(id)!.per100g.energy_kcal >= 5); // not salt or seasonings
     const veg = (id: string) => (ctx.foods.get(id)!.group === "vegetable" ? 1 : 0);
     const stock = (id: string) => (left.get(id) ?? 0) * macrosOf(ctx.foods.get(id)!, 1).kcal;
@@ -472,7 +473,7 @@ export async function roundOutToday(ctx: MealContext): Promise<MealOption | null
   const aff = affinity(ctx.dishes?.dishes);
   const pairs: PairScore | undefined = P ? {
     score: (a, b) => P.weight(a, b, style) + 0.25 * Math.min(aff(a, b), 4),
-    clash: (a, b) => P.weight(a, b, style) <= PAIR_VETO && !P.sameRole(a, b),
+    clash: (a, b) => P.oneOf(a, b) || P.weight(a, b, style) <= PAIR_VETO,
   } : undefined;
   // Not salt or seasonings.
   const ids = [...caps.keys()].filter((id) => ctx.foods.get(id)!.per100g.energy_kcal >= 5);

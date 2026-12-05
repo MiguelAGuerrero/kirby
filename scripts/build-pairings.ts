@@ -10,7 +10,7 @@ import { parse } from "yaml";
 import { PairingsFileZ, type PairingsFile } from "../src/app/pairings";
 
 interface YamlPair { a: string; b: string; weight: number; breakfast?: number; main?: number; source: string; note?: string }
-interface YamlFile { sources: Array<{ id: string }>; categories: Record<string, string[]>; pairs: YamlPair[]; mealStyle?: { breakfastShare?: Record<string, number> } }
+interface YamlFile { sources: Array<{ id: string }>; categories: Record<string, string[]>; pairs: YamlPair[]; mealStyle?: { breakfastShare?: Record<string, number> }; onePerMeal?: Record<string, string[]> }
 
 export function buildPairings(root: string): PairingsFile {
   const y = parse(readFileSync(join(root, "data/pairings.yaml"), "utf8")) as YamlFile;
@@ -28,12 +28,14 @@ export function buildPairings(root: string): PairingsFile {
     if (!(p.a in y.categories) || !(p.b in y.categories)) errors.push(`pair ${p.a}+${p.b}: unknown category`);
     for (const s of p.source.split("+")) if (!sources.has(s)) errors.push(`pair ${p.a}+${p.b}: unknown source ${s}`);
   }
+  for (const [g, cs] of Object.entries(y.onePerMeal ?? {})) for (const c of cs) if (!(c in y.categories)) errors.push(`onePerMeal ${g}: unknown category ${c}`);
   if (errors.length) throw new Error(`data/pairings.yaml:\n  ${errors.join("\n  ")}`);
   return PairingsFileZ.parse({
     version: 1,
     categories: y.categories,
     pairs: y.pairs.map((p) => [p.a, p.b, p.weight, p.breakfast ?? null, p.main ?? null, /^same role/.test(p.note ?? "")]),
     breakfastShare: y.mealStyle?.breakfastShare ?? {},
+    onePerMeal: y.onePerMeal ?? {},
   });
 }
 

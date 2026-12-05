@@ -60,6 +60,8 @@ export function kitchenAmount(f: Food, grams: number): string {
   const own = OWN_UNIT[f.id];
   if (own) { const n = Math.max(own.step, Math.round(grams / own.grams / own.step) * own.step); return `${quarters(n)} ${n > 1 ? own.many : own.one}`; }
   if (f.group === "fat-oil") return `${quarters(grams / G_PER_TBSP_OIL)} tbsp`;
+  // Nut butters and tahini: 1 tbsp = 1 oz-eq of nuts (USDA Food Patterns).
+  if ((e.nuts_seeds ?? 0) > 0 && /butter|tahini/.test(f.id)) return `${quarters((grams * e.nuts_seeds!) / 100)} tbsp`;
   const item = pieceOf(f);
   if (item) {
     const n = halves(grams / item.grams);

@@ -4,7 +4,7 @@ import { matchDishes } from "../engine/dishes";
 import { basketRules } from "./basket";
 import { dishes, food, foodList } from "./setup";
 
-basketRules("woman 68", { checkout: "F2 (checkout over budget)" }, (week) => {
+basketRules("woman 68", {}, (week) => {
   it("gives an older adult at least 1.0 g of protein per kg", () => {
     // PROT-AGE (Bauer et al. 2013) and ESPEN: 1.0–1.2 g/kg a day for adults over 65, above the 0.8 g/kg RDA.
     const w = week();
@@ -16,7 +16,7 @@ basketRules("woman 68", { checkout: "F2 (checkout over budget)" }, (week) => {
   });
 });
 
-basketRules("man 30, Italian", { "added-fat": "F4 (Italian week: 5½ tbsp of canola oil and butter a day)", checkout: "F2 (checkout over budget)" }, (week) => {
+basketRules("man 30, Italian", {}, (week) => {
   it("an Italian week has pasta on the list", () => {
     expect(week().bp.items.filter((i) => food(i.foodId).id.includes("pasta")).length).toBeGreaterThan(0);
   });

@@ -289,7 +289,9 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   for (const f of foods) {
     // Shelf-life cap (SPEC §5.9): a daily amount only on the days the food is still good.
     const shelf = usableDays(f, shop) / W;
-    const max = Math.min(f.caps.maxGPerDay * scale * shelf, f.caps.maxGPerWeek ? (f.caps.maxGPerWeek * scale) / 7 : Infinity);
+    // Oil and butter: at most twice what 90% of US adults who use it have in a day (NHANES), for this energy.
+    const fatCap = f.group === "fat-oil" && f.usual?.g90 ? 2 * f.usual.g90 * (t.kcalBasket / 2000) : Infinity;
+    const max = Math.min(f.caps.maxGPerDay * scale * shelf, f.caps.maxGPerWeek ? (f.caps.maxGPerWeek * scale) / 7 : Infinity, fatCap);
     ub.set(f.id, max);
     // A food that's included must be at least two servings a week (daily average), so foods eaten a few
     // times a week (fish, liver, cheese) fit; display rounding and packages handle the rest.
@@ -582,14 +584,20 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
   if (req.template) {
     const d = req.template.daily;
     const sumEq = (groups: TemplateGroupId[]) => foods.map((f) => [x.get(f.id)!, groups.reduce((a, g) => a + (f.equiv[g] ?? 0), 0) / 100] as [number, number]).filter(([, v]) => v > 0);
-    // Added oils capped at 1.5× the pattern's allowance: least-cost plans used canola oil for 13–20% of kcal.
+    // Added fats capped at 1.5× the pattern's oils allowance: least-cost plans used canola oil for 13–20% of kcal.
+    // Butter counts too, by its fat (81%): the Italian week had 3½ tbsp of oil and 2 of butter a day (F4).
     if ((d.oils ?? 0) > 0) {
-      const oils = sumEq(["oils"]);
-      if (oils.length) lp.addRow("oils_cap", oils, -Infinity, 1.5 * d.oils! * scale);
+      const fats = [...sumEq(["oils"]), ...foods.filter((f) => f.id === "butter").map((f) => [x.get(f.id)!, f.per100g.fat_g / 100] as [number, number])];
+      if (fats.length) lp.addRow("oils_cap", fats, -Infinity, 1.5 * d.oils! * scale);
     }
-    // Fruit and vegetables: soft floors at half the pattern's amounts, pursued with micronutrients.
+    // Legumes at most 3 cup-equivalents a day (more for a bigger appetite): the vegetarian week had 4¼ cups of
+    // cooked beans, lentils and split peas a day and 72 g of fiber (F3).
+    const legumes = sumEq(["legumes"]);
+    if (legumes.length) lp.addRow("legumes_cap", legumes, -Infinity, 3 * Math.max(1, t.kcalBasket / (2600 * scale)) * scale);
+    // Fruit, vegetables and grains: soft floors at half the pattern's amounts, pursued with micronutrients. Grains
+    // so that every week has bread, rice, pasta or oats (the vegetarian week had none, F3).
     const VEG: TemplateGroupId[] = ["veg_dark_green", "veg_red_orange", "veg_starchy", "veg_other"];
-    for (const [name, groups] of [["fruit", ["fruit"]], ["veg", VEG]] as Array<[string, TemplateGroupId[]]>) {
+    for (const [name, groups] of [["fruit", ["fruit"]], ["veg", VEG], ["grain", ["grain_whole", "grain_refined"]]] as Array<[string, TemplateGroupId[]]>) {
       const target = groups.reduce((a, g) => a + (d[g] ?? 0), 0) * 0.5;
       const row = sumEq(groups);
       if (!(target > 0) || !row.length) continue;
@@ -607,16 +615,24 @@ function build(req: PlanRequest, t: Targets, foods: Food[], prices: Map<string, 
       const pr = prices.get(f.id)!;
       const cols = packs.get(f.id);
       if (cols) { for (const c of cols) trip.push([c.col, c.opt.packagePrice]); continue; }
-      const ft = lp.addCol(`ft_${f.id}`, 0, Infinity);
-      if (pr.kind === "package" || pr.kind === "volume") lp.addRow(`ftp_${f.id}`, [[ft, 1], [y.get(f.id)!, -pr.packagePrice]], 0, Infinity);
       // Split items are bought per trip; everything else is bought whole on the first trip (a full week).
       const split = shop.tripsPerWeek === 2 && (eatFirst(f, shop).useWithinDays !== undefined || isTripBound(f, shop));
-      lp.addRow(`ftw_${f.id}`, [[ft, 1], [x.get(f.id)!, -pr.perGram * (split ? W : 7)]], 0, Infinity);
-      trip.push([ft, 1]);
+      const days = split ? W : 7;
+      if (pr.kind === "weight") {
+        // Sold by weight: what's needed, to the quarter pound at checkout (a few cents).
+        const ft = lp.addCol(`ft_${f.id}`, 0, Infinity);
+        lp.addRow(`ftw_${f.id}`, [[ft, 1], [x.get(f.id)!, -pr.perGram * days]], 0, Infinity);
+        trip.push([ft, 1]);
+        continue;
+      }
+      // Packages and items: whole ones, as checkout charges them (F2: 2.1 boxes of pasta cost 3 boxes).
+      const n = lp.addCol(`ftn_${f.id}`, 0, Math.ceil((ub.get(f.id)! * days) / (1 - f.refusePct / 100) / pr.packageGrams) + 1, true);
+      lp.addRow(`ftn_${f.id}`, [[n, pr.packageGrams], [x.get(f.id)!, -days / (1 - f.refusePct / 100)]], 0, Infinity);
+      trip.push([n, pr.packagePrice]);
     }
     const el = elastic("first_trip", 200 / Math.max(budgetDay * 7, 3.5));
-    // 92% leaves room for rounding up to whole packages at checkout, which this linear model can't see.
-    lp.addRow("first_trip", [...trip, [el, -1]], -Infinity, 0.92 * budgetDay * 7);
+    // Whole packages are counted exactly; 98% leaves room for weighed foods rounded to the quarter pound.
+    lp.addRow("first_trip", [...trip, [el, -1]], -Infinity, 0.98 * budgetDay * 7);
   }
 
   const tripTerms: Array<[number, number]> = integer ? foods.map((f) => [y.get(f.id)!, prices.get(f.id)!.packagePrice / Math.max(budgetDay * 7, 1)] as [number, number]) : [];

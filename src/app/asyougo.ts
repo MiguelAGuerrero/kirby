@@ -263,10 +263,17 @@ export function fairShare(leftG: number, daysLeft: number, f: Food): number {
  * ranges (±25% around the meal's share). `fixed` foods keep their grams. With `maxFoods`, at most that many foods
  * (fixed ones included), each at least half a serving.
  */
-async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<string, number>, foods: ReadonlyMap<string, Food>, fixed: ReadonlyMap<string, number>, maxFoods?: number): Promise<{ items: Array<{ foodId: string; grams: number }>; miss: number } | null> {
+/** How well two foods go together, for choosing foods inside the MIP: a score and whether they clash outright. */
+interface PairScore { score: (a: string, b: string) => number; clash: (a: string, b: string) => boolean }
+
+/** Each unit of pair score is worth this much of the meal's miss: a perfect pair (1.0) ≈ 3% of the protein target. */
+export const PAIR_REWARD = 0.3;
+
+async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<string, number>, foods: ReadonlyMap<string, Food>, fixed: ReadonlyMap<string, number>, maxFoods?: number, pairs?: PairScore): Promise<{ items: Array<{ foodId: string; grams: number }>; miss: number } | null> {
   const lp = new LpBuilder();
   const x = new Map<string, number>();
   const ys: number[] = [];
+  const yOf = new Map<string, number>();
   for (const id of ids) {
     const f = foods.get(id)!;
     const g = fixed.get(id);
@@ -278,6 +285,7 @@ async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<str
     if (maxFoods !== undefined) {
       const y = lp.addCol(`y_${id}`, 0, 1, true);
       ys.push(y);
+      yOf.set(id, y);
       const lo = Math.min(cap, f.caps.minServingG / 2);
       lp.addRow(`lo_${id}`, [[c, 1], [y, -lo]], 0, Infinity);
       lp.addRow(`hi_${id}`, [[c, 1], [y, -cap]], -Infinity, 0);
@@ -293,13 +301,30 @@ async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<str
     lp.addRow(`hi_${name}`, [...m(name), [so, -1]], -Infinity, hi);
     obj.push([su, under / target], [so, over / target]);
   };
+  // Pairing (SPEC §5.19): z_ab = 1 when both foods are chosen. A clash can't be chosen together; otherwise the pair's
+  // score is a small reward (or charge) on z_ab, so taste breaks ties without costing the targets.
+  const pairTerms: Array<[number, number]> = [];
+  if (pairs && maxFoods !== undefined) {
+    const chosen = [...yOf.keys()];
+    for (let i = 0; i < chosen.length; i++) for (let j = i + 1; j < chosen.length; j++) {
+      const a = chosen[i]!, b = chosen[j]!, ya = yOf.get(a)!, yb = yOf.get(b)!;
+      if (pairs.clash(a, b)) { lp.addRow(`clash_${a}_${b}`, [[ya, 1], [yb, 1]], -Infinity, 1); continue; }
+      const w = pairs.score(a, b);
+      if (Math.abs(w) < 0.05) continue;
+      const z = lp.addCol(`z_${a}_${b}`, 0, 1);
+      if (w > 0) { lp.addRow(`za_${a}_${b}`, [[z, 1], [ya, -1]], -Infinity, 0); lp.addRow(`zb_${a}_${b}`, [[z, 1], [yb, -1]], -Infinity, 0); }
+      else lp.addRow(`zab_${a}_${b}`, [[z, 1], [ya, -1], [yb, -1]], -1, Infinity);
+      pairTerms.push([z, -PAIR_REWARD * w]);
+    }
+  }
   band("proteinG", size.proteinG, size.proteinG, size.proteinG * 1.5, 10, 1);
   band("kcal", size.kcal, size.kcal * 0.95, size.kcal * 1.05, 4, 4);
   band("carbG", size.carbG, size.carbG * 0.75, size.carbG * 1.25, 1, 1);
   band("fatG", size.fatG, size.fatG * 0.75, size.fatG * 1.25, 1, 1);
-  const sol = await solve(lp, obj, 1.5);
+  const sol = await solve(lp, [...obj, ...pairTerms], 1.5);
   if (!sol) return null;
   const items = [...x].flatMap(([id, c]) => (sol[c]! >= 1 ? [{ foodId: id, grams: Math.round(sol[c]!) }] : []));
+  // The miss is the nutritional fit only, so options compare on targets whatever their pairing.
   const miss = obj.reduce((s, [c, w]) => s + w * sol[c]!, 0);
   return { items, miss };
 }
@@ -431,14 +456,27 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
   return out.sort((a, b) => a.miss - b.miss).slice(0, 3);
 }
 
-/** Round out today (SPEC §5.19, tier 2): up to 3 pantry foods for what's left of today, each within its fair share. */
+/**
+ * Round out today (SPEC §5.19, tier 2): up to 3 pantry foods for what's left of today, each within its fair share,
+ * chosen to go together (pairing weights, no clashes).
+ */
 export async function roundOutToday(ctx: MealContext): Promise<MealOption | null> {
   const td = today(ctx.pantry, ctx.day, ctx.foods, ctx.targets);
   if (!td.short) return null;
   const { caps } = shares(ctx);
   // Today's whole gap: a top-up is the rest of the day, not one meal.
   const size: MealSize = { ...td.left };
-  const r = await fit([...caps.keys()], size, caps, ctx.foods, new Map(), 3);
+  // The rest of the day is a main meal unless the person says otherwise (it's offered at the day's last meal).
+  const P = ctx.pairings ?? null;
+  const style: MealStyle = ctx.style ?? "main";
+  const aff = affinity(ctx.dishes?.dishes);
+  const pairs: PairScore | undefined = P ? {
+    score: (a, b) => P.weight(a, b, style) + 0.25 * Math.min(aff(a, b), 4),
+    clash: (a, b) => P.weight(a, b, style) <= PAIR_VETO && !P.sameRole(a, b),
+  } : undefined;
+  // Not salt or seasonings.
+  const ids = [...caps.keys()].filter((id) => ctx.foods.get(id)!.per100g.energy_kcal >= 5);
+  const r = await fit(ids, size, caps, ctx.foods, new Map(), 3, pairs);
   if (!r || !r.items.length) return null;
   return { dish: null, items: r.items, macros: totalOf(r.items, ctx.foods), miss: r.miss };
 }

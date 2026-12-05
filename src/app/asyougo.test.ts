@@ -119,6 +119,22 @@ describe.runIf(existsSync(realFoods))("eat as you go (real data)", () => {
     pantry = { ...pantry, logs: [] };
   });
 
+  it("rounds out with foods that go together, never two that clash (pairing weights)", async () => {
+    const pairings = compilePairings(PairingsFileZ.parse(JSON.parse(readFileSync("public/data/pairings.v1.json", "utf8"))));
+    // Three different short days: a third, half and two thirds of the day eaten.
+    for (const share of [1 / 3, 1 / 2, 2 / 3]) {
+      const logs = bp.items.map((i, k) => ({ id: String(k), day: DAY, meal: null, foodId: i.foodId, grams: i.gramsPerDay * share }));
+      const plain = await roundOutToday({ ...ctx(), pantry: { ...pantry, logs } });
+      const r = await roundOutToday({ ...ctx(), pantry: { ...pantry, logs }, pairings });
+      expect(r).not.toBeNull();
+      expect(r!.items.length).toBeLessThanOrEqual(3);
+      const ids = r!.items.map((i) => i.foodId);
+      for (const a of ids) for (const b of ids) if (a < b) expect(pairings.weight(a, b, "main") > PAIR_VETO || pairings.sameRole(a, b), `${a} + ${b}`).toBe(true);
+      // Taste breaks ties; it doesn't cost the targets: protein within 5% of the plain round-out.
+      expect(r!.macros.proteinG).toBeGreaterThanOrEqual(0.95 * plain!.macros.proteinG);
+    }
+  });
+
   it("counts a label entry once it's in the pantry", () => {
     const f = customToFood({ id: "custom-bar", name: "Protein bar", servingG: 60, perServing: { kcal: 220, proteinG: 20, carbG: 22, fatG: 7, fiberG: 3, sodiumMg: 150 } }, foodList[0]!);
     expect(f.per100g.protein_g).toBeCloseTo(33.33, 1);

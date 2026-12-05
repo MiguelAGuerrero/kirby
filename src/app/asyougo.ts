@@ -493,9 +493,12 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
       const r = await fit(ids, size, caps, ctx.foods, fixed);
       if (!r) break;
       const m = totalOf(r.items, ctx.foods);
-      const k: Kind | null = m.proteinG < 0.85 * size.proteinG ? "protein" : m.kcal < 0.85 * size.kcal ? (size.carbG > size.fatG * 2 ? "starch" : "fat") : null;
-      if (!k) break;
-      const next = candidates(k).sort((a, b) => score(b) - score(a) || (left.get(b) ?? 0) - (left.get(a) ?? 0))[0];
+      // What's furthest behind, then the next best kind when the pantry has none of that one left (no more fat once
+      // the oil is at its 2 tbsp: a starch, or more protein).
+      const order: Kind[] | null = m.proteinG < 0.85 * size.proteinG ? ["protein", "starch", "fat"]
+        : m.kcal < 0.85 * size.kcal ? (size.carbG > size.fatG * 2 ? ["starch", "fat", "protein", "produce"] : ["fat", "starch", "protein", "produce"]) : null;
+      if (!order) break;
+      const next = order.map((k) => candidates(k).sort((a, b) => score(b) - score(a) || (left.get(b) ?? 0) - (left.get(a) ?? 0))[0]).find((id) => id !== undefined);
       if (!next) break;
       ids.push(next);
     }

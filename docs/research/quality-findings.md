@@ -12,6 +12,23 @@ in each week's pantry, at a third of the food's daily amount (at least one servi
 Severity: **high** = a suggestion a user would find plainly wrong; **medium** = odd, or wrong in a way that matters
 over time; **low** = cosmetic or latent.
 
+## Status (2026-12-05)
+
+All but F9 are fixed, and their rules now run in the suite for every profile. Fixes, in order:
+
+| # | Fix | Commit |
+|---|---|---|
+| F10, F11, F12 | Pieces are edible weight; pieces too big for a serving dropped; kitchen cups for leafy greens, cottage cheese and raisins; garlic in cloves, chia, flax and raisins in tbsp; nothing above zero reads as zero | bae2f8a |
+| F1, F5, F6, F14 | Per-meal cap (`mealCap`: NHANES 90th percentile, scaled; oil, butter and nut butters 2 tbsp); dishes keep required and named foods, are offered only as a meal, and are named after their stand-ins | 01048da |
+| F7, F8, F13 | Breakfast partners are breakfast foods and never cooking oil; main meals and Round out today never get oats or cereal; milk joins cereal and oats | 025d348 |
+| F2, F3, F4 | First trip counts whole packages exactly (98% of budget); grain floor; legumes ≤ 3 cup-eq a day; butter in the added-fat cap; each oil or butter ≤ 2× its usual daily high | a861715 |
+| F9 | Open, a judgment: re-checked after F3. A legume meal now falls back to the next kind of partner when the first has none left (carrots after the oil's 2 tbsp), but man 30's pinto-bean dinner still reaches 61–64% of the meal's calories: the week's only starches are oats (breakfast) and pasta (pasta + pinto beans −0.5 in NHANES, ruled out). The rule stays out of the suite | — |
+
+The Italian week's character (F4, second part: no tomatoes or olive oil) is a design question, not changed: cuisines
+are a $0.25 tie-break (SPEC §5.14).
+
+## Findings as first measured
+
 | # | Area | Finding | Severity |
 |---|---|---|---|
 | F1 | Build a meal, Round out | One meal uses a whole day's worth of a food (6½ slices of bread, 3½ tbsp of oil, 4 tbsp of peanut butter) | high |

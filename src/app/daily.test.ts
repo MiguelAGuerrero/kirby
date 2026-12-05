@@ -19,7 +19,7 @@ describe.runIf(existsSync(realFoods))("each day (real data)", () => {
   const f = (id: string) => foods.get(id)!;
 
   it("says daily amounts in kitchen units", () => {
-    expect(kitchenAmount(f("eggs"), 143)).toBe("2½ large eggs");
+    expect(kitchenAmount(f("eggs"), 143)).toBe("3 large eggs"); // 50 g edible each (SPEC §5.19 units)
     expect(kitchenAmount(f("pinto-beans-dry"), 189)).toBe("2¾ cups cooked");
     expect(kitchenAmount(f("chicken-thigh"), 150)).toMatch(/^\d+ oz cooked$/);
     expect(kitchenAmount(f("milk-1pct"), 452)).toBe("1¾ cups");

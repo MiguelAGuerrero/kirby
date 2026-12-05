@@ -3,10 +3,13 @@
  * equivalents come from the food's USDA food-pattern equivalents (`equiv`, per 100 g): 1 cup-eq of dairy, fruit,
  * vegetables or beans; 1 oz-eq of grains = ½ cup cooked or 1 cup ready-to-eat cereal; 1 oz-eq of nuts = 1 tbsp nut
  * butter (USDA Food Patterns).
- * Pieces come from the food's item purchase unit. Grams are always offered.
+ * USDA counts 2 cups of raw leafy greens or cottage cheese and ½ cup of dried fruit as one equivalent; those are
+ * converted to kitchen cups (engine/kitchen.ts `cupGrams`).
+ * Pieces come from the food's item purchase unit, less its peel or shell, when a serving is at least ¼ of one. A few
+ * foods have their own unit (a clove of garlic, a tablespoon of chia). Grams are always offered.
  */
 import type { Food } from "../data/schema";
-import { quarters } from "../engine/kitchen";
+import { cupGrams, OWN_UNIT, pieceOf, quarters } from "../engine/kitchen";
 
 export interface KitchenUnit {
   id: string;
@@ -28,7 +31,7 @@ function pieceName(f: Food, label: string): { one: string; many: string } {
   if (!SIZE_WORDS.test(label)) return { one: label, many: /(ch|sh|x|s)$/.test(label) || /(tomato|potato)$/.test(label) ? `${label}es` : `${label}s` };
   const base = f.name.split(",")[0]!.toLowerCase();
   const one = base.replace(/(ies)$/, "y").replace(/(es)$/, (m) => (/(ch|sh|x|o)es$/.test(base) ? "" : m === "es" ? "e" : m)).replace(/s$/, "");
-  return { one, many: base };
+  return { one, many: /s$/.test(base) ? base : `${base}s` };
 }
 
 /** The units a food can be measured in, the most natural first; grams last. */
@@ -36,15 +39,18 @@ export function kitchenUnits(f: Food): KitchenUnit[] {
   const e = f.equiv;
   const out: KitchenUnit[] = [];
   const cooked = /-dry$/.test(f.id) ? " cooked" : "";
+  const own = OWN_UNIT[f.id];
+  if (own) out.push({ ...own });
   if (f.group === "fat-oil") out.push({ id: "tbsp", one: "tbsp", many: "tbsp", grams: G_PER_TBSP_OIL, step: 0.5 });
-  const item = f.purchaseUnits.find((u) => u.kind === "item" && u.grams <= 250);
-  if (item) out.push({ id: "piece", ...pieceName(f, item.label), grams: item.grams, step: 0.5 });
+  const item = pieceOf(f);
+  // Quarter pieces when a serving is under half of one (¼ onion, ¼ avocado).
+  if (item) out.push({ id: "piece", ...pieceName(f, item.label), grams: item.grams, step: f.caps.minServingG < item.grams / 2 ? 0.25 : 0.5 });
   const meatOz = (e.meat_poultry ?? 0) + (e.seafood ?? 0);
   if (meatOz > 0) out.push({ id: "oz-cooked", one: "oz cooked", many: "oz cooked", grams: 100 / meatOz, step: 0.5 });
   if ((e.dairy ?? 0) > 0 && /cheddar|mozzarella|cheese/.test(f.id) && !/cottage/.test(f.id)) out.push({ id: "oz", one: "oz", many: "oz", grams: G_PER_OZ, step: 0.5 });
   else {
-    const cups = (e.dairy ?? 0) + (e.legumes ?? 0) + (e.fruit ?? 0) + (e.veg_starchy ?? 0) + (e.veg_red_orange ?? 0) + (e.veg_other ?? 0) + (e.veg_dark_green ?? 0);
-    if (cups > 0 && f.group !== "nut-seed") out.push({ id: "cup", one: `cup${cooked}`, many: `cups${cooked}`, grams: 100 / cups, step: 0.25 });
+    const cup = cupGrams(f);
+    if (cup !== null) out.push({ id: "cup", one: `cup${cooked}`, many: `cups${cooked}`, grams: cup, step: 0.25 });
   }
   const grain = (e.grain_whole ?? 0) + (e.grain_refined ?? 0);
   if (grain > 0 && COOKED_GRAIN.test(f.id)) out.push({ id: "cup", one: "cup cooked", many: "cups cooked", grams: 200 / grain, step: 0.25 });
@@ -69,8 +75,9 @@ export function unitCount(grams: number, u: KitchenUnit): number {
 export function unitText(grams: number, u: KitchenUnit): string {
   const v = unitCount(grams, u);
   if (u.id === "g") return `${Math.round(grams)} g`;
-  const num = v <= 0 ? "0" : quarters(v);
-  return `${num} ${v > 1 ? u.many : u.one}`;
+  // A little of something is never "0 tbsp": anything above zero shows at least one step.
+  if (v <= 0) return grams > 0 ? `${quarters(u.step)} ${u.one}` : `0 ${u.one}`;
+  return `${quarters(v)} ${v > 1 ? u.many : u.one}`;
 }
 
 /** One step up or down from the current amount, never below one step. Returns grams. */

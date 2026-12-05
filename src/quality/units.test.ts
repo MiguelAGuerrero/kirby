@@ -1,8 +1,8 @@
 /**
  * Kitchen units (src/app/units.ts, SPEC §5.19): every amount on the Today screens is shown in a food's first unit, so
  * that unit has to be the one a cook would reach for, and amounts have to read as kitchen numbers ("1¾ cups").
- * Failing rules (garlic in heads, leafy greens in cup-equivalents, ...) are recorded as F10–F12 in
- * docs/research/quality-findings.md.
+ * F10–F12 in docs/research/quality-findings.md (garlic in heads, leafy greens in cup-equivalents, a banana's peel
+ * counted as eaten) are fixed and their rules are below.
  */
 import { describe, expect, it } from "vitest";
 import { kitchenUnits, stepGrams, unitCount, unitText, type KitchenUnit } from "../app/units";
@@ -76,6 +76,8 @@ describe("the first unit is the one a cook would use", () => {
       "milk-1pct": 244, "soy-milk-fortified": 243, "yogurt-plain-lowfat": 245, "orange-juice-fortified": 248,
       "tomatoes-canned": 240, carrots: 128, "broccoli-frozen": 156, "peas-frozen": 134, "corn-frozen": 136, cabbage: 89,
       "blueberries-frozen": 155, grapes: 151, "kidney-beans-canned": 177, "chickpeas-canned": 164, "fortified-cereal": 28,
+      // Counted by USDA as 2 cups (raw leafy greens, cottage cheese) per cup-equivalent (F11).
+      "spinach-fresh": 30, romaine: 47, "cottage-cheese-1pct": 226,
     };
     for (const [id, g] of Object.entries(cup)) {
       expect(first(id).id, id).toBe("cup");
@@ -93,6 +95,32 @@ describe("the first unit is the one a cook would use", () => {
     }
     expect(first("corn-tortillas").grams).toBeGreaterThan(20);
     expect(first("corn-tortillas").grams).toBeLessThan(30);
+  });
+
+  it("a piece is what's eaten of it, without peel or shell (F12)", () => {
+    // USDA household measures, edible portion: medium banana 118 g, large egg 50 g, medium orange 131 g, avocado 136 g.
+    const edible: Record<string, number> = { bananas: 118, eggs: 50, oranges: 131, avocado: 136 };
+    for (const [id, g] of Object.entries(edible)) {
+      expect(first(id).id, id).toBe("piece");
+      expect(first(id).grams / g, id).toBeGreaterThan(0.9);
+      expect(first(id).grams / g, id).toBeLessThan(1.1);
+    }
+  });
+
+  it("raisins by the tablespoon, garlic by the clove, chia and flax by the tablespoon (F10, F11)", () => {
+    expect(first("raisins").one).toBe("tbsp");
+    expect(first("garlic").one).toBe("clove");
+    expect(first("chia-seeds").one).toBe("tbsp");
+    expect(first("flaxseed-ground").one).toBe("tbsp");
+    expect(first("kale").id).toBe("cup");
+  });
+
+  it("a serving of any food reads as more than zero in its first unit (F10)", () => {
+    for (const f of foodList) expect(unitText(f.caps.minServingG, kitchenUnits(f)[0]!), f.id).not.toMatch(/^0 /);
+  });
+
+  it("a small amount of anything never reads as zero", () => {
+    for (const f of foodList) expect(unitText(1, kitchenUnits(f)[0]!), f.id).not.toMatch(/^0 /);
   });
 
   it("every food can always be set in grams too", () => {
@@ -130,11 +158,12 @@ describe("amounts read as kitchen numbers", () => {
   });
 
   it("uses the plural from 1½ up and the singular for 1 or less", () => {
-    expect(unitText(2 * 57, first("eggs"))).toBe("2 large eggs");
-    expect(unitText(57, first("eggs"))).toBe("1 large egg");
+    // Edible weights (F12): a large egg is 50 g without its shell, a medium banana 118 g without its peel.
+    expect(unitText(2 * 50, first("eggs"))).toBe("2 large eggs");
+    expect(unitText(50, first("eggs"))).toBe("1 large egg");
     expect(unitText(1.5 * 244, first("milk-1pct"))).toBe("1½ cups");
     expect(unitText(0.5 * 244, first("milk-1pct"))).toBe("½ cup");
-    expect(unitText(3 * 185, first("bananas"))).toBe("3 bananas");
+    expect(unitText(3 * 118, first("bananas"))).toBe("3 bananas");
   });
 
   it("a usual day's amount of meat, grain and fruit reads as a familiar portion", () => {

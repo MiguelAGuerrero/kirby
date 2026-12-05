@@ -3,7 +3,7 @@
  * dietitian would judge the suggestions. Pantries: three real weeks (man 30, vegetarian man 40, vegan woman 26) and one
  * hand-stocked kitchen with breakfast and dinner foods side by side.
  *
- * Rules the current build fails are in docs/research/quality-findings.md (F1, F5–F9, F14), not here.
+ * docs/research/quality-findings.md lists what the suite found (F1–F14); the rules for the fixed ones are here.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { defaultProfile, computeTargets } from "../engine/targets";
@@ -152,7 +152,7 @@ describe("eat as you go", () => {
 
     it("a dish option is a dish the person can eat, made only of that dish's foods", () => {
       for (const m of meals) {
-        const eligible = new Map(eligibleDishes(dishes.dishes, m.k.profile, foodList, { pantry: dishes.pantry, allCuisines: true }).map((e) => [e.dish.name, e]));
+        const eligible = new Map(eligibleDishes(dishes.dishes, m.k.profile, foodList, { pantry: dishes.pantry, allCuisines: true }).flatMap((e) => [[e.dish.name, e], [e.dish.styleName ?? `${e.dish.name}-style`, e]] as const));
         for (const o of m.options) {
           if (!o.dish) continue;
           const e = eligible.get(o.dish);
@@ -161,6 +161,63 @@ describe("eat as you go", () => {
           const inDish = new Set(e!.roles.flatMap((r) => r.slots.flat()));
           for (const i of o.items) expect(inDish.has(i.foodId), `${i.foodId} in ${show(o)}`).toBe(true);
           expect(inDish.has(m.start.foodId)).toBe(true);
+        }
+      }
+    });
+  });
+
+  describe("portions and dishes (F1, F5, F6, F14)", () => {
+    /** A big day's amount of the food for this person: the US 90th percentile among people who eat it (NHANES). */
+    const bigDay = (id: string, kcal: number) => Math.max(minPortion(food(id)), (food(id).usual?.g90 ?? food(id).caps.maxGPerDay) * Math.max(0.75, kcal / 2000));
+
+    it("no partner in one meal is more than a big day's worth of that food, and oil or butter at most 2 tbsp", () => {
+      for (const m of meals) for (const o of m.options) for (const i of o.items) {
+        if (i.foodId === m.start.foodId) continue;
+        expect(i.grams, `${m.k.name}: ${show(o)}`).toBeLessThanOrEqual(bigDay(i.foodId, m.k.targets.kcalBasket) + 1);
+        if (food(i.foodId).group === "fat-oil") expect(i.grams, `${m.k.name}: ${show(o)}`).toBeLessThanOrEqual(27); // FDA RACC for oil: 1 tbsp
+      }
+    });
+
+    it("a dish option has every food its name promises (no scrambled eggs without eggs)", () => {
+      for (const m of meals) {
+        const all = eligibleDishes(dishes.dishes, m.k.profile, foodList, { pantry: dishes.pantry, allCuisines: true });
+        for (const o of m.options) {
+          if (!o.dish) continue;
+          const e = all.find((x) => x.dish.name === o.dish || (x.dish.styleName ?? `${x.dish.name}-style`) === o.dish)!;
+          const ids = o.items.map((i) => i.foodId);
+          for (const r of e.roles) {
+            const named = new RegExp(`\\b${r.role.replace(/s$/, "")}s?\\b`, "i").test(e.dish.name);
+            if (r.optional && !named) continue;
+            for (const slot of r.slots) expect(slot.some((id) => ids.includes(id)), `${m.k.name}: role ${r.role} in ${show(o)}`).toBe(true);
+          }
+        }
+      }
+    });
+
+    it("a dish option is a meal: two foods or more, a protein-rich food, and at least half the meal's calories", () => {
+      for (const m of meals) {
+        const size = mealSize(today(m.k.pantry, DAY, foods, m.k.targets));
+        for (const o of m.options) {
+          if (!o.dish) continue;
+          expect(o.items.length, show(o)).toBeGreaterThanOrEqual(2);
+          expect(o.items.some((i) => proteinRich(food(i.foodId))), show(o)).toBe(true);
+          expect(o.macros.kcal, show(o)).toBeGreaterThanOrEqual(0.5 * size.kcal);
+        }
+      }
+    });
+
+    it("a dish made with a stand-in is called by the stand-in's name (sheet-pan chickpeas, not chicken)", () => {
+      for (const m of meals) {
+        const all = eligibleDishes(dishes.dishes, m.k.profile, foodList, { pantry: dishes.pantry, allCuisines: true });
+        for (const o of m.options) {
+          const e = o.dish ? all.find((x) => x.dish.name === o.dish) : undefined;
+          if (!e) continue; // a styled name, or a pairing
+          const ids = new Set(o.items.map((i) => i.foodId));
+          for (const r of e.roles) {
+            if (!r.standIn.length) continue;
+            const used = r.slots.flat().filter((id) => ids.has(id));
+            if (used.length) expect(used.every((id) => r.standIn.includes(id)), `${o.dish}: ${show(o)}`).toBe(false);
+          }
         }
       }
     });

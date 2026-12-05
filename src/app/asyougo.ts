@@ -13,7 +13,7 @@
  * of the matrix build's inputs.
  */
 import type { Dish, Food, NutrientId, PantryItem } from "../data/schema";
-import { eligibleDishes } from "../engine/dishes";
+import { dishDisplayName, eligibleDishes } from "../engine/dishes";
 import { loadHighs } from "../engine/highs";
 import { LpBuilder } from "../engine/lp";
 import { priceTable } from "../engine/optimize";
@@ -272,7 +272,7 @@ export const PAIR_REWARD = 0.3;
 /** The smallest amount Kirby suggests of a food in a meal: one serving (2 oz of canned fish, an egg, ½ cup of carrots). */
 export const minPortion = (f: Food) => f.caps.minServingG;
 
-async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<string, number>, foods: ReadonlyMap<string, Food>, fixed: ReadonlyMap<string, number>, maxFoods?: number, pairs?: PairScore): Promise<{ items: Array<{ foodId: string; grams: number }>; miss: number } | null> {
+async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<string, number>, foods: ReadonlyMap<string, Food>, fixed: ReadonlyMap<string, number>, maxFoods?: number, pairs?: PairScore, required: ReadonlySet<string> = new Set()): Promise<{ items: Array<{ foodId: string; grams: number }>; miss: number } | null> {
   const lp = new LpBuilder();
   const x = new Map<string, number>();
   const ys: number[] = [];
@@ -288,7 +288,8 @@ async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<str
     if (cap < lo) continue;
     const c = lp.addCol(`x_${id}`, 0, cap);
     x.set(id, c);
-    const y = lp.addCol(`y_${id}`, 0, 1, true);
+    // A dish's required foods are in it (no "scrambled eggs and toast" without eggs).
+    const y = lp.addCol(`y_${id}`, required.has(id) ? 1 : 0, 1, true);
     ys.push(y);
     yOf.set(id, y);
     lp.addRow(`lo_${id}`, [[c, 1], [y, -lo]], 0, Infinity);
@@ -359,10 +360,24 @@ export interface MealContext {
 export const PAIR_VETO = -0.5;
 
 /** Each pantry food's fair share for one meal (SPEC §5.19). */
+/**
+ * The most of a food Kirby suggests in one meal (SPEC §5.19): what 90% of US adults who eat it eat in a day
+ * (`usual.g90`, NHANES, scaled to the person's energy, ×0.75–1.5), never less than a serving; oil and butter at most
+ * 2 tbsp and nut butters 2 tbsp (FDA reference amounts: 1 tbsp oil, 2 tbsp nut butter).
+ */
+export function mealCap(f: Food, kcal: number): number {
+  const scale = Math.min(1.5, Math.max(0.75, kcal / 2000));
+  let cap = (f.usual?.g90 ?? f.caps.maxGPerDay / 2) * scale;
+  if (f.group === "fat-oil") cap = Math.min(cap, 27);
+  if (/butter|tahini/.test(f.id) && f.group === "nut-seed") cap = Math.min(cap, 32);
+  return Math.max(f.caps.minServingG, cap);
+}
+
 function shares(ctx: MealContext): { left: Map<string, number>; caps: Map<string, number> } {
   const left = stockLeft(ctx.pantry);
   const D = pantryDay(ctx.pantry, ctx.day).daysLeft;
-  const caps = new Map([...left].flatMap(([id, g]) => { const f = ctx.foods.get(id); return f && g > 0 ? [[id, fairShare(g, D, f)] as [string, number]] : []; }));
+  // A partner's amount: its fair share of what's left, and no more than a big meal's portion of it.
+  const caps = new Map([...left].flatMap(([id, g]) => { const f = ctx.foods.get(id); return f && g > 0 ? [[id, Math.min(fairShare(g, D, f), mealCap(f, ctx.targets.kcalBasket))] as [string, number]] : []; }));
   return { left, caps };
 }
 
@@ -387,15 +402,33 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
   // A partner needs at least a serving within its fair share; less would be a token amount.
   const has = (id: string) => { const f = ctx.foods.get(id); return f !== undefined && (caps.get(id) ?? 0) >= minPortion(f); };
   const fixed = new Map([[start.foodId, start.grams]]);
-  const sets: Array<{ dish: string | null; ids: string[] }> = [];
+  const out: MealOption[] = [];
+  const seen = new Set<string>();
+  const add = async (dish: string | null, ids: string[], required: ReadonlySet<string>, name?: (items: ReadonlyArray<{ foodId: string }>) => string) => {
+    const key = [...ids].sort().join("|");
+    if (seen.has(key)) return;
+    seen.add(key);
+    const r = await fit(ids, size, caps, ctx.foods, fixed, undefined, undefined, required);
+    if (!r) return;
+    const macros = totalOf(r.items, ctx.foods);
+    // A dish is offered as a meal only when it is one: two foods or more, a protein-rich food, and at least half the
+    // meal's calories (not "egg drop soup" as one egg, or cabbage fried in oil).
+    if (dish !== null && (r.items.length < 2 || !r.items.some((i) => ctx.foods.get(i.foodId)!.per100g.protein_g >= 10) || macros.kcal < 0.5 * size.kcal)) return;
+    out.push({ dish: name ? name(r.items) : dish, items: r.items, macros, miss: r.miss });
+  };
 
   if (ctx.dishes) {
     const all = [...ctx.foods.values()];
     for (const e of eligibleDishes(ctx.dishes.dishes, ctx.profile, all, { ...(ctx.dishes.pantry ? { pantry: ctx.dishes.pantry } : {}), allCuisines: true })) {
       if (e.dish.kind !== "dish" || !e.roles.some((r) => r.slots.some((s) => s.includes(start.foodId)))) continue;
       const ids = new Set([start.foodId]);
+      const required = new Set<string>();
       let ok = true;
       for (const r of e.roles) {
+        // A role named in the dish's name is required here even when optional in the library: no "cabbage and peas
+        // sabzi" without peas.
+        const named = new RegExp(`\\b${r.role.replace(/s$/, "")}s?\\b`, "i").test(e.dish.name);
+        const need = !r.optional || named;
         // A role's slots are an AND of ORs (§5.14): every slot needs a food, the starting food or one left in the pantry.
         const picks: string[] = [];
         let filled = true;
@@ -405,14 +438,20 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
           if (!cand.length) { filled = false; break; }
           picks.push(cand[0]!);
         }
-        if (!filled) { if (!r.optional) { ok = false; break; } continue; }
-        for (const p of picks) ids.add(p);
+        if (!filled) { if (need) { ok = false; break; } continue; }
+        for (const p of picks) { ids.add(p); if (need) required.add(p); }
       }
-      if (ok) sets.push({ dish: e.dish.name, ids: [...ids] });
+      if (!ok) continue;
+      // The name follows the foods: "Sheet-pan chickpeas and vegetables" when chickpeas stand in for the chicken.
+      const name = (items: ReadonlyArray<{ foodId: string }>) => {
+        const inIt = new Set(items.map((i) => i.foodId));
+        return dishDisplayName(e, new Map(e.roles.map((r) => [r.role, r.slots.flat().filter((id) => inIt.has(id))]))).name;
+      };
+      await add(e.dish.name, [...ids], required, name);
     }
   }
 
-  if (!sets.length) {
+  if (!out.length) {
     // Partners by how well they go with what's already chosen: the pairing weight (what people eat together in one
     // meal) plus a bonus of up to +1 for sharing dishes in the library; a strong clash rules a food out. Then
     // vegetables before fruit, then the most food left.
@@ -445,19 +484,9 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
       if (!next) break;
       ids.push(next);
     }
-    sets.push({ dish: null, ids });
+    await add(null, ids, new Set());
   }
 
-  const seen = new Set<string>();
-  const out: MealOption[] = [];
-  for (const s of sets) {
-    const key = [...s.ids].sort().join("|");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const r = await fit(s.ids, size, caps, ctx.foods, fixed);
-    if (!r) continue;
-    out.push({ dish: s.dish, items: r.items, macros: totalOf(r.items, ctx.foods), miss: r.miss });
-  }
   return out.sort((a, b) => a.miss - b.miss).slice(0, 3);
 }
 

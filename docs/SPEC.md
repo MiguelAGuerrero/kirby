@@ -1232,7 +1232,7 @@ Earlier (v0.8 matrix): in the familiar pool, man 30's Balanced week is eggs, mil
 "Round it out" therefore depends on the pantry. If the pantry can still serve the targets, Kirby rounds out from it; if it can't, the round-out is the top-up shop.
 
 **Not yet decided.**
-- Households (§5.10): whose day a log counts against when the pantry is shared. Until decided, eat-as-you-go is for single-adult profiles.
+- Households (§5.10): decided for now: Kirby is individual-only, households stay hidden (`FEATURES.household = false`), and eat-as-you-go is for one person. Whose day a log counts against in a shared pantry is for when households return.
 - The 1.5× fair-share factor and the 10% calorie threshold for "today is short" are first guesses.
 - Whether a top-up shop counts against this week's budget or is shown on its own.
 - Micronutrients: they are weekly averages (§5.18), so they only enter the week check, never the daily round-out.

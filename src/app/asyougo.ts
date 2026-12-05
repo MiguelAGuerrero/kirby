@@ -333,9 +333,11 @@ async function fit(ids: readonly string[], size: MealSize, caps: ReadonlyMap<str
   return { items, miss };
 }
 
-type Kind = "protein" | "starch" | "produce" | "fat";
+type Kind = "protein" | "starch" | "produce" | "fat" | "milk";
 function kindsOf(f: Food): Kind[] {
   const out: Kind[] = [];
+  // Milk and soy milk: no role of their own in a pairing, except with what they classically go with (cereal, oats).
+  if ((f.group === "dairy" || f.group === "legume") && /milk/.test(f.id)) return ["milk"];
   if (f.per100g.protein_g >= 10 && ["protein", "legume", "dairy", "nut-seed", "other"].includes(f.group)) out.push("protein");
   if (f.group === "grain" || (f.equiv.veg_starchy ?? 0) > 0 || (f.group === "legume" && f.per100g.carb_g >= 15)) out.push("starch");
   if (f.group === "vegetable" || f.group === "fruit") out.push("produce");
@@ -463,9 +465,22 @@ export async function buildMeal(start: { foodId: string; grams: number }, ctx: M
     const score = (id: string) => ids.reduce((s, c) => s + (P ? P.weight(c, id, style) + 0.25 * Math.min(aff(c, id), 4) : aff(c, id)), 0);
     // Ruled out: a strong clash with a food already chosen, or a second food for the same role (two kinds of beans).
     const clashes = (id: string) => P !== null && ids.some((c) => P.oneOf(c, id) || P.weight(c, id, style) <= PAIR_VETO);
-    const candidates = (k: Kind) => [...caps.keys()].filter((id) => !ids.includes(id) && has(id) && kindsOf(ctx.foods.get(id)!).includes(k) && !clashes(id) && ctx.foods.get(id)!.per100g.energy_kcal >= 5); // not salt or seasonings
+    // The meal's style rules partners in or out (SPEC §5.19): at breakfast, foods people eat at breakfast (at least 15%
+    // of their meals are breakfasts: eggs, dairy, fruit, bread, nut butter; not chicken, beans or carrots) and no
+    // cooking oil; at a main meal, nothing that is almost only a breakfast food (oats, cereal: 80% or more).
+    const bfShare = (id: string) => P?.breakfastShare(id) ?? null;
+    const fitsStyle = (id: string) => {
+      const b = bfShare(id);
+      if (style === "breakfast") return (b === null || b >= 0.15) && !(ctx.foods.get(id)!.group === "fat-oil" && id !== "butter");
+      if (style === "main") return b === null || b < 0.8;
+      return true;
+    };
+    const candidates = (k: Kind) => [...caps.keys()].filter((id) => !ids.includes(id) && has(id) && kindsOf(ctx.foods.get(id)!).includes(k) && !clashes(id) && fitsStyle(id) && ctx.foods.get(id)!.per100g.energy_kcal >= 5); // not salt or seasonings
     const veg = (id: string) => (ctx.foods.get(id)!.group === "vegetable" ? 1 : 0);
     const stock = (id: string) => (left.get(id) ?? 0) * macrosOf(ctx.foods.get(id)!, 1).kcal;
+    // A classic companion first: milk with cereal or oats (a pairing weight of 0.5 or more with the starting food).
+    const companion = candidates("milk").filter((id) => P !== null && P.weight(start.foodId, id, style) >= 0.5).sort((a, b) => score(b) - score(a))[0];
+    if (companion) ids.push(companion);
     for (const k of ["protein", "starch", "produce", "fat"] as Kind[]) {
       if (covered.has(k)) continue;
       if (k === "fat" && size.fatG <= 0) continue;
@@ -508,8 +523,9 @@ export async function roundOutToday(ctx: MealContext): Promise<MealOption | null
     score: (a, b) => P.weight(a, b, style) + 0.25 * Math.min(aff(a, b), 4),
     clash: (a, b) => P.oneOf(a, b) || P.weight(a, b, style) <= PAIR_VETO,
   } : undefined;
-  // Not salt or seasonings.
-  const ids = [...caps.keys()].filter((id) => ctx.foods.get(id)!.per100g.energy_kcal >= 5);
+  // Not salt or seasonings; and at a main meal nothing that is almost only eaten at breakfast (oats, cereal).
+  const styleOk = (id: string) => { const b = P?.breakfastShare(id) ?? null; return b === null || (style === "main" ? b < 0.8 : true); };
+  const ids = [...caps.keys()].filter((id) => ctx.foods.get(id)!.per100g.energy_kcal >= 5 && styleOk(id));
   const r = await fit(ids, size, caps, ctx.foods, new Map(), 3, pairs);
   if (!r || !r.items.length) return null;
   return { dish: null, items: r.items, macros: totalOf(r.items, ctx.foods), miss: r.miss };

@@ -135,6 +135,49 @@ describe("eat as you go", () => {
       expect(checked).toBeGreaterThan(0);
     });
 
+    it("any breakfast food gets breakfast partners: no meat, fish, beans, chickpeas or cooking oil (F7)", () => {
+      let checked = 0;
+      for (const m of meals) {
+        if (styleOf(m.start.foodId) !== "breakfast") continue;
+        for (const o of m.options) {
+          if (o.dish) continue;
+          for (const i of o.items) {
+            if (i.foodId === m.start.foodId) continue;
+            const f = food(i.foodId);
+            checked++;
+            expect(f.group === "protein" && f.id !== "eggs" && f.id !== "whey-protein", `${m.k.name}: ${show(o)}`).toBe(false);
+            expect(f.group === "legume" && f.id !== "soy-milk-fortified" && f.id !== "tofu-firm", `${m.k.name}: ${show(o)}`).toBe(false);
+            expect(["olive-oil", "canola-oil"].includes(f.id), `${m.k.name}: ${show(o)}`).toBe(false);
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(0);
+    });
+
+    it("cereal comes with milk when the pantry has milk (F8)", () => {
+      let checked = 0;
+      for (const m of meals) {
+        if (m.start.foodId !== "fortified-cereal") continue;
+        const milk = ["milk-1pct", "soy-milk-fortified"].filter((id) => (stockLeft(m.k.pantry).get(id) ?? 0) >= minPortion(food(id)));
+        if (!milk.length) continue;
+        checked++;
+        const best = m.options.find((o) => !o.dish) ?? m.options[0]!;
+        expect(best.items.some((i) => milk.includes(i.foodId)), `${m.k.name}: ${show(best)}`).toBe(true);
+      }
+      expect(checked).toBeGreaterThan(0);
+    });
+
+    it("a main-meal pairing never gets oats or breakfast cereal as a partner (F13)", () => {
+      // Dishes are exempt: they come from the dish library (oatmeal with fruit, started from the fruit).
+      for (const m of meals) {
+        if (styleOf(m.start.foodId) !== "main") continue;
+        for (const o of m.options.filter((x) => !x.dish)) for (const i of o.items) {
+          if (i.foodId === m.start.foodId) continue;
+          expect(["oats-rolled", "fortified-cereal"].includes(i.foodId), `${m.k.name}: ${show(o)}`).toBe(false);
+        }
+      }
+    });
+
     it("oatmeal from a stocked kitchen comes with milk, fruit or yogurt", async () => {
       const k = kitchens.find((x) => x.name === "stocked kitchen")!;
       const [best] = await buildMeal({ foodId: "oats-rolled", grams: 80 }, ctxOf(k));

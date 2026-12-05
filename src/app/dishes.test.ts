@@ -8,8 +8,10 @@ const hasData = existsSync("public/data/foods.v1.json") && existsSync("public/da
 const foods: Food[] = hasData ? FoodsFileZ.parse(JSON.parse(readFileSync("public/data/foods.v1.json", "utf8"))).foods : [];
 const data: DishesFile | null = hasData ? DishesFileZ.parse(JSON.parse(readFileSync("public/data/dishes.v1.json", "utf8"))) : null;
 const food = (id: string) => foods.find((f) => f.id === id)!;
-/** A plan item at twice the food's minimum serving per week (the default role minimum). */
-const at = (id: string) => ({ foodId: id, gramsPerDay: (food(id).caps.minServingG * 2) / 7 });
+/** A plan item at 2 servings a week of the food's largest role portion: fills every role it's in (SPEC §5.14 "Portions"). */
+const maxPortion = (id: string) =>
+  Math.max(0, ...(data?.dishes ?? []).flatMap((d) => [...d.roles, ...Object.values(d.swaps ?? {}).flatMap((s) => s?.roles ?? [])]).map((r) => r.portionG?.[id] ?? 0)) || food(id).caps.minServingG;
+const at = (id: string) => ({ foodId: id, gramsPerDay: (maxPortion(id) * 2) / 7 });
 
 describe("pure formatting", () => {
   it("summarises dish names", () => {

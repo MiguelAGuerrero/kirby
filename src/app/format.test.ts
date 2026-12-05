@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysSince, defaultPriceLabel, defaultSourcesLabel, exclusionReason, isoDay, matchesFood, monthYear, parsePrice, proteinRate, swapBasis, swapDelta, unitPrices } from "./format";
+import { daysSince, defaultPriceLabel, defaultSourcesLabel, exclusionReason, isoDay, matchesFood, monthYear, parsePrice, portionLine, portionSourceText, proteinRate, swapBasis, swapDelta, unitPrices } from "./format";
 import foodsFile from "../../public/data/foods.v1.json";
 import { defaultProfile } from "../engine/targets";
 import type { Food } from "../data/schema";
@@ -83,5 +83,24 @@ describe("proteinRate", () => {
     expect(proteinRate(0.8, "metric")).toBe("0.8 g/kg");
     expect(proteinRate(0.8, "us")).toBe("0.36 g/lb");
     expect(proteinRate(1.6, "us")).toBe("0.73 g/lb");
+  });
+});
+
+describe("portionLine (SPEC §5.14 Portions)", () => {
+  it("describes the food: servings this week, serving size, two example dishes", () => {
+    expect(portionLine({ portionG: 70, portionsPerWeek: 4, portionFrom: ["Stir-fry", "Saag", "Dal"] })).toBe("About 4 servings this week · a serving is about 70 g, as used in stir-fry and saag");
+    expect(portionLine({ portionG: 85, portionsPerWeek: 2.5, portionFrom: ["Cuban picadillo"] })).toBe("About 2½ servings this week · a serving is about 85 g, as used in Cuban picadillo");
+    expect(portionLine({ portionG: 30, portionsPerWeek: 1, portionFrom: [] })).toBe("About 1 serving this week · a serving is about 30 g");
+    expect(portionLine({ portionG: 240, portionsPerWeek: 0.5 }, "monthly")).toBe("About half a serving a week · a serving is about 240 g");
+    expect(portionLine({})).toBeNull();
+  });
+  it("names the source in plain words", () => {
+    expect(portionSourceText({ portionSource: "racc", portionRef: "FDA/USDA reference amount: Tofu, tempeh: 85 g" })).toBe("Serving size from FDA/USDA reference amount: Tofu, tempeh: 85 g.");
+    expect(portionSourceText({ portionSource: "fndds" })).toBe("Serving size from USDA survey recipe (FNDDS 2021–2023).");
+    expect(portionSourceText({ portionSource: "estimate", portionRef: "Estimate: about ¼ cup a serving" })).toBe("Serving size: Kirby estimate (about ¼ cup a serving).");
+  });
+  it("never implies a schedule or a split between dishes", () => {
+    const line = portionLine({ portionG: 70, portionsPerWeek: 6, portionFrom: ["Stir-fry", "Saag"] })!;
+    expect(line).not.toMatch(/\b(day|days|monday|tuesday|dinner|lunch|breakfast|meal|per dish|each dish|for the)\b/i);
   });
 });

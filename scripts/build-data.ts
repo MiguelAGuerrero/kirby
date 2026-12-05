@@ -16,6 +16,7 @@ import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import {
   CitationZ,
+  DishesFileZ,
   FoodsFileZ,
   NUTRIENTS,
   ReferenceFileZ,
@@ -38,6 +39,7 @@ import type { IodineFood, StorageLife } from "../ingest/canonical";
 import { checkIodineMap, iodineFor, parseIodineMap, type IodineResult } from "./lib/iodine-map";
 import type { AmsRetailPrice, BlsAveragePrice, CpiSeries, RetailPrice } from "../ingest/canonical";
 import { buildDishes, strictDishProblems } from "./lib/dishes";
+import { buildPortions, type FnddsSnapshot, type RaccSnapshot } from "./lib/portions";
 import { checkPriceMap, ESTIMATE_OBSERVED, estimateFor, mergePriceHistory, parsePriceMap, priceFor, staleWithoutFallback, type PriceHistoryRow, type PriceResult, type PriceSources } from "./lib/price-map";
 
 export const DATA_VERSION = 1;
@@ -151,7 +153,7 @@ export function buildReference(dri: Canonical<DriRow>[], patterns: Canonical<Omi
  * Production checks (SPEC §3.4, §7.3). Returns problems; the caller fails in strict mode or warns otherwise.
  * Throws immediately on dangling citation ids (a broken reference is never acceptable).
  */
-export function strictCheck(foods: Food[], ref: ReferenceFile, sourceCitations: Record<string, string | null>): { errors: string[]; counts: Record<string, number> } {
+export function strictCheck(foods: Food[], ref: ReferenceFile, sourceCitations: Record<string, string | null>, extra: Array<{ where: string; provenance: Provenance }> = []): { errors: string[]; counts: Record<string, number> } {
   const byId = new Map(ref.citations.map((c) => [c.id, c]));
   const errors: string[] = [];
   const counts: Record<string, number> = {};
@@ -177,7 +179,26 @@ export function strictCheck(foods: Food[], ref: ReferenceFile, sourceCitations: 
     r.citationIds.forEach((id) => needCitation(id, `dri ${r.nutrient} ${r.group}`));
   }
   for (const r of ref.patterns) checkProv(r.provenance, `pattern ${r.patternId} ${r.kcalLevel} ${r.group}`);
+  for (const e of extra) checkProv(e.provenance, e.where);
   return { errors, counts };
+}
+
+/** data/portions.yaml with the committed FNDDS and RACC snapshots (SPEC §5.14 "Portions"). */
+export function loadPortions(root: string, dishes: DishesFile["dishes"], foods: Food[], generatedAt: string) {
+  const fdir = join(root, "data/raw/fdc-fndds/2021-2023");
+  const rdir = join(root, "data/raw/fda-racc/2026-12");
+  const snap: FnddsSnapshot = {
+    food: readFileSync(join(fdir, "food.csv"), "utf8"),
+    survey: readFileSync(join(fdir, "survey_fndds_food.csv"), "utf8"),
+    input: readFileSync(join(fdir, "input_food.csv"), "utf8"),
+    portion: readFileSync(join(fdir, "food_portion.csv"), "utf8"),
+    source: readJson(join(fdir, "source.json")),
+  };
+  const rsrc = readJson<{ edition: string; retrievedAt: string; files: Array<{ name: string; sha256: string }> }>(join(rdir, "source.json"));
+  const sum = (name: string) => rsrc.files.find((f) => f.name === name)?.sha256 ?? "sha256:" + "0".repeat(64);
+  const racc: RaccSnapshot = { edition: rsrc.edition, retrievedAt: rsrc.retrievedAt, checksums: { fda: sum("section-101.12.xml"), fsisMeat: sum("9cfr-317.312.xml"), fsisPoultry: sum("9cfr-381.412.xml") } };
+  const text = readFileSync(join(root, "data/portions.yaml"), "utf8");
+  return buildPortions(text, snap, racc, dishes, foods, generatedAt.slice(0, 10), sha256(text));
 }
 
 // ---------------------------------------------------------------- CLI
@@ -264,8 +285,16 @@ export function buildAll(root: string, { strict = process.env.KIRBY_STRICT === "
     generatedAt,
   );
   for (const w of dishes.warnings) log(`WARNING: ${w}`);
+  // Real-world portions on every dish role (data/portions.yaml, FNDDS and RACC snapshots): fails on a missing figure
+  // for any food in a dish role, unknown ids, and figures outside the food group's plausible range.
+  const portions = loadPortions(root, dishes.file.dishes, foodsFile.foods, generatedAt);
+  for (const w of portions.warnings) log(`WARNING: ${w}`);
+  dishes.file = DishesFileZ.parse({ ...dishes.file, dishes: portions.dishes, portions: portions.portions });
+  const cov = portions.coverage;
+  const pct = (n: number, all: Record<string, number>) => `${n} (${Math.round((100 * n) / Object.values(all).reduce((a, b) => a + b, 0))}%)`;
+  log(`portions: required (role, food) figures ${pct(cov.requiredFigures.fndds, cov.requiredFigures)} FNDDS, ${pct(cov.requiredFigures.racc, cov.requiredFigures)} RACC, ${pct(cov.requiredFigures.estimate, cov.requiredFigures)} estimate; ${cov.rolesWithFndds} of ${cov.roles} required roles and ${cov.dishesWithFndds} dishes use an FNDDS recipe`);
 
-  const { errors, counts } = strictCheck(foodsFile.foods, reference, sources.sourceCitations);
+  const { errors, counts } = strictCheck(foodsFile.foods, reference, sources.sourceCitations, Object.entries(dishes.file.portions?.refs ?? {}).map(([id, r]) => ({ where: `portion ref ${id}`, provenance: r.provenance })));
   errors.push(...strictDishProblems(dishes.file));
   const unverifiedCitations = citations.filter((c) => !c.verified).length;
   log(`provenance: ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ")}; citations: ${citations.length - unverifiedCitations} verified, ${unverifiedCitations} unverified`);

@@ -14,6 +14,7 @@ import { useKirby } from "../store/store";
 import { defaultPriceLabel, exclusionReason, money, shortName, swapBasis, swapDelta, unitPrices } from "./format";
 import { backHref, goBack } from "./router";
 import { GoesInto } from "./Dishes";
+import { PortionLine } from "./Portion";
 
 export function FoodDetail({ foodId }: { foodId: string }) {
   const s = useKirby();
@@ -71,6 +72,7 @@ export function FoodDetail({ foodId }: { foodId: string }) {
       <div className="stack">
         <div className="row"><Icon name={f.group} size={28} /><h1 style={{ fontSize: 26 }}>{f.name}</h1></div>
         {item ? <p style={{ fontSize: 15 }}><b>{item.displayQty}</b> {bp!.period === "weekly" ? "a week" : `per ${bp!.period === "biweekly" ? "2 weeks" : "month"}`} · {money(item.cost)} · about {Math.round(item.gramsPerDay)} g a day</p> : <p className="muted">Not in your week right now.</p>}
+        {item && <PortionLine item={item} period={bp!.period} />}
         {excluded && (
           <p className="panel small" role="note" style={{ background: "var(--warn-soft)", color: "var(--short-ink)", lineHeight: 1.45 }}>
             <b>Kirby can't use this food: {excluded.text.toLowerCase()}.</b>{" "}

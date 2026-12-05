@@ -15,7 +15,7 @@ test.describe("cuisine preferences", () => {
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Your foods" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "First, is there anything you can't eat?" })).toBeVisible();
     const group = page.getByRole("group", { name: QUESTION });
     await expect(group.getByRole("button")).toHaveCount(12);
     await expect(chip(page, "Anything")).toHaveAttribute("aria-pressed", "true");

@@ -5,7 +5,7 @@
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fieldNames, fieldProblems, probeFields, type FieldReport } from "./fields";
-import { onboard } from "./helpers";
+import { onboard, toWrapUp } from "./helpers";
 
 function expectFields(r: FieldReport[], expected: string[]) {
   const names = fieldNames(r);
@@ -55,7 +55,8 @@ test.describe("every field takes typed input", () => {
   });
 
   test("step 4, including each supplement's dose editor", async ({ page }) => {
-    await step(page, 4, "Your foods");
+    await step(page, 4, "First, is there anything you can't eat?");
+    await toWrapUp(page);
     for (const s of ["Vitamin D", "Iron"]) await page.getByRole("group", { name: "Supplements" }).getByRole("button", { name: s }).click();
     expectFields(await probeFields(page), ["Never include", "Foods you like"]);
     const editors: Array<[string, string]> = [["Vitamin D amounts per day", "Vitamin D (IU)"], ["Iron amounts per day", "Iron (mg)"]];

@@ -27,6 +27,39 @@ citations:
     verified: false
     claim: "The 2025-2030 edition is the current Dietary Guidelines for Americans and is published at RealFood.gov."
     caveat: "dietaryguidelines.gov (opened) links to this edition at RealFood.gov, but realfood.gov / cdn.realfood.gov were not reachable from the build environment, so no content of the edition has been checked."
+  - id: fdc-fndds-2021-2023
+    title: "FoodData Central: Food and Nutrient Database for Dietary Studies (FNDDS) 2021-2023"
+    org: USDA Agricultural Research Service, Food Surveys Research Group
+    year: 2024
+    edition: "FNDDS 2021-2023 (FoodData Central survey foods, 2024-10-31 release)"
+    url: https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip
+    type: dataset
+    claimType: method
+    verified: true
+    claim: "FNDDS gives, for each survey food (including mixed dishes such as chili, curries and soups), its recipe as ingredient gram weights (input_food) and its portion weights (food_portion), which Kirby uses for the share of each ingredient in a dish serving."
+    caveat: "Bulk CSV downloaded and parsed (zip sha256 5ccc25ec…4f29c); the committed snapshot keeps only the survey foods data/portions.yaml names and the recipes they nest. Shares are of the recipe's input weight, so cooking water loss or gain is not modelled; ingredient forms are converted with the RACC prepared/dry ratios or labelled estimates."
+  - id: fda-racc-101-12
+    title: "21 CFR 101.12: Reference amounts customarily consumed per eating occasion (Table 2, general food supply)"
+    org: U.S. Food and Drug Administration
+    year: 2026
+    edition: "eCFR as of 2026-11-01"
+    url: https://www.ecfr.gov/current/title-21/chapter-I/subchapter-B/part-101/subpart-A/section-101.12
+    type: gov-guideline
+    claimType: method
+    verified: true
+    claim: "Table 2 sets reference amounts per eating occasion by food category, e.g. grains 45 g dry (140 g prepared), pasta 55 g dry, beans 35 g dry or 130 g canned, vegetables 85 g fresh or frozen, eggs 50 g, yogurt 170 g, cheese 30 g, nuts 30 g, oils 1 tbsp, mixed dishes 1 cup or 140 g."
+    caveat: "Verified by opening the eCFR XML (sha256 77f372a0…7c086) and reading the rows transcribed into data/portions.yaml refs. RACCs are label reference amounts from 1977-78 and 1987-88 intake surveys (updated 2016), not recommendations."
+  - id: fsis-racc
+    title: "9 CFR 317.312 and 381.412: Reference amounts customarily consumed per eating occasion (meat and poultry)"
+    org: USDA Food Safety and Inspection Service
+    year: 2026
+    edition: "eCFR as of 2026-11-01"
+    url: https://www.ecfr.gov/current/title-9/chapter-III/subchapter-A/part-317/subpart-B/section-317.312
+    type: gov-guideline
+    claimType: method
+    verified: true
+    claim: "Entrees without sauce (cuts of meat, poultry cuts): 85 g cooked, 114 g uncooked; luncheon meats and ham: 55 g; mixed dishes measurable with a cup: 1 cup."
+    caveat: "Verified by opening the eCFR XML for both sections (sha256 778144eb…77c2e and e1a3f189…48b0)."
   - id: fdc-sr-legacy
     title: "FoodData Central: SR Legacy"
     org: USDA Agricultural Research Service

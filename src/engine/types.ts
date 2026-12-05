@@ -234,6 +234,16 @@ export interface BlueprintItem {
   firstTripCost?: number;
   /** Set when the food's form is one the user would rather avoid (it stayed because it's worth it). */
   avoidedForm?: FoodForm;
+  /**
+   * Real-world portion (SPEC §5.14 "Portions"): grams per serving as purchased on the food's basis, rounded for display;
+   * the week's amount in those servings (nearest half); the source; up to 3 dish names it was derived from, and the
+   * reference behind it. Food-centred only: never a split between dishes, never a day or a meal.
+   */
+  portionG?: number;
+  portionsPerWeek?: number;
+  portionSource?: "fndds" | "racc" | "estimate";
+  portionFrom?: string[];
+  portionRef?: string;
 }
 
 export interface CoverageRow {

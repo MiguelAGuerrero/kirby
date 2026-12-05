@@ -248,6 +248,7 @@ export function Report() {
           <button type="button" className="btn btn-dark" style={{ height: 48 }} onClick={() => setSheet("adjust")}>Adjust</button>
           <button type="button" className="btn btn-soft" style={{ height: 48 }} onClick={s.changeItUp} disabled={status === "planning" || status === "refining"}>Change it up</button>
         </div>
+        <button type="button" className="link-btn" style={{ alignSelf: "flex-start" }} onClick={s.shuffle} disabled={status === "planning" || status === "refining"}>Shuffle: surprise me with a new mix</button>
         {variation && <button type="button" className="link-btn" style={{ alignSelf: "flex-start" }} onClick={s.backToUsual}>Back to my usual plan</button>}
         {status === "error" && <div className="row small" role="alert" style={{ padding: "8px 12px", borderRadius: 12, background: "var(--warn-soft)" }}><span style={{ flex: 1 }}>Couldn't update your week{s.error ? `: ${s.error}` : ""}. Showing the last plan.</span><button type="button" className="link-btn" onClick={() => s.replan(false)}>Try again</button></div>}
         {(status === "planning" || status === "refining") && <span className="row small muted" role="status"><span className="spinner" aria-hidden="true" />Fine-tuning your week…</span>}

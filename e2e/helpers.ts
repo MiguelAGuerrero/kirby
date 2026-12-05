@@ -54,6 +54,7 @@ export async function onboard(page: Page, o: Onboard = {}, planTimeout?: number)
   for (const c of o.cuisines ?? []) await page.getByRole("group", { name: "What do you like to cook and eat?" }).getByRole("button", { name: new RegExp(`^${c.replace(/[&()]/g, "\\$&")}:`) }).click();
   if (o.rhythm) await page.getByRole("group", { name: "Do you eat the same things every day, or like variety?" }).getByRole("button", { name: new RegExp(`^${o.rhythm}:`) }).click();
   for (const a of o.allergies ?? []) await page.getByRole("group", { name: "Allergies" }).getByRole("button", { name: a }).click();
+  await toWrapUp(page);
   for (const s of o.supplements ?? []) await page.getByRole("group", { name: "Supplements" }).getByRole("button", { name: s }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   if (o.budget) await page.getByLabel("Or an exact amount").fill(String(o.budget));
@@ -62,6 +63,13 @@ export async function onboard(page: Page, o: Onboard = {}, planTimeout?: number)
   await page.getByRole("button", { name: "Build my week" }).click();
   await expect(page).toHaveURL(/#\/report/);
   await waitForPlan(page, planTimeout);
+}
+
+/** Allergies done: take the "Surprise me" path to the wrap-up (supplements, search). */
+export async function toWrapUp(page: Page) {
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("group", { name: "How to pick foods" }).getByRole("button", { name: /Surprise me/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
 }
 
 export async function waitForPlan(page: Page, timeout = 60_000) {

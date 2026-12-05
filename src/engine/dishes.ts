@@ -41,6 +41,9 @@ export interface ResolvedRole {
   optional: boolean;
   standIn: string[];
   minGPerWeek?: number;
+  /** Grams per serving by food id (data/portions.yaml); absent in hand-made dish lists. */
+  portionG?: Record<string, number>;
+  portionRef?: Record<string, string>;
 }
 
 export interface ResolvedPantryUse {
@@ -131,7 +134,7 @@ function applySwap(roles: DishRole[], swap: DishSwap | undefined): DishRole[] {
       continue;
     }
     const prev = i >= 0 ? out[i] : undefined;
-    const next: DishRole = { role: s.role, slots: s.slots!, ...(s.optional ? { optional: true } : {}), ...(prev?.standIn ? { standIn: prev.standIn } : {}), ...(prev?.minGPerWeek ? { minGPerWeek: prev.minGPerWeek } : {}) };
+    const next: DishRole = { role: s.role, slots: s.slots!, ...(s.optional ? { optional: true } : {}), ...(prev?.standIn ? { standIn: prev.standIn } : {}), ...(prev?.minGPerWeek ? { minGPerWeek: prev.minGPerWeek } : {}), ...(s.portionG ? { portionG: s.portionG } : {}), ...(s.portionRef ? { portionRef: s.portionRef } : {}) };
     if (i >= 0) out[i] = next;
     else out.push(next);
   }
@@ -146,7 +149,7 @@ function resolveRoles(roles: DishRole[], allowed: ReadonlySet<string>): Resolved
       if (r.optional) continue; // an optional role nobody can fill is simply left out
       return null;
     }
-    out.push({ role: r.role, slots, optional: r.optional === true, standIn: r.standIn ?? [], ...(r.minGPerWeek ? { minGPerWeek: r.minGPerWeek } : {}) });
+    out.push({ role: r.role, slots, optional: r.optional === true, standIn: r.standIn ?? [], ...(r.minGPerWeek ? { minGPerWeek: r.minGPerWeek } : {}), ...(r.portionG ? { portionG: r.portionG } : {}), ...(r.portionRef ? { portionRef: r.portionRef } : {}) });
   }
   return out.some((r) => !r.optional) ? out : null;
 }
@@ -244,8 +247,9 @@ export function dishDisplayName(e: Pick<EligibleDish, "dish" | "roles">, filledB
 
 // ---------------------------------------------------------------- matching
 
-function roleMinG(r: ResolvedRole, food: Food | undefined, servings: number): number {
-  return r.minGPerWeek ?? (food ? food.caps.minServingG * servings : 0);
+/** A food fills a role at 2 servings a week of that role's real-world portion (data/portions.yaml), else of minServingG. */
+function roleMinG(r: ResolvedRole, id: string, food: Food | undefined, servings: number): number {
+  return r.minGPerWeek ?? (food ? servings * (r.portionG?.[id] ?? food.caps.minServingG) : 0);
 }
 
 function fillRoles(e: EligibleDish, weekly: ReadonlyMap<string, number>, foodById: ReadonlyMap<string, Food>, servings: number): RoleFill[] {
@@ -253,7 +257,7 @@ function fillRoles(e: EligibleDish, weekly: ReadonlyMap<string, number>, foodByI
     const filledBy: string[] = [];
     const missingSlots: number[] = [];
     r.slots.forEach((slot, i) => {
-      const ok = slot.filter((id) => (weekly.get(id) ?? 0) + 1e-6 >= roleMinG(r, foodById.get(id), servings) && (weekly.get(id) ?? 0) > 0);
+      const ok = slot.filter((id) => (weekly.get(id) ?? 0) + 1e-6 >= roleMinG(r, id, foodById.get(id), servings) && (weekly.get(id) ?? 0) > 0);
       if (!ok.length) missingSlots.push(i);
       for (const id of ok) if (!filledBy.includes(id)) filledBy.push(id);
     });
@@ -278,8 +282,8 @@ function sortDishes<T extends MatchedDish>(list: T[], extra?: (a: T, b: T) => nu
 /**
  * Names the dishes a week's groceries can make. `planItems` are the plan's foods with grams per day; `dishes` the
  * full dish list (eligibility is applied here, over all cuisines; the user's cuisines sort first).
- * - complete: every required role has a food at or above its minimum (role `minGPerWeek`, default the food's
- *   `caps.minServingG` × servings per week). Sides and snacks go to `sides`, never `complete`.
+ * - complete: every required role has a food at or above its minimum (role `minGPerWeek`, default servings per week
+ *   × the role's real-world portion for that food, data/portions.yaml; `caps.minServingG` when the data has none). Sides and snacks go to `sides`, never `complete`.
  * A food can fill roles in several dishes: grams are not split between dishes. Never assigns days.
  */
 export function matchDishes(planItems: readonly PlanItemGrams[], dishes: readonly Dish[], ctx: DishContext): DishMatches {

@@ -138,3 +138,38 @@ export function exclusionReason(p: Profile, f: Food): { kind: ExclusionKind; tex
   }
   return null;
 }
+
+/** Plain-word name of a portion source, for the expanded "where this serving comes from" line (SPEC §5.14). */
+export const PORTION_SOURCE_LABEL: Record<"fndds" | "racc" | "estimate", string> = {
+  fndds: "USDA survey recipe (FNDDS 2021–2023)",
+  racc: "FDA/USDA reference amount (RACC)",
+  estimate: "Kirby estimate",
+};
+
+// Dish names keep their capital only when they start with a place or proper name ("Cuban picadillo", "Pad Thai" stays as-is).
+const PROPER = /^(American|Asian|Brazilian|Buffalo|Cajun|Caribbean|Chinese|Cobb|Creole|Cuban|Dominican|Ethiopian|French|Greek|Hawaiian|Indian|Irish|Italian|Jamaican|Japanese|Korean|Lebanese|Mexican|Moroccan|Persian|Peruvian|Puerto|Southern|Spanish|Texas|Thai|Turkish|Vietnamese|Pad|Palak|Bombay|Sichuan|Szechuan|Kung)\b/;
+const lowerDish = (n: string) => (PROPER.test(n) || /^[A-Z]{2}/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1));
+
+/** Where a portion figure comes from, for the expanded line: the reference's own label, or the source in plain words. */
+export function portionSourceText(item: { portionSource?: "fndds" | "racc" | "estimate" | undefined; portionRef?: string | undefined }): string {
+  const src = item.portionSource ?? "estimate";
+  const ref = item.portionRef?.replace(/^Estimate:\s*/, "");
+  if (src === "estimate") return `Serving size: Kirby estimate${ref ? ` (${ref})` : ""}.`;
+  return `Serving size from ${ref ?? PORTION_SOURCE_LABEL[src]}.`;
+}
+
+/** "a and b", "a, b and c". */
+const andList = (xs: readonly string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * The food-centred portion line (SPEC §5.14 "Portions"): "About 4 servings this week · a serving is about 70 g, as used
+ * in stir-fry and saag". Describes the food only: never a split between dishes, a day or a meal. Null without a portion.
+ */
+export function portionLine(item: { portionG?: number | undefined; portionsPerWeek?: number | undefined; portionFrom?: readonly string[] | undefined }, period: "weekly" | "biweekly" | "monthly" = "weekly"): string | null {
+  const { portionG: g, portionsPerWeek: n } = item;
+  if (!g || !n) return null;
+  const count = n === 0.5 ? "About half a serving" : `About ${Number.isInteger(n) ? n : `${Math.floor(n)}½`} serving${n > 1 ? "s" : ""}`;
+  const when = period === "weekly" ? "this week" : "a week";
+  const from = (item.portionFrom ?? []).slice(0, 2).map(lowerDish);
+  return `${count} ${when} · a serving is about ${g} g${from.length ? `, as used in ${andList(from)}` : ""}`;
+}

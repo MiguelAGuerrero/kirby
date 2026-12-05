@@ -7,8 +7,8 @@ import type { DishesFile, Food, NutrientId } from "../data/schema";
 import { cuisineStaples, eligibleDishes, pantrySodiumReserve, type PantryReserve } from "./dishes";
 import type { Profile, Targets } from "./types";
 
-/** The dish data a solve needs: dishes and pantry items (AppData.dishes fits). */
-export type PlanDishes = Pick<DishesFile, "dishes" | "pantry">;
+/** The dish data a solve needs: dishes and pantry items, and the portion references when the data has them (AppData.dishes fits). */
+export type PlanDishes = Pick<DishesFile, "dishes" | "pantry"> & Partial<Pick<DishesFile, "portions">>;
 
 /**
  * The bonus, in dollars a week, per food that the picked cuisines' everyday dishes use (the form-preference scale,

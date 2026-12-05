@@ -63,7 +63,7 @@ export function loadData(base = import.meta.env?.BASE_URL ?? "/"): Promise<AppDa
         if (m && m.foodsHash === foodsHash && (!m.referenceHash || m.referenceHash === referenceHash)) matrix = parsed.data as MatrixFile;
       }
       const dishes = parseDishes(dishesText, new Set(foods.map((f) => f.id)));
-      const dishesHash = dishes ? await sha16(JSON.stringify({ cuisines: dishes.cuisines, dishes: dishes.dishes, pantry: dishes.pantry, anything: dishes.anything })) : null;
+      const dishesHash = dishes ? await sha16(JSON.stringify({ cuisines: dishes.cuisines, dishes: dishes.dishes, pantry: dishes.pantry, anything: dishes.anything, portions: dishes.portions ?? null })) : null;
       return { foods, reference, matrix, foodsHash, dishes, dishesHash };
     })().catch((e) => {
       cache = null; // let "Try again" recover

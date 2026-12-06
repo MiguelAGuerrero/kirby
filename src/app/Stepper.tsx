@@ -498,7 +498,10 @@ function StepFoods({ d, set, card, setCard, onDone }: StepProps & { card: number
   // "Foods you like" and the tour only offer foods your pattern, allergies and exclusions allow (journey audit P1).
   const allowedIds = new Set(allowedFoods(toProfile(d), foods).map((f) => f.id));
   // A food kept out by a "No" is still shown on its own card, so the person can change their mind.
-  const offered = new Set(allowedFoods(toProfile({ ...d, excludeFoodIds: [] }), foods).map((f) => f.id));
+  // Liking a food can allow it (deli meats are left out unless liked, SPEC §5.15), so offer what liking would unlock.
+  const likingAll = foods.map((f) => ({ foodId: f.id, locked: false }));
+  const offered = new Set(allowedFoods(toProfile({ ...d, excludeFoodIds: [], likedFoods: likingAll }), foods).map((f) => f.id));
+  const likeableIds = new Set(allowedFoods(toProfile({ ...d, likedFoods: likingAll }), foods).map((f) => f.id));
   const tour = useMemo(() => visibleTourScenes(offered), [d.eatingPattern, d.allergens, d.excludeGroups, d.bannedFoodIds, foods]); // eslint-disable-line react-hooks/exhaustive-deps
   const last = tour.length + 2; // 0 = allergies, 1 = the fork, 2…n + 1 = the tour, n + 2 = wrap-up
   const surprise = d.foodPath === "surprise";
@@ -520,7 +523,7 @@ function StepFoods({ d, set, card, setCard, onDone }: StepProps & { card: number
   );
   if (i === 0) return <><StepAllergies d={d} set={set} />{footer}</>;
   if (i === 1) return <><StepFork d={d} set={set} scenes={tour.length} />{footer}</>;
-  if (i === last) return <><StepFoodsExtras d={d} set={set} allowedIds={allowedIds} surprise={surprise} />{footer}</>;
+  if (i === last) return <><StepFoodsExtras d={d} set={set} allowedIds={allowedIds} likeableIds={likeableIds} surprise={surprise} />{footer}</>;
   const before = i > 2 ? sceneFoodIds(tour[i - 3]!) : null;
   const ack = before ? acknowledge(before.filter((id) => d.likedFoods.some((l) => l.foodId === id)).length, i) : null;
   return <><TourStep key={tour[i - 2]!.id} scene={tour[i - 2]!} n={i - 1} of={tour.length} ack={ack} d={d} set={set} />{footer}</>;
@@ -640,14 +643,14 @@ function TourRecap({ d, allowedIds, surprise }: { d: Draft; allowedIds: Readonly
   );
 }
 
-function StepFoodsExtras({ d, set, allowedIds, surprise }: StepProps & { allowedIds: ReadonlySet<string>; surprise: boolean }) {
+function StepFoodsExtras({ d, set, allowedIds, likeableIds, surprise }: StepProps & { allowedIds: ReadonlySet<string>; likeableIds: ReadonlySet<string>; surprise: boolean }) {
   const foods = useKirby((s) => s.data!.foods);
   const [q, setQ] = useState("");
   const [likeQ, setLikeQ] = useState("");
   const match = (text: string, exclude: string[], pool = foods) => (text.length < 2 ? [] : pool.filter((f) => f.name.toLowerCase().includes(text.toLowerCase()) && !exclude.includes(f.id)).slice(0, 5));
   const dri = useKirby((s) => s.data!.reference.dri);
   const upperLimits = useMemo(() => Object.fromEntries(personTargets(toProfile(d), dri).nutrients.filter((n) => n.max !== undefined).map((n) => [n.nutrient, n.max!])), [d, dri]);
-  const likeable = foods.filter((f) => allowedIds.has(f.id));
+  const likeable = foods.filter((f) => likeableIds.has(f.id));
   const noMatch = (text: string, n: number) => (text.length >= 2 && n === 0 ? <p className="small muted">No match. Try a shorter word.</p> : null);
   // Chips keep the form ("Tomatoes, canned"): short names made different foods look alike (journey audit P1).
   const name = (id: string) => { const n = foods.find((f) => f.id === id)?.name ?? id; const parts = n.split(","); return parts.length > 1 ? `${parts[0]},${parts[1]}` : n; };

@@ -19,6 +19,9 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 6_000_000,
         navigateFallback: "index.html",
         cleanupOutdatedCaches: true,
+        // A first install controls the open page at once, so the first visit already works offline. Updates still wait
+        // for the tap: skipWaiting stays off, so a new version only claims pages once the person chooses Update.
+        clientsClaim: true,
       },
       manifest: {
         id: "./",

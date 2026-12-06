@@ -14,8 +14,8 @@ test.describe("each day", () => {
     expect(await rows.count()).toBeGreaterThan(5);
     await expect(sheet.getByRole("region", { name: "Every day gets" })).toContainText(/\d+ g protein · [\d,]+ kcal · \d+ g carbs · \d+ g fat/);
     await expect(sheet).toContainText("Arrange it into meals however you like.");
-    // A reference, not a menu.
-    await expect(sheet.getByText(/monday|tuesday|breakfast|lunch|dinner/i)).toHaveCount(0);
+    // A reference, not a menu: no days or meal slots ("Breakfast cereal" is a food's name, not a slot).
+    await expect(sheet.getByText(/monday|tuesday|\bbreakfast\b(?! cereal)|\blunch\b|\bdinner\b/i)).toHaveCount(0);
   });
 
   test("'Same things most days' is saved and editable in Settings", async ({ page }) => {
